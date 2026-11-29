@@ -31,6 +31,9 @@ export function parseShellRoute(hash) {
   if (head === "guide" && parts[1] && parts[2] === "pay") {
     return { name: "country-pay", tab: "guide", inner: true, slug: parts[1] };
   }
+  if (head === "guide" && parts[1] && parts[2] === "transport") {
+    return transportRoute("guide", parts[1], parts.slice(3));
+  }
   if (head === "guide" && parts[1]) {
     return { name: "country", tab: "guide", inner: true, slug: parts[1] };
   }
@@ -47,6 +50,7 @@ export function parseShellRoute(hash) {
   if (PROFILE_INNER.has(head)) return { name: head, tab: "profile", inner: true, slug: "" };
   if (head === "trip") {
     const sub = parts[1] || "";
+    if (sub === "transport") return transportRoute("trip", "", parts.slice(2));
     if (Object.prototype.hasOwnProperty.call(TRIP_INNER, sub)) {
       return { name: TRIP_INNER[sub], tab: "trip", inner: true, slug: "" };
     }
@@ -56,8 +60,31 @@ export function parseShellRoute(hash) {
   return { name: "home", tab: "home", inner: false, slug: "" };
 }
 
+const TRANSPORT_SECTIONS = new Set(["taxi", "metro", "buses", "card", "rental", "transfers"]);
+
+function transportRoute(tab, slug, rest) {
+  const section = rest[0] || "";
+  const ref = rest[1] || "";
+  if (section === "transfers" && (ref === "center" || ref === "pair")) {
+    const name = tab === "trip" ? "trip-transport-transfer" : "country-transport-transfer";
+    return { name, tab, inner: true, slug, section: "transfers", ref };
+  }
+  if (TRANSPORT_SECTIONS.has(section)) {
+    const name = tab === "trip" ? "trip-transport-section" : "country-transport-section";
+    return { name, tab, inner: true, slug, section };
+  }
+  const name = tab === "trip" ? "trip-transport" : "country-transport";
+  return { name, tab, inner: true, slug };
+}
+
 export function backTarget(route) {
   if (!route) return "";
+  if (route.name === "country-transport") return `/guide/${route.slug || ""}`;
+  if (route.name === "country-transport-section" || route.name === "country-transport-transfer") {
+    return `/guide/${route.slug || ""}/transport`;
+  }
+  if (route.name === "trip-transport") return "/trip";
+  if (route.name === "trip-transport-section" || route.name === "trip-transport-transfer") return "/trip/transport";
   if (route.name === "country" || route.name === "loyalty-ref") return "/guide";
   if (route.name === "country-pay") return `/guide/${route.slug || ""}`;
   if (route.name === "loyalty-add") return "/loyalty";

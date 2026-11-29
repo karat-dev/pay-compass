@@ -83,6 +83,13 @@ export async function startShell(root) {
     focusSearch: false,
     flightDraft: null,
     flightFocus: null,
+    factPop: "",
+    transportAirport: "PVG",
+    transportAirportOpen: false,
+    transportReverse: false,
+    transportMode: "taxi",
+    transportPeriod: "weekend",
+    transportPassengers: 2,
   };
   let keepNotice = false;
   let keepDraft = false;
@@ -328,6 +335,12 @@ export async function startShell(root) {
     state.sheet = "";
     state.flightDraft = null;
     state.flightFocus = null;
+    state.factPop = "";
+    state.transportAirportOpen = false;
+    state.transportReverse = false;
+    state.transportMode = "taxi";
+    state.transportPeriod = "weekend";
+    state.transportPassengers = 2;
     state.loyaltyOpenId = "";
     state.alliance = "";
     if (!keepDraft) {
@@ -802,6 +815,53 @@ export async function startShell(root) {
       await store.write("trips", state.trips);
       state.flightDraft = null;
       go("/trip", added.length > 1 ? "Рейсы сохранены на этом устройстве." : "Рейс сохранён на этом устройстве.");
+      return;
+    }
+    if (action === "fact-pop") {
+      const id = el.dataset.id || "";
+      state.factPop = state.factPop === id ? "" : id;
+      draw(false);
+      return;
+    }
+    if (action === "transport-airport-toggle") {
+      state.transportAirportOpen = !state.transportAirportOpen;
+      draw(false);
+      return;
+    }
+    if (action === "transport-airport") {
+      state.transportAirport = el.dataset.id === "SHA" ? "SHA" : "PVG";
+      state.transportAirportOpen = false;
+      draw(false);
+      return;
+    }
+    if (action === "transport-reverse") {
+      state.transportReverse = !state.transportReverse;
+      state.factPop = "";
+      draw(false);
+      return;
+    }
+    if (action === "transport-mode") {
+      state.transportMode = el.dataset.id === "transit" ? "transit" : "taxi";
+      state.factPop = "";
+      draw(false);
+      return;
+    }
+    if (action === "transport-period") {
+      const allowed = { morning: 1, evening: 1, offpeak: 1, weekend: 1 };
+      if (allowed[el.dataset.id || ""]) state.transportPeriod = el.dataset.id;
+      draw(false);
+      return;
+    }
+    if (action === "transport-pax") {
+      const delta = Number(el.dataset.delta) || 0;
+      const current = Number(state.transportPassengers) || 2;
+      state.transportPassengers = Math.min(6, Math.max(1, current + delta));
+      draw(false);
+      return;
+    }
+    if (action === "transport-static") {
+      state.notice = el.dataset.text || "Маршрут на карте из приложения не открываем.";
+      draw(false);
       return;
     }
     if (action === "soon") {

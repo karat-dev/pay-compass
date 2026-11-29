@@ -45,6 +45,7 @@ import {
   passportFit,
 } from "./profile_flow.js";
 import { esc } from "./ui.js";
+import { renderTransport } from "./transport_screens.js";
 import {
   TRIP_CHECKS,
   assessFlightRows,
@@ -374,7 +375,7 @@ function renderTrip(state) {
     ["#e9f2fc", "💳", "Оплата", "Что подготовить до вылета", "green", "сведения сверены 01.11.2026", "/trip/pay"],
     ["#f0ebfc", "📶", "Связь", "eSIM на даты поездки, ссылки партнёров", "green", "сведения сверены 01.11.2026", "/trip/checklist"],
     ["#f0f3e9", "🛡", "Страховка", "Подобрать полис на даты", "yellow", "нужно действие", "/trip/checklist"],
-    ["#edf0f6", "🚕", "Транспорт", `${trip.destination} → центр, метро, такси`, "green", "сведения сверены 01.11.2026", "/trip/transport"],
+    ["#edf0f6", "🚕", "Транспорт", `${trip.destination} → центр, метро, такси`, "yellow", "часть сведений не сверена", "/trip/transport"],
   ];
   const cards = tiles.map(([bg, mark, title, desc, zone, note, path]) => (
     `<button type="button" class="ut-tile" style="background:${bg}" data-shell="route" data-path="${esc(path)}">
@@ -521,15 +522,7 @@ function renderTripPay(state) {
 function renderTripTransport(state) {
   const trip = activeTrip(state);
   if (!trip) return renderNeedTrip("Транспорт");
-  const slug = guideSlugFor(trip);
-  const path = slug ? `/guide/${slug}` : "/guide";
-  const label = slug ? "Открыть в справочнике" : "Открыть справочник";
-  return `${headerBar("Транспорт", true)}
-    <p class="ut-lead">${esc(trip.destination || "Город")} → центр, метро, такси</p>
-    <section class="ut-slot" data-slot="trip-transport">
-      <p class="ut-lead">Как добраться по городу, смотрите в справочнике. Это не расписание рейсов.</p>
-      <button type="button" class="ut-inline-link" data-shell="route" data-path="${esc(path)}">${label}</button>
-    </section>`;
+  return renderTransport(state);
 }
 
 function flightRowHtml(row, assessed) {
@@ -676,6 +669,7 @@ function renderCountry(state) {
       <h2 class="ut-block-title">Подойдут ли ваши способы оплаты?</h2>
       <p class="ut-sub">Сопоставьте сохранённые способы с выбранной страной.</p>
       <button type="button" class="ut-primary ut-inline-btn" data-shell="route" data-path="${esc(matchPath)}">Сверить с моими способами</button>
+      <button type="button" class="ut-secondary ut-inline-btn" data-shell="route" data-path="${esc(slug ? `/guide/${slug}/transport` : "/guide")}">Транспорт</button>
     </section>`;
 }
 
@@ -1229,7 +1223,12 @@ function renderScreen(state) {
   if (name === "trip-edit") return renderTripEdit(state);
   if (name === "trip-checklist") return renderChecklist(state);
   if (name === "trip-pay") return renderTripPay(state);
-  if (name === "trip-transport") return renderTripTransport(state);
+  if (name === "trip-transport" || name === "trip-transport-section" || name === "trip-transport-transfer") {
+    return renderTripTransport(state);
+  }
+  if (name === "country-transport" || name === "country-transport-section" || name === "country-transport-transfer") {
+    return renderTransport(state);
+  }
   if (name === "pay") return renderPay(state);
   if (name === "pay-add") return renderPayAdd(state);
   if (name === "pay-experience") return renderPayExperience(state);
