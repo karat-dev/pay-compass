@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { buildMemo } from "../miniapp/js/memo_content.js";
+import { buildMemoPdf, readMemoPdf } from "../miniapp/js/memo_pdf.js";
+import { qrMatrix } from "../miniapp/js/qr_code.js";
+import { renderStories } from "../miniapp/js/onboarding_stories.js";
 import {
   LOYALTY_ALLIANCES,
   LOYALTY_CHECKED,
@@ -898,5 +902,92 @@ const unknownCountry = renderShell(shellState({
 }));
 assert.match(unknownCountry, /ещё не собран/);
 assert.match(unknownCountry, /пока не проверено/);
+
+assert.equal(parseShellRoute("#/promo").name, "promo");
+assert.equal(backTarget(parseShellRoute("#/promo")), "/home");
+assert.equal(parseShellRoute("#/save/transport/trip").name, "save");
+assert.equal(parseShellRoute("#/save/transport/trip").section, "transport");
+assert.equal(backTarget(parseShellRoute("#/save/transport/guide/china")), "/guide/china/transport");
+assert.equal(backTarget(parseShellRoute("#/save/pay/trip")), "/trip/pay");
+
+const saveScreen = renderShell(shellState({
+  route: parseShellRoute("#/save/transport/trip"),
+  trips: [DEMO_TRIP],
+  saveSections: ["transport"],
+  saveTripId: DEMO_TRIP.id,
+}));
+assert.match(saveScreen, /Выберите разделы и поездку/);
+assert.match(saveScreen, /Подтвердить сохранение/);
+assert.match(saveScreen, /data-id="transport"[^>]*aria-pressed="true"/);
+assert.match(saveScreen, /Москва → Шанхай/);
+assert.equal(saveScreen.includes("8/8"), false);
+
+const promoScreen = renderShell(shellState({
+  route: parseShellRoute("#/promo"),
+  trips: [DEMO_TRIP],
+  promoKind: "all",
+}));
+assert.match(promoScreen, /Яндекс Путешествия/);
+assert.match(promoScreen, /30\.11\.2026/);
+assert.match(promoScreen, /31\.12\.2026/);
+assert.match(promoScreen, /Пример, не сверено/);
+assert.match(promoScreen, /Оплаты здесь нет/);
+const esim = renderShell(shellState({
+  route: parseShellRoute("#/promo"),
+  promoKind: "esim",
+}));
+assert.match(esim, /нет промокодов eSIM/);
+
+const storyOpen = renderStories({ stories: 0, storyConsent: false });
+assert.match(storyOpen, /Пропустить/);
+assert.match(storyOpen, /Помощник в поездках за границу/);
+const storyFinal = renderStories({ stories: 7, storyConsent: false });
+assert.equal(storyFinal.includes("Пропустить"), false);
+assert.equal(storyFinal.includes("8/8"), false);
+assert.match(storyFinal, /Открыть без согласия/);
+assert.match(storyFinal, /16\.10\.2026|Текст согласия/);
+assert.match(renderShell(shellState({ route: parseShellRoute("#/profile") })), /stories-open/);
+
+const memo = buildMemo({
+  trip: {
+    ...DEMO_TRIP,
+    passport: "4510123456",
+    number: "9988777390",
+    bank: "Сбер",
+  },
+  sections: ["entry", "pay", "link", "insurance", "transport"],
+  created: "2026-11-29",
+});
+const memoText = JSON.stringify(memo);
+assert.match(memo.title, /Москва → Шанхай/);
+assert.match(memo.subtitle, /2026/);
+assert.match(memoText, /пока не проверено/);
+assert.match(memoText, /english\.shanghai\.gov\.cn|mfa\.gov\.cn/);
+assert.equal(memoText.includes("4510123456"), false);
+assert.equal(memoText.includes("9988777390"), false);
+for (const word of ["Сбер", "Тинькофф", "Т-Банк", "Альфа", "ВТБ", "ICBC", "OAG", "CAAC"]) {
+  assert.equal(memoText.includes(word), false, word);
+}
+const qr = qrMatrix(memo.links[0].url, { mask: 0 });
+assert.equal(qr.modules.length, qr.size);
+assert.equal(qr.modules[0][0], 1);
+
+const fontBytes = readFileSync(new URL("../miniapp/fonts/DejaVuSans.ttf", import.meta.url));
+const pdf = buildMemoPdf(memo, fontBytes);
+const read = readMemoPdf(pdf);
+assert.equal(read.pages, 2);
+assert.equal(read.links.includes("https://t.me/TravelPaymentsGuideBot"), true);
+assert.equal(read.links.some((url) => url.includes("gov.cn")), true);
+assert.match(read.text, /пока не проверено/);
+assert.match(read.text, /2026/);
+assert.match(read.text, /Умный туризм/);
+assert.equal(read.text.includes("4510123456"), false);
+for (const word of ["Сбер", "Тинькофф", "Т-Банк", "Альфа", "ВТБ", "ICBC", "OAG", "CAAC"]) {
+  assert.equal(read.text.includes(word), false, word);
+}
+const sendSource = readFileSync(new URL("../miniapp/js/memo_send.js", import.meta.url), "utf8");
+assert.match(sendSource, /\/api\/miniapp\/memo/);
+assert.equal(sendSource.includes("passport"), false);
+assert.equal(sendSource.includes("supabase"), false);
 
 console.log("shell modules ok");

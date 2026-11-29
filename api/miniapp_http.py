@@ -196,6 +196,10 @@ async def _handle(
     query: Optional[Mapping[str, str]] = None,
 ) -> tuple:
     query = query or {}
+    if route == "miniapp/memo":
+        from api.memo_delivery import handle_memo
+
+        return handle_memo(method, body, headers)
     if route == "catalog" and method == "GET":
         from database.community_service import enrich_catalog
 

@@ -169,8 +169,11 @@ async function exerciseTrip(client) {
   await evaluate(client, `document.querySelector("[data-path='/trip/transport']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='trip-transport']") ? "transport" : ""`);
   await assertNoOverflow(client, "trip-transport");
-  await evaluate(client, `document.querySelector("[data-shell='soon']").click()`);
-  await waitFor(client, `document.querySelector(".ut-notice") ? "saved" : ""`);
+  await evaluate(client, `document.querySelector("[data-shell='save-open']").click()`);
+  await waitFor(client, `document.querySelector("[data-shell-screen='save']") && document.querySelector("[data-id='transport'][aria-pressed='true']") ? "sheet" : ""`);
+  await assertNoOverflow(client, "save");
+  await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
+  await waitFor(client, `document.querySelector("[data-slot='trip-transport']") ? "transport" : ""`);
   await evaluate(client, `document.querySelector("[data-path='/trip/transport/metro']").click()`);
   await waitFor(client, `document.body.innerText.includes("Коротко о метро") && document.body.innerText.includes("13.10.2026") ? "metro" : ""`);
   await assertNoOverflow(client, "metro");
@@ -435,6 +438,51 @@ async function waitFor(client, expression) {
   throw new Error(`timeout: ${expression}`);
 }
 
+async function exerciseMemo(client) {
+  await evaluate(client, `document.querySelector(".ut-nav [data-path='/home']").click()`);
+  await waitFor(client, `document.querySelector("[data-path='/promo']") ? "promo" : ""`);
+  await evaluate(client, `document.querySelector("[data-path='/promo']").click()`);
+  await waitFor(client, `document.body.innerText.includes("Яндекс Путешествия") && document.body.innerText.includes("30.11.2026") ? "cards" : ""`);
+  await assertNoOverflow(client, "promo");
+  await evaluate(client, `document.querySelector("[data-shell='promo-kind'][data-id='esim']").click()`);
+  await waitFor(client, `document.body.innerText.includes("нет промокодов eSIM") ? "empty" : ""`);
+  await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
+  await evaluate(client, `document.querySelector(".ut-nav [data-path='/trip']").click()`);
+  await waitFor(client, `document.querySelector("[data-shell-screen='trip']") ? "trip" : ""`);
+  await evaluate(client, `document.querySelector("[data-path='/trip/pay']").click()`);
+  await waitFor(client, `document.querySelector("[data-shell='save-open']") ? "pay" : ""`);
+  await evaluate(client, `document.querySelector("[data-shell='save-open']").click()`);
+  await waitFor(client, `document.querySelector("[data-id='pay'][aria-pressed='true']") ? "pre" : ""`);
+  await evaluate(client, `document.querySelector("[data-shell='save-confirm']").click()`);
+  await waitFor(client, `document.body.innerText.includes("Файл на устройстве") ? "saved" : ""`);
+  const stored = await evaluate(client, `(() => {
+    const trips = JSON.parse(localStorage.getItem("ut.personal.trips") || "[]");
+    const memo = trips[0] && trips[0].memos && trips[0].memos[0];
+    return memo ? { title: memo.title, created: memo.created, sections: memo.sections } : null;
+  })()`);
+  if (!stored || !String(stored.created).includes("2026") || !(stored.sections || []).includes("pay")) {
+    throw new Error(`memo was not stored ${JSON.stringify(stored)}`);
+  }
+  await evaluate(client, `document.querySelector(".ut-nav [data-path='/profile']").click()`);
+  await waitFor(client, `document.querySelector("[data-shell-screen='profile']") ? "profile" : ""`);
+  await evaluate(client, `document.querySelector("[data-path='/trips']").click()`);
+  await waitFor(client, `document.body.innerText.includes("Памятка") ? "listed" : ""`);
+  await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
+  await evaluate(client, `document.querySelector("[data-shell='stories-open']").click()`);
+  await waitFor(client, `document.querySelector("[data-story='1']") ? "again" : ""`);
+  for (let step = 0; step < 7; step += 1) {
+    await evaluate(client, `document.querySelector("[data-shell='story-next']").click()`);
+  }
+  await waitFor(client, `document.querySelector("[data-story='final']") ? "final" : ""`);
+  const finalText = await evaluate(client, `document.body.innerText`);
+  if (String(finalText).includes("8/8") || String(finalText).includes("Пропустить")) {
+    throw new Error(`final story shows a counter or skip: ${finalText.slice(0, 180)}`);
+  }
+  await assertNoOverflow(client, "story-final");
+  await evaluate(client, `document.querySelector("[data-shell='story-decline']").click()`);
+  await waitFor(client, `document.querySelector("[data-shell-screen='profile']") ? "back" : ""`);
+}
+
 const profile = await mkdtemp(join(tmpdir(), "shell-console-"));
 const chrome = spawn(chromeBin, [
   "--headless=new",
@@ -477,6 +525,8 @@ try {
     mobile: true,
   });
   await client.send("Page.navigate", { url: `${base}/miniapp/#/home` });
+  await waitFor(client, `document.querySelector("[data-shell='story-skip']") ? "story" : ""`);
+  await evaluate(client, `document.querySelector("[data-shell='story-skip']").click()`);
   const home = await waitFor(client, `document.body && document.body.innerText.includes("Шанхай") ? "home" : ""`);
   if (home !== "home") throw new Error("home did not show the demo trip");
   await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-mode='empty']").click()` });
@@ -553,6 +603,7 @@ try {
   }
   await exerciseProfile(client);
   await exercisePayments(client);
+  await exerciseMemo(client);
   if (problems.length) throw new Error(problems.join("\n"));
   console.log(JSON.stringify({ ok: true, ...measured }));
   ws.close();

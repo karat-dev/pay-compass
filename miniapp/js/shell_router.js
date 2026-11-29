@@ -57,6 +57,14 @@ export function parseShellRoute(hash) {
     return { name: "trip", tab: "trip", inner: false, slug: "" };
   }
   if (head === "profile") return { name: "profile", tab: "profile", inner: false, slug: "" };
+  if (head === "promo") return { name: "promo", tab: "home", inner: true, slug: "" };
+  if (head === "save") {
+    const known = new Set(["entry", "pay", "link", "insurance", "transport"]);
+    const section = known.has(parts[1]) ? parts[1] : "";
+    const guide = parts[2] === "guide";
+    const slug = /^[a-z0-9_-]{1,40}$/i.test(parts[3] || "") ? parts[3] : "";
+    return { name: "save", tab: guide ? "guide" : "trip", inner: true, slug, section };
+  }
   return { name: "home", tab: "home", inner: false, slug: "" };
 }
 
@@ -89,6 +97,13 @@ export function backTarget(route) {
   if (route.name === "country-pay") return `/guide/${route.slug || ""}`;
   if (route.name === "loyalty-add") return "/loyalty";
   if (route.name === "pay-add" || route.name === "pay-experience") return "/pay";
+  if (route.name === "promo") return "/home";
+  if (route.name === "save") {
+    if (route.section === "transport" && route.tab === "guide" && route.slug) return `/guide/${route.slug}/transport`;
+    if (route.section === "transport") return "/trip/transport";
+    if (route.section === "pay") return "/trip/pay";
+    return "/trip";
+  }
   if (route.inner && route.tab === "profile") return "/profile";
   if (route.inner && route.tab === "trip") return "/trip";
   return "";

@@ -114,7 +114,7 @@ function exampleNote() {
 }
 
 function saveStub() {
-  return `<button type="button" class="ut-primary ut-save" data-shell="soon" data-text="Выберите разделы и поездку">Сохранить</button><p class="ut-caption">Выберите разделы и поездку</p>`;
+  return `<button type="button" class="ut-primary ut-save" data-shell="save-open" data-section="transport">Сохранить</button><p class="ut-caption">Выберите разделы и поездку</p>`;
 }
 
 function missing(title) {
