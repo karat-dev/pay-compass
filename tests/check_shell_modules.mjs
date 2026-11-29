@@ -18,6 +18,12 @@ import {
   searchCountries,
 } from "../miniapp/js/payment_catalog.js";
 import {
+  TRANSPORT_CATALOG,
+  TRANSPORT_UNKNOWN,
+  deriveTransportCatalog,
+  samplesLabel,
+} from "../miniapp/js/transport_catalog.js";
+import {
   filterPayments,
   groupPayments,
   matchMethod,
@@ -43,7 +49,7 @@ import {
 } from "../miniapp/js/trip_flow.js";
 
 const banned = ["supabase", "/api/", "OAG", "CAAC"];
-for (const name of ["personal_store.js", "shell.js", "shell_screens.js", "shell_router.js", "trip_flow.js", "profile_flow.js", "loyalty_catalog.js", "payment_catalog.js", "payment_flow.js"]) {
+for (const name of ["personal_store.js", "shell.js", "shell_screens.js", "shell_router.js", "trip_flow.js", "profile_flow.js", "loyalty_catalog.js", "payment_catalog.js", "payment_flow.js", "transport_catalog.js", "transport_screens.js"]) {
   const text = readFileSync(new URL(`../miniapp/js/${name}`, import.meta.url), "utf8");
   for (const word of banned) assert.equal(text.includes(word), false, `${name} contains ${word}`);
   assert.equal(/fetch\s*\(/.test(text), false, `${name} fetches`);
@@ -726,5 +732,171 @@ assert.deepEqual(bankTokensIn(PAYMENT_CATALOG), []);
 assert.deepEqual(bankTokensIn(CHINA_GUIDE), []);
 const catalogSource = readFileSync(new URL("../miniapp/js/payment_catalog.js", import.meta.url), "utf8");
 assert.deepEqual(bankTokensIn(catalogSource), []);
+
+function loadJsonl(name) {
+  return readFileSync(new URL(name, import.meta.url), "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
+}
+const transportTariffs = loadJsonl("../database/data/taxi_tariff_rules.jsonl");
+const transportRides = loadJsonl("../database/data/ride_services_research.jsonl");
+const transportAirports = JSON.parse(readFileSync(new URL("../database/data/airport_facts_2026-10-27.json", import.meta.url), "utf8"));
+const transportMeasurements = JSON.parse(readFileSync(new URL("../database/data/route_model/measurements.json", import.meta.url), "utf8"));
+const transportRules = JSON.parse(readFileSync(new URL("../database/data/route_model/rules.json", import.meta.url), "utf8"));
+const transportDerived = deriveTransportCatalog({
+  sections: chinaSections,
+  tariffs: transportTariffs,
+  rides: transportRides,
+  airports: transportAirports,
+  measurements: transportMeasurements,
+  units: transportRules.units,
+});
+assert.deepEqual(transportDerived, TRANSPORT_CATALOG.china);
+assert.equal(transportDerived.metro[0].text, chinaSections["6_transport"].facts[0].text);
+assert.equal(transportDerived.metro[0].checked, "2026-10-13");
+assert.equal(transportDerived.metro[0].zone, "yellow");
+assert.equal(transportDerived.metro[0].sourceLabel, TRANSPORT_UNKNOWN);
+assert.equal(transportDerived.tariffs[0].lines[0].minFare, transportTariffs[0].tariffs.Standard.min_fare);
+assert.equal(transportDerived.tariffs[0].zone, "yellow");
+assert.equal(transportDerived.tariffs[0].sourceLabel, "свой замер");
+assert.equal(transportDerived.transfers.facts.find((item) => item.id === "pvg_sha_link_minutes").text.includes(String(transportMeasurements.pvg_sha_link_minutes.value)), true);
+assert.equal(transportDerived.transfers.facts.find((item) => item.id === "pvg_sha_driving").samples, 3);
+assert.equal(transportDerived.transfers.facts.find((item) => item.id === "pvg_sha_driving").zone, "yellow");
+assert.equal(transportDerived.rides.some((item) => String(item.pricing).includes("похоже")), false);
+assert.match(JSON.stringify(transportRides), /похоже/);
+assert.equal(transportDerived.airports.some((item) => item.topic === "visa"), true);
+assert.deepEqual(bankTokensIn(TRANSPORT_CATALOG), []);
+assert.deepEqual(bankTokensIn(readFileSync(new URL("../miniapp/js/transport_catalog.js", import.meta.url), "utf8")), []);
+assert.deepEqual(bankTokensIn(readFileSync(new URL("../miniapp/js/transport_screens.js", import.meta.url), "utf8")), []);
+assert.equal(samplesLabel(1), "по 1 замеру");
+assert.equal(samplesLabel(3), "по 3 замерам");
+assert.equal(samplesLabel(0), "");
+
+assert.equal(parseShellRoute("#/trip/transport/taxi").name, "trip-transport-section");
+assert.equal(parseShellRoute("#/trip/transport/taxi").section, "taxi");
+assert.equal(parseShellRoute("#/trip/transport/transfers/pair").name, "trip-transport-transfer");
+assert.equal(parseShellRoute("#/trip/transport/transfers/pair").ref, "pair");
+assert.equal(backTarget(parseShellRoute("#/trip/transport/metro")), "/trip/transport");
+assert.equal(backTarget(parseShellRoute("#/trip/transport/transfers/center")), "/trip/transport");
+assert.equal(parseShellRoute("#/guide/china/transport").name, "country-transport");
+assert.equal(parseShellRoute("#/guide/china/transport").slug, "china");
+assert.equal(parseShellRoute("#/guide/china/transport").tab, "guide");
+assert.equal(backTarget(parseShellRoute("#/guide/china/transport")), "/guide/china");
+assert.equal(backTarget(parseShellRoute("#/guide/china/transport/rental")), "/guide/china/transport");
+assert.equal(parseShellRoute("#/guide/china").name, "country");
+
+const transport = renderShell(shellState({
+  route: parseShellRoute("#/trip/transport"),
+  trips: [DEMO_TRIP],
+}));
+assert.match(transport, /data-slot="trip-transport"/);
+assert.match(transport, /Пудун → Народная площадь/);
+assert.match(transport, /Выберите разделы и поездку/);
+assert.match(transport, /Сохранить/);
+assert.equal(transport.includes("Безвиз"), false);
+assert.equal(transport.includes("похоже"), false);
+for (const word of ["Сбер", "Тинькофф", "Т-Банк", "Альфа", "ВТБ", "OAG", "CAAC"]) {
+  assert.equal(transport.includes(word), false, word);
+}
+
+const taxiScreen = renderShell(shellState({
+  route: parseShellRoute("#/trip/transport/taxi"),
+  trips: [DEMO_TRIP],
+  factPop: TRANSPORT_CATALOG.china.tariffs[0].id,
+}));
+assert.match(taxiScreen, /Коротко о такси/);
+assert.match(taxiScreen, /от 35 CNY/);
+assert.match(taxiScreen, /31\.10\.2026/);
+assert.match(taxiScreen, /свой замер/);
+assert.match(taxiScreen, /Китая нет в списке стран Uber/);
+assert.equal(taxiScreen.includes("flat fare"), false);
+assert.equal(taxiScreen.includes("похоже"), false);
+
+const metroScreen = renderShell(shellState({
+  route: parseShellRoute("#/trip/transport/metro"),
+  trips: [DEMO_TRIP],
+  factPop: "china-metro",
+}));
+assert.match(metroScreen, /13\.10\.2026/);
+assert.match(metroScreen, /транспортный код/);
+assert.match(metroScreen, /проверено 13\.10\.2026/);
+assert.match(metroScreen, /пока не проверено/);
+
+const pairScreen = renderShell(shellState({
+  route: parseShellRoute("#/trip/transport/transfers/pair"),
+  trips: [DEMO_TRIP],
+  factPop: "pvg_sha_driving",
+}));
+assert.match(pairScreen, /по 3 замерам/);
+assert.match(pairScreen, /Google Maps/);
+assert.match(pairScreen, /18\.10\.2026/);
+assert.match(pairScreen, /короче: 55 минут/);
+assert.equal(pairScreen.includes("не исследовано"), false);
+assert.equal(pairScreen.includes("200 CNY"), false);
+const pairTransit = renderShell(shellState({
+  route: parseShellRoute("#/trip/transport/transfers/pair"),
+  trips: [DEMO_TRIP],
+  transportMode: "transit",
+}));
+assert.match(pairTransit, /40 минут/);
+assert.match(pairTransit, /26 юаней/);
+assert.match(pairTransit, /15 минут/);
+
+const pairBack = renderShell(shellState({
+  route: parseShellRoute("#/trip/transport/transfers/pair"),
+  trips: [DEMO_TRIP],
+  transportReverse: true,
+  transportMode: "transit",
+}));
+assert.equal(pairBack.includes("короче: 55"), false);
+assert.match(pairBack, /40 минут/);
+assert.match(pairBack, /пока не проверено/);
+
+const centerScreen = renderShell(shellState({
+  route: parseShellRoute("#/guide/china/transport/transfers/center"),
+  trips: [DEMO_TRIP],
+}));
+assert.match(centerScreen, /data-slot="transport-transfer"/);
+assert.match(centerScreen, /терминал 2/);
+assert.match(centerScreen, /Народная площадь/);
+assert.match(centerScreen, /ut-dot-yellow/);
+assert.match(centerScreen, /Стоимость и время пока не проверено/);
+for (const absent of ["200 CNY", "60 минут", "ВЫМЫШЛЕННЫЙ ПРИМЕР", "Числа не из замеров"]) {
+  assert.equal(centerScreen.includes(absent), false, absent);
+}
+const centerBack = renderShell(shellState({
+  route: parseShellRoute("#/trip/transport/transfers/center"),
+  trips: [DEMO_TRIP],
+  transportReverse: true,
+}));
+assert.equal(centerBack.includes("200 CNY"), false);
+assert.equal(centerBack.includes("60 минут"), false);
+assert.match(centerBack, /пока не проверено/);
+const busesScreen = renderShell(shellState({
+  route: parseShellRoute("#/trip/transport/buses"),
+  trips: [DEMO_TRIP],
+}));
+assert.match(busesScreen, /Стоимость проезда пока не проверено/);
+assert.match(busesScreen, /ut-dot-yellow/);
+assert.equal(busesScreen.includes("≈ 2"), false);
+assert.equal(busesScreen.includes("2 ¥"), false);
+const rentalScreen = renderShell(shellState({
+  route: parseShellRoute("#/trip/transport/rental"),
+  trips: [DEMO_TRIP],
+}));
+assert.match(rentalScreen, /Сутки, залог, страховка и топливо пока не проверено/);
+assert.match(rentalScreen, /ut-dot-yellow/);
+for (const absent of ["80–300", "2 000", "50–150", "8–9", "18 лет", "92-й"]) {
+  assert.equal(rentalScreen.includes(absent), false, absent);
+}
+
+const guideTransport = renderShell(shellState({
+  route: parseShellRoute("#/guide/china/transport"),
+}));
+assert.match(guideTransport, /data-slot="guide-transport"/);
+assert.match(guideTransport, /Метро/);
+const unknownCountry = renderShell(shellState({
+  route: parseShellRoute("#/guide/turkey/transport"),
+}));
+assert.match(unknownCountry, /ещё не собран/);
+assert.match(unknownCountry, /пока не проверено/);
 
 console.log("shell modules ok");
