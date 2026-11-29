@@ -24,6 +24,10 @@ import {
 import { applyChecks, assessFlightRows, tripChecks } from "./trip_flow.js";
 import { backTarget, parseShellRoute, readTripEdit, readTripForm } from "./shell_router.js";
 import { DEMO_TRIP, defaultSettings, formatStay, renderShell } from "./shell_screens.js";
+import { buildMemo } from "./memo_content.js";
+import { buildMemoPdf, loadMemoFont } from "./memo_pdf.js";
+import { downloadPdf, sendMemoPdf } from "./memo_send.js";
+import { ONBOARDING_KEY } from "./onboarding_stories.js";
 
 function cloneDemo() {
   return {
@@ -96,8 +100,30 @@ export async function startShell(root) {
   if (document.body) document.body.classList.add("ut-shell");
   prepareTelegram();
 
+  function onboardingSeen() {
+    try {
+      return localStorage.getItem(ONBOARDING_KEY) === "1";
+    } catch {
+      return true;
+    }
+  }
+
+  function markOnboarding() {
+    try {
+      localStorage.setItem(ONBOARDING_KEY, "1");
+    } catch {
+      /* the flag is optional in private mode */
+    }
+  }
+
+  if (!onboardingSeen()) state.stories = 0;
+
   function draw(scroll) {
     state.route = parseShellRoute(location.hash);
+    if (state.route.name === "save" && !Array.isArray(state.saveSections)) {
+      state.saveSections = state.route.section ? [state.route.section] : [];
+      state.saveTripId = (state.trips[0] && state.trips[0].id) || "";
+    }
     if (document.documentElement) {
       document.documentElement.dataset.utTheme = state.settings.theme === "Тёмная" ? "dark" : "light";
     }
@@ -156,7 +182,7 @@ export async function startShell(root) {
   function syncBack() {
     const back = telegram() && telegram().BackButton;
     if (!back) return;
-    if (state.sheet || state.supportOpen || backTarget(state.route)) {
+    if (state.sheet || state.supportOpen || Number.isInteger(state.stories) || backTarget(state.route)) {
       if (back.show) back.show();
     } else if (back.hide) back.hide();
   }
@@ -171,6 +197,15 @@ export async function startShell(root) {
     const back = tg.BackButton;
     if (back && back.onClick) {
       back.onClick(() => {
+        if (Number.isInteger(state.stories)) {
+          if (state.stories > 0) state.stories -= 1;
+          else {
+            markOnboarding();
+            state.stories = null;
+          }
+          draw(false);
+          return;
+        }
         if (state.sheet) {
           state.sheet = "";
           draw(false);
@@ -354,6 +389,13 @@ export async function startShell(root) {
     keepDraft = false;
     if (!keepNotice) state.notice = "";
     keepNotice = false;
+    const arrived = parseShellRoute(location.hash);
+    if (arrived.name === "save") {
+      state.saveSections = arrived.section ? [arrived.section] : [];
+      state.saveTripId = (state.trips[0] && state.trips[0].id) || "";
+      state.saveSent = null;
+      state.savePdf = null;
+    }
     draw(true);
   });
 
@@ -533,6 +575,50 @@ export async function startShell(root) {
       state.notice = "Не удалось сохранить данные на этом устройстве. Обновите страницу.";
       draw(false);
     });
+  }
+
+  async function confirmSave() {
+    const trips = state.trips || [];
+    const trip = trips.find((item) => item.id === state.saveTripId) || trips[0];
+    const sections = (state.saveSections || []).slice();
+    if (!trip || !sections.length) return;
+    state.saveBusy = true;
+    state.notice = "";
+    draw(false);
+    try {
+      const memo = buildMemo({ trip, sections, now: new Date() });
+      const font = await loadMemoFont();
+      const pdf = buildMemoPdf(memo, font);
+      let delivered = false;
+      try {
+        delivered = Boolean((await sendMemoPdf(pdf)).delivered);
+      } catch {
+        delivered = false;
+      }
+      if (!delivered) downloadPdf(pdf, "pamyatka.pdf");
+      const record = {
+        id: `memo-${Date.now().toString(36)}`,
+        sections,
+        created: memo.formed,
+        title: memo.title,
+        stay: formatStay(trip.depart, trip.ret),
+        delivered,
+      };
+      const next = {
+        ...trip,
+        memos: [record, ...(Array.isArray(trip.memos) ? trip.memos : [])].slice(0, 12),
+      };
+      state.trips = trips.map((item) => (item.id === trip.id ? next : item));
+      await store.write("trips", state.trips);
+      state.savePdf = pdf;
+      state.saveSent = record;
+      state.saveBusy = false;
+      draw(false);
+    } catch {
+      state.saveBusy = false;
+      state.notice = "Не удалось собрать памятку. Обновите страницу.";
+      draw(false);
+    }
   }
 
   async function handle(el) {
@@ -862,6 +948,100 @@ export async function startShell(root) {
     if (action === "transport-static") {
       state.notice = el.dataset.text || "Маршрут на карте из приложения не открываем.";
       draw(false);
+      return;
+    }
+    if (action === "stories-open") {
+      state.stories = 0;
+      state.storyConsent = Boolean(state.settings.consentAt);
+      state.supportOpen = false;
+      draw(false);
+      return;
+    }
+    if (action === "story-next") {
+      const index = Number.isInteger(state.stories) ? state.stories : 0;
+      state.stories = Math.min(7, index + 1);
+      draw(false);
+      return;
+    }
+    if (action === "story-prev") {
+      const index = Number.isInteger(state.stories) ? state.stories : 0;
+      state.stories = Math.max(0, index - 1);
+      draw(false);
+      return;
+    }
+    if (action === "story-skip" || action === "story-decline") {
+      markOnboarding();
+      state.stories = null;
+      state.sheet = "";
+      draw(false);
+      return;
+    }
+    if (action === "story-consent") {
+      state.storyConsent = !state.storyConsent;
+      draw(false);
+      return;
+    }
+    if (action === "story-doc") {
+      state.storyDoc = el.dataset.doc === "policy" ? "policy" : "consent";
+      state.sheet = "story-doc";
+      draw(false);
+      return;
+    }
+    if (action === "story-accept") {
+      if (!state.storyConsent) return;
+      if (!state.settings.consentAt) {
+        state.settings = { ...state.settings, consentAt: todayIso() };
+        await store.write("settings", state.settings);
+      }
+      markOnboarding();
+      state.stories = null;
+      state.sheet = "";
+      draw(false);
+      return;
+    }
+    if (action === "promo-kind") {
+      state.promoKind = el.dataset.id || "all";
+      draw(false);
+      return;
+    }
+    if (action === "save-open") {
+      const section = el.dataset.section || "transport";
+      const origin = state.route.tab === "guide" ? "guide" : "trip";
+      const slug = state.route.slug || "";
+      go(`/save/${section}/${origin}${slug ? `/${slug}` : ""}`);
+      return;
+    }
+    if (action === "save-section") {
+      const id = el.dataset.id || "";
+      const current = new Set(state.saveSections || []);
+      if (current.has(id)) current.delete(id);
+      else current.add(id);
+      state.saveSections = [...current];
+      state.saveSent = null;
+      draw(false);
+      return;
+    }
+    if (action === "save-next-trip") {
+      const trips = state.trips || [];
+      if (trips.length < 2) {
+        state.notice = "Других поездок пока нет. Добавьте поездку в разделе «Поездка».";
+        draw(false);
+        return;
+      }
+      const index = Math.max(0, trips.findIndex((item) => item.id === state.saveTripId));
+      const next = trips[(index + 1) % trips.length];
+      state.saveTripId = next.id;
+      state.saveSent = null;
+      draw(false);
+      return;
+    }
+    if (action === "save-download") {
+      if (state.savePdf) downloadPdf(state.savePdf, "pamyatka.pdf");
+      return;
+    }
+    if (action === "save-confirm") {
+      if (el.getAttribute("aria-disabled") === "true") return;
+      await confirmSave();
       return;
     }
     if (action === "soon") {

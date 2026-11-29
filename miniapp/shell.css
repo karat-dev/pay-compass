@@ -1295,3 +1295,219 @@ button.ut-tile {
 }
 .ut-pop b, .ut-pop span { display: block; font-weight: 500; }
 .ut-pop b { font-weight: 750; }
+
+.ut-save-lead { margin: 0 16px 6px; }
+.ut-destination {
+  margin: 8px 16px;
+  padding: 11px 13px;
+  border-radius: 16px;
+  background: #edf3e9;
+  border: 1px solid #fff;
+}
+.ut-destination b { display: block; font-size: 14px; }
+.ut-quiet {
+  display: block;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #1a73e8;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+}
+.ut-save-group {
+  margin: 8px 16px;
+  padding: 0 13px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid #fff;
+}
+.ut-checkrow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 42px;
+  border: 0;
+  border-bottom: 1px solid #e1e5ed;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+.ut-checkrow:last-child { border-bottom: 0; }
+.ut-box {
+  width: 19px;
+  height: 19px;
+  border: 1px solid #b7c5d9;
+  border-radius: 5px;
+  background: #fff;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+.ut-box.is-on { background: #1a73e8; border-color: #1a73e8; }
+.ut-save-summary {
+  margin: 8px 16px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: #eaf2fc;
+  border: 1px solid #fff;
+}
+.ut-save-summary h2 { margin: 0 0 6px; font-size: 14px; }
+.ut-save-summary p { margin: 0; color: #5b6475; font-size: 13px; line-height: 1.45; }
+.ut-sent {
+  margin: 8px 16px 0;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.8);
+  text-align: center;
+}
+.ut-sent b { display: block; }
+.ut-sent div { margin-top: 3px; color: #5b6475; font-size: 12px; }
+.ut-memo-line { display: block; margin: 4px 0 0; color: #5b6475; font-size: 12px; }
+.ut-promo-card {
+  margin: 6px 16px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+}
+.ut-promo-card-top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.ut-promo-card b { font-size: 15px; }
+.ut-promo-card-top span { font-weight: 800; }
+.ut-promo-card p { margin: 3px 0 0; color: #5b6475; font-size: 12px; line-height: 1.4; }
+.ut-promo-warn { color: #d33; font-weight: 700; }
+.ut-promo-ok { color: #2a7a52; font-weight: 700; }
+.ut-promo-note { margin: 10px 18px 0; color: #778194; font-size: 12px; line-height: 1.45; }
+.ut-toast { flex-wrap: wrap; }
+.ut-toast-help {
+  flex: 1 0 100%;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  padding: 0;
+}
+.ut-stories {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  min-height: 100%;
+}
+.ut-story {
+  position: relative;
+  min-height: 100%;
+  box-sizing: border-box;
+  padding: 14px 16px 28px;
+  color: #fff;
+  overflow: hidden;
+}
+.ut-story-bars { display: flex; gap: 4px; }
+.ut-story-bars span { flex: 1; height: 3px; border-radius: 2px; background: rgba(255,255,255,.35); }
+.ut-story-bars span.is-on { background: #fff; }
+.ut-story-top { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; font-weight: 700; }
+.ut-story-top button {
+  border: 0;
+  background: rgba(255,255,255,.2);
+  color: #fff;
+  border-radius: 14px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 13px;
+}
+.ut-story-art { min-height: 120px; display: flex; align-items: flex-end; justify-content: center; font-size: 72px; }
+.ut-story-badge {
+  margin-left: 8px;
+  background: #ffd84d;
+  color: #3b2a00;
+  font-size: 16px;
+  font-weight: 800;
+  padding: 8px 14px;
+  border-radius: 20px;
+}
+.ut-story h2 { margin: 8px 0 0; font-size: 28px; line-height: 1.15; }
+.ut-story > p { margin: 10px 0 0; font-size: 15px; line-height: 1.45; }
+.ut-story-points { display: flex; flex-direction: column; gap: 7px; margin-top: 14px; }
+.ut-story-point, .ut-story-hot {
+  border-radius: 14px;
+  padding: 8px 12px;
+  font-weight: 700;
+  background: rgba(255,255,255,.18);
+}
+.ut-story-hot { background: rgba(255,216,77,.28); border: 1.5px solid #ffd84d; }
+.ut-story-foot { margin-top: 14px; font-size: 11px; opacity: .8; }
+.ut-story-next, .ut-story-prev {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.ut-story-next { display: block; width: 100%; margin-top: 12px; text-align: center; opacity: .75; }
+.ut-story-prev { position: absolute; left: 0; top: 64px; width: 28%; height: 180px; }
+.ut-story-choice {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 20px;
+  background: #fff;
+  color: #253149;
+}
+.ut-story-check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  margin-top: 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.ut-story-check span:first-child {
+  width: 21px;
+  height: 21px;
+  flex: none;
+  border: 2px solid #9299ab;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+}
+.ut-story-check.is-on span:first-child { background: #1a73e8; border-color: #1a73e8; color: #fff; }
+.ut-story-doc {
+  display: block;
+  margin: 6px 0 0 31px;
+  border: 0;
+  background: transparent;
+  color: #5752a3;
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  text-align: left;
+}
+.ut-story-note { font-size: 13px; line-height: 1.4; }
+.ut-story-go, .ut-story-ghost {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  border-radius: 14px;
+  padding: 13px 10px;
+  font: inherit;
+  font-weight: 800;
+}
+.ut-story-go { border: 0; background: rgba(255,255,255,.9); color: #244f9f; }
+.ut-story-go.is-off, .ut-story-go:disabled { background: rgba(255,255,255,.26); color: rgba(255,255,255,.8); }
+.ut-story-ghost { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.6); }

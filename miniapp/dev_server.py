@@ -26,6 +26,7 @@ MIME = {
     ".json": "application/json; charset=utf-8",
     ".webp": "image/webp",
     ".png": "image/png",
+    ".ttf": "font/ttf",
 }
 
 

@@ -45,6 +45,9 @@ import {
   passportFit,
 } from "./profile_flow.js";
 import { esc } from "./ui.js";
+import { renderStories, STORY_DOCS } from "./onboarding_stories.js";
+import { renderPromo } from "./promo_catalog.js";
+import { renderSave } from "./save_screen.js";
 import { renderTransport } from "./transport_screens.js";
 import {
   TRIP_CHECKS,
@@ -207,6 +210,14 @@ export function shellState(extra = {}) {
     payExperienceDraft: null,
     experienceOpen: false,
     notice: "",
+    stories: null,
+    storyConsent: false,
+    storyDoc: "",
+    saveSections: null,
+    saveTripId: "",
+    saveSent: null,
+    saveBusy: false,
+    promoKind: "all",
     focusSearch: false,
     flightDraft: null,
     alliance: "",
@@ -320,7 +331,7 @@ function renderHome(state) {
   return `${headerHome(state)}
     ${searchField("Страна, город или тема: Alipay, eSIM…", query)}
     <section class="ut-promo" data-slot="home-promo">
-      <div class="ut-promo-top"><span class="ut-partner">Партнёр</span><button type="button" class="ut-linkish" data-shell="soon" data-text="Список промокодов подключим следующим шагом.">Все промокоды ›</button></div>
+      <div class="ut-promo-top"><span class="ut-partner">Партнёр</span><button type="button" class="ut-linkish" data-shell="route" data-path="/promo">Все промокоды ›</button></div>
       <div class="ut-promo-brand"><span>Я</span><span><b>Яндекс Путешествия</b><small>до 30 ноября 2026</small></span></div>
       <p class="ut-promo-value">−25%</p>
       <p class="ut-promo-line">На жильё в эмирате Шарджа</p>
@@ -514,7 +525,7 @@ function renderTripPay(state) {
         <p class="ut-sub">${esc(guide ? guide.before : "Привяжите карту и сделайте тестовую оплату до вылета.")}</p>
       </section>
       <p class="ut-fine ut-foot">Это пример сведений, не подтверждение приёма.</p>
-      <button type="button" class="ut-primary ut-save" data-shell="soon" data-text="Выберите разделы и поездку">Сохранить</button>
+      <button type="button" class="ut-primary ut-save" data-shell="save-open" data-section="pay">Сохранить</button>
       <p class="ut-caption">Выберите разделы и поездку</p>
     </div>`;
 }
@@ -879,6 +890,20 @@ function paymentSummary(payments) {
   return payments.map((item) => esc(paymentView(item).title)).filter(Boolean).join(" · ");
 }
 
+function latestMemo(state) {
+  for (const trip of state.trips || []) {
+    if (trip.memos && trip.memos[0]) return trip.memos[0];
+  }
+  return null;
+}
+
+function chatDetail(state) {
+  const memo = latestMemo(state);
+  if (!memo) return "Памятки поездки появятся здесь";
+  const when = memo.created || memo.stay || "";
+  return `${esc(memo.title || "Памятка")} · ${esc(when)}`;
+}
+
 function renderProfile(state) {
   const passport = state.passport;
   const payments = Array.isArray(state.payments) ? state.payments : [];
@@ -894,10 +919,10 @@ function renderProfile(state) {
     : row("✈️ Добавить номера программ", "При добавлении коротко спросим согласие на хранение", "/loyalty", "ut-hint");
   return `${headerBar("Профиль", false)}
     <div data-slot="profile">
-      <button type="button" class="ut-replay" data-shell="soon" data-text="Короткий обзор возможностей подключим следующим шагом.">Посмотреть возможности</button>
+      <button type="button" class="ut-replay" data-shell="stories-open">Посмотреть возможности</button>
       ${passportRow}
       ${payRow}
-      ${row("📄 Отправлено в чат", "Китай от 1 ноября 2026 · прислать свежую версию", "/chat")}
+      ${row("📄 Отправлено в чат", chatDetail(state), "/chat")}
       ${row("🧳 Мои поездки", "Оставить отзыв о памятке", "/trips", "ut-linkish-text")}
       ${loyaltyRow}
       ${passport
@@ -928,7 +953,7 @@ function renderSettings(state) {
       ${setting("💱 Валюта подсказок", state.settings.currency, "currency")}
       ${setting("🎨 Тема оформления", state.settings.theme, "theme")}
       ${setting("🔔 Уведомления", state.settings.notifications, "notifications")}
-      ${row("📄 Отправлено в чат", "Китай от 1 ноября 2026 · прислать свежую версию", "/chat")}
+      ${row("📄 Отправлено в чат", chatDetail(state), "/chat")}
       <section class="ut-privacy">
         <p class="ut-row-text">${status}</p>
         <button type="button" class="ut-privacy-btn" data-shell="revoke">Отозвать согласие</button>
@@ -944,15 +969,36 @@ function renderFrame(title, slot, text) {
 }
 
 function renderTrips(state) {
-  const items = (state.trips || []).map((trip) => (
-    `<button type="button" class="ut-row" data-shell="route" data-path="/trip">
+  const items = (state.trips || []).map((trip) => {
+    const memos = (trip.memos || []).map((memo) => (
+      `<span class="ut-memo-line">Памятка · ${esc((memo.sections || []).join(", ") || "разделы")} · ${esc(memo.created || "")}</span>`
+    )).join("");
+    return `<button type="button" class="ut-row" data-shell="route" data-path="/trip">
       <span><span class="ut-row-title">${esc(trip.origin || "Москва")} → ${esc(trip.destination)}</span>
-      <span class="ut-row-text">${esc(formatStay(trip.depart, trip.ret))}</span></span>
+      <span class="ut-row-text">${esc(formatStay(trip.depart, trip.ret))}</span>${memos}</span>
       <span class="ut-chev" aria-hidden="true">›</span>
-    </button>`
-  )).join("");
+    </button>`;
+  }).join("");
   const body = items || `<p class="ut-lead">Пока нет сохранённых поездок. Добавьте направление в разделе «Поездка».</p>`;
   return `${headerBar("Мои поездки", true)}<div data-slot="trips">${body}</div>`;
+}
+
+function renderChat(state) {
+  const lines = [];
+  for (const trip of state.trips || []) {
+    for (const memo of trip.memos || []) {
+      const where = memo.delivered ? "отправлено в чат" : "файл на устройстве";
+      lines.push(`<p class="ut-memo-line">${esc(memo.title || tripTitleSafe(trip))} · ${esc(memo.created || "")} · ${where}</p>`);
+    }
+  }
+  const body = lines.length
+    ? lines.join("")
+    : "Памяток пока нет. Сохраните разделы поездки — файл можно скачать и, если открыто из Telegram, отправить в чат.";
+  return `${headerBar("Отправлено в чат", true)}<section class="ut-slot" data-slot="chat">${body}</section>`;
+}
+
+function tripTitleSafe(trip) {
+  return `${trip.origin || "Москва"} → ${trip.destination || ""}`;
 }
 
 function fieldError(errors, key) {
@@ -1238,13 +1284,13 @@ function renderScreen(state) {
   if (name === "profile") return renderProfile(state);
   if (name === "settings") return renderSettings(state);
   if (name === "trips") return renderTrips(state);
+  if (name === "save") return renderSave(state);
+  if (name === "promo") return renderPromo(state);
   if (name === "passport") return renderPassport(state);
   if (name === "loyalty") return renderWallet(state);
   if (name === "loyalty-add") return renderLoyaltyAdd(state);
   if (name === "loyalty-ref") return renderLoyaltyRef(state);
-  if (name === "chat") {
-    return renderFrame("Отправлено в чат", "chat", "Китай от 1 ноября 2026. Свежую версию памятки пришлём в чат следующим шагом.");
-  }
+  if (name === "chat") return renderChat(state);
   if (name === "achievements") {
     return renderFrame("Достижения", "achievements", "Отзывы и находки появятся здесь, когда вы захотите их добавить.");
   }
@@ -1275,6 +1321,7 @@ function renderToast(state) {
     <span class="ut-toast-shot" aria-hidden="true"></span>
     <span class="ut-toast-copy"><b>Скриншот сохранён</b><span>${sub}</span></span>
     <button type="button" class="ut-toast-go" data-shell="support-report">Сообщить о проблеме</button>
+    <button type="button" class="ut-toast-help" data-shell="stories-open">Возможности</button>
     <button type="button" class="ut-toast-x" data-shell="support-close" aria-label="Закрыть">✕</button>
   </div>`;
 }
@@ -1286,6 +1333,15 @@ function renderSheet(state) {
       <div class="ut-sheet" role="dialog" aria-labelledby="ut-sheet-title">
         <h2 id="ut-sheet-title">Нужна помощь</h2>
         <p>Экстренные телефоны страны покажем в справочнике. Если помощь нужна сразу, обратитесь в местные службы.</p>
+        <div class="ut-sheet-btns"><button type="button" class="ut-sheet-ok" data-shell="sheet-close">Закрыть</button></div>
+      </div>`;
+  }
+  if (state.sheet === "story-doc") {
+    const doc = STORY_DOCS[state.storyDoc] || STORY_DOCS.consent;
+    return `<div class="ut-dim" data-shell="sheet-close"></div>
+      <div class="ut-sheet" role="dialog" aria-labelledby="ut-sheet-title">
+        <h2 id="ut-sheet-title">${esc(doc.title)}</h2>
+        <p>${esc(doc.body)}</p>
         <div class="ut-sheet-btns"><button type="button" class="ut-sheet-ok" data-shell="sheet-close">Закрыть</button></div>
       </div>`;
   }
@@ -1313,17 +1369,21 @@ function renderSheet(state) {
 }
 
 export function renderShell(state) {
+  const stories = renderStories(state);
+  const covered = Number.isInteger(state.stories);
   const notice = state.notice ? `<p class="ut-notice" role="status">${esc(state.notice)}</p>` : "";
   const demoScreens = state.route.name === "home" || state.route.name === "trip";
-  const demo = state.outside && demoScreens ? renderDemo(state) : "";
-  return `<div class="ut-app" data-shell-screen="${esc(state.route.name)}">
+  const demo = !covered && state.outside && demoScreens ? renderDemo(state) : "";
+  const main = covered ? "" : `<main class="ut-main">${renderScreen(state)}</main>`;
+  return `<div class="ut-app" data-shell-screen="${esc(covered ? "stories" : state.route.name)}">
     <div class="ut-bubbles" aria-hidden="true"><span></span><span></span></div>
     ${demo}
-    ${notice}
-    <main class="ut-main">${renderScreen(state)}</main>
-    ${renderSupport(state)}
-    ${renderToast(state)}
+    ${covered ? "" : notice}
+    ${main}
+    ${covered ? "" : renderSupport(state)}
+    ${covered ? "" : renderToast(state)}
+    ${stories}
     ${renderSheet(state)}
-    ${renderNav(state)}
+    ${covered ? "" : renderNav(state)}
   </div>`;
 }

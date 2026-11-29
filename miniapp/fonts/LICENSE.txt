@@ -1,0 +1,3 @@
+DejaVu fonts are distributed under the Bitstream Vera and Arev licenses.
+This file is a subset of DejaVu Sans for the trip memo PDF.
+Upstream: https://dejavu-fonts.github.io/
