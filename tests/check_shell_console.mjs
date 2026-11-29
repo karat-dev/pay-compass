@@ -198,10 +198,14 @@ async function exerciseTrip(client) {
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='trip-transport']") ? "transport" : ""`);
   await evaluate(client, `document.querySelector("[data-path='/trip/transport/transfers/center']").click()`);
-  await waitFor(client, `document.body.innerText.includes("200 CNY") && document.body.innerText.includes("Числа не из замеров") ? "center" : ""`);
+  await waitFor(client, `document.body.innerText.includes("Стоимость и время пока не проверено") && document.querySelector(".ut-dot-yellow") && !document.body.innerText.includes("200 CNY") && !document.body.innerText.includes("60 минут") ? "center" : ""`);
   await assertNoOverflow(client, "transfer-center");
   await evaluate(client, `document.querySelector("[data-shell='transport-reverse']").click()`);
-  await waitFor(client, `!document.body.innerText.includes("200 CNY") && document.body.innerText.includes("пока не проверено") ? "flipped" : ""`);
+  await waitFor(client, `!document.body.innerText.includes("200 CNY") && !document.body.innerText.includes("60 минут") && document.body.innerText.includes("пока не проверено") ? "flipped" : ""`);
+  await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
+  await waitFor(client, `document.querySelector("[data-slot='trip-transport']") ? "overview" : ""`);
+  await evaluate(client, `document.querySelector("[data-path='/trip/transport/buses']").click()`);
+  await waitFor(client, `document.body.innerText.includes("Стоимость проезда пока не проверено") && !document.body.innerText.includes("2 ¥") ? "buses" : ""`);
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='trip-transport']") ? "overview" : ""`);
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);

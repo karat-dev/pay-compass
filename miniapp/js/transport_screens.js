@@ -246,7 +246,7 @@ function renderBuses(state) {
       <section class="ut-tr-summary"><h2>Коротко</h2><p>Автобус по городу и билет на поезд или междугородний автобус.<br>Это не расписание и не касса.</p></section>
       <button type="button" class="ut-tr-jump" data-shell="route" data-path="${esc(`${base}/transfers/pair`)}"><span><b>🛬 Из аэропорта и между аэропортами</b><span>в «Трансферах»</span></span><span aria-hidden="true">›</span></button>
       <section class="ut-tr-group">
-        ${fold("В городе", `<p class="ut-tr-label">Как ехать · пример</p>${tiles([["🚏", "Остановка", ""], ["🚪", "Передняя дверь", "обычно"], ["✅", "Сразу оплатить", ""]])}<p class="ut-tr-short">Номер и конечные — на табло и на остановке.</p><p class="ut-tr-label">Как оплатить проезд</p>${chips(["Билет", "QR в приложении", "Транспортная карта"])}<p class="ut-tr-short">Зависит от города и маршрута</p><div class="ut-tr-price"><div class="ut-tr-step">ОРИЕНТИР СТОИМОСТИ · ПРИМЕР</div><p class="ut-tr-big">≈ 2 ¥ ${unknownStamp({ factPop: state.factPop }, "bus-fare")}</p><p class="ut-tr-sub">Короткая поездка по городу</p><p class="ut-tr-short">Длиннее — дороже · не тариф рейса</p></div><button type="button" class="ut-tr-quiet" data-shell="route" data-path="${esc(`${base}/card`)}">💳 Транспортная карта ›</button>`, true)}
+        ${fold("В городе", `<p class="ut-tr-label">Как ехать · пример</p>${tiles([["🚏", "Остановка", ""], ["🚪", "Передняя дверь", "обычно"], ["✅", "Сразу оплатить", ""]])}<p class="ut-tr-short">Номер и конечные — на табло и на остановке.</p><p class="ut-tr-label">Как оплатить проезд</p>${chips(["Билет", "QR в приложении", "Транспортная карта"])}<p class="ut-tr-short">Зависит от города и маршрута</p><p class="ut-tr-fact">${unknownStamp(state, "bus-fare")} Стоимость проезда ${esc(TRANSPORT_UNKNOWN)}</p><button type="button" class="ut-tr-quiet" data-shell="route" data-path="${esc(`${base}/card`)}">💳 Транспортная карта ›</button>`, true)}
         ${fold("Между городами", `<p class="ut-tr-fact">${unknownStamp(state, "bus-intercity")} Расписание и касса ${esc(TRANSPORT_UNKNOWN)}</p>`, false)}
         ${payFold(state, "Чем платить", ["Alipay", "WeChat Pay", "Наличные юани"], "")}
         ${fold("Источники", `<p class="ut-tr-fact">${unknownStamp(state, "bus-src")} ${esc(TRANSPORT_UNKNOWN)}</p>`, false)}
@@ -280,9 +280,9 @@ function renderRental(state) {
       <section class="ut-tr-group">
         ${fold("<span class=\"ut-tr-bi\">📄</span>Документы", tiles([["🪪", "Права", "китайские или временные"], ["🛂", "Паспорт и виза", "плюс перевод прав"], ["💳", "Залог", "карта или депозит"]]), true)}
         ${fold("<span class=\"ut-tr-bi\">🧭</span>Как арендовать", `${tiles([["🏢", "Стойка в аэропорту", "если есть разрешение"], ["📱", "В приложении", "бронь не заменяет права"], ["🚘", "Машина с водителем", "без своих прав"]])}<p class="ut-tr-notice">Без китайских прав или временного местного разрешения аренда недоступна. В Шанхае разрешение оформляют в ГАИ, в том числе на стойках полиции в аэропортах Пудун и Хунцяо; часы работы ограничены. Для короткой поездки проще взять машину с водителем.</p>`, true)}
-        ${fold("<span class=\"ut-tr-bi\">💰</span>Стоимость", `<div class="ut-tr-price"><div class="ut-tr-step">ОРИЕНТИР СТОИМОСТИ · ПРИМЕР</div><p class="ut-tr-big">≈ 80–300 ¥ ${unknownStamp(state, "rental-price")}</p><p class="ut-tr-sub">Сутки · компакт, без доплат</p><p class="ut-tr-short">Не тариф компании</p></div><p class="ut-tr-fact"><b>Залог</b> Примерно 2 000–5 000 ¥ · ориентир</p><p class="ut-tr-fact"><b>Страховка</b> Примерно 50–150 ¥/сутки за расширенное покрытие · ориентир</p><p class="ut-tr-fact"><b>Топливо</b> Обычно полный бак при возврате; 92-й около 8–9 ¥/л · ориентир</p><p class="ut-tr-fact"><b>Платные дороги</b> Отдельно, часто через ETC в машине; списывают при возврате</p>`, true)}
+        ${fold("<span class=\"ut-tr-bi\">💰</span>Стоимость", `<p class="ut-tr-fact">${unknownStamp(state, "rental-price")} Сутки, залог, страховка и топливо ${esc(TRANSPORT_UNKNOWN)}</p>`, true)}
         ${payFold(state, "<span class=\"ut-tr-bi\">💳</span>Чем платить", ["Alipay", "WeChat Pay", "Банковская карта", "Наличные"], `<p class="ut-tr-notice">Иностранная карта может не подойти — держите запасной способ. Пример, не проверка.</p>`)}
-        ${fold("<span class=\"ut-tr-bi\">⚠️</span>Ограничения", `<p class="ut-tr-fact"><b>Возраст</b> Для разрешения на легковой автомобиль — от 18 лет; компания может требовать больше</p><p class="ut-tr-fact"><b>Стаж</b> Условия задаёт прокатная компания, уточняйте заранее</p><p class="ut-tr-fact"><b>Штрафы и камеры</b> Нарушения часто фиксируют автоматически и списывают с залога</p><p class="ut-tr-fact"><b>Парковка</b> Только в разрешённых местах; в городе обычно платная</p>`, true)}
+        ${fold("<span class=\"ut-tr-bi\">⚠️</span>Ограничения", `<p class="ut-tr-fact"><b>Возраст</b> ${unknownStamp(state, "rental-age")} ${esc(TRANSPORT_UNKNOWN)}</p><p class="ut-tr-fact"><b>Стаж</b> Условия задаёт прокатная компания, уточняйте заранее</p><p class="ut-tr-fact"><b>Штрафы и камеры</b> Нарушения часто фиксируют автоматически и списывают с залога</p><p class="ut-tr-fact"><b>Парковка</b> Только в разрешённых местах; в городе обычно платная</p>`, true)}
         ${fold("<span class=\"ut-tr-bi\">💡</span>Что выгоднее", `<p class="ut-tr-sub">По городу обычно хватает метро или такси. Самостоятельно арендовать имеет смысл, только если уже есть китайские права или вы готовы оформить разрешение. Иначе проще машина с водителем.</p>`, true)}
         ${fold("<span class=\"ut-tr-bi\">🔗</span>Источники", `<p class="ut-tr-linkrow"><span>Временное разрешение · портал Шанхая</span>${unknownStamp(state, "rental-src")}</p><p class="ut-tr-short">Официальная инструкция english.shanghai.gov.cn · в наших сведениях ${esc(TRANSPORT_UNKNOWN)}</p>`, true)}
       </section>
@@ -331,23 +331,11 @@ function pairFacts(state, catalog, reverse, mode) {
 }
 
 function cityExample(state, reverse, mode) {
-  if (reverse || mode === "transit") {
-    const text = mode === "transit"
-      ? "Нет замера для выбранного периода"
-      : "Обратное направление — отдельные замеры.";
-    return `<p class="ut-tr-fact">${unknownStamp(state, reverse ? "center-back" : "center-transit")} ${esc(text)}</p><p class="ut-tr-short">Числа не из замеров: для этого маршрута в сведениях ${esc(TRANSPORT_UNKNOWN)}</p>`;
-  }
-  const count = Math.min(6, Math.max(1, Number(state.transportPassengers) || 2));
-  const each = 200 / count;
-  const eachText = Number.isInteger(each) ? String(each) : String(Math.round(each * 10) / 10).replace(".", ",");
-  const mod10 = count % 10;
-  const mod100 = count % 100;
-  const paxWord = mod10 === 1 && mod100 !== 11
-    ? "пассажир"
-    : (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? "пассажира" : "пассажиров");
-  return `<section class="ut-tr-entry"><div class="ut-tr-line"><b><span class="ut-tr-bi">👥</span>Пассажиры</b><span class="ut-tr-pax"><button type="button" data-shell="transport-pax" data-delta="-1" aria-label="Меньше">−</button>${count}<button type="button" data-shell="transport-pax" data-delta="1" aria-label="Больше">+</button></span></div></section>
-    <section class="ut-tr-entry is-blue"><div class="ut-tr-step">🚕 ТАКСИ · ВЫМЫШЛЕННЫЙ ПРИМЕР</div><p class="ut-tr-big">≈ 200 CNY <span>за группу</span> ${unknownStamp(state, "center-example")}</p><p class="ut-tr-sub">≈ ${esc(eachText)} CNY на человека · ${count} ${paxWord}</p><p class="ut-tr-line"><b>⏱ Около 60 минут</b><span>Дороги: нет данных</span></p></section>
-    <p class="ut-tr-short">Числа не из замеров: пример оформления, не тариф этого маршрута.</p>`;
+  const id = reverse ? "center-back" : (mode === "transit" ? "center-transit" : "center-example");
+  const text = mode === "transit"
+    ? "Нет замера для выбранного периода"
+    : (reverse ? "Обратное направление — отдельные замеры." : `Стоимость и время ${TRANSPORT_UNKNOWN}`);
+  return `<p class="ut-tr-fact">${unknownStamp(state, id)} ${esc(text)}</p>`;
 }
 
 function renderTransfer(state, catalog) {

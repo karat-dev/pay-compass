@@ -855,16 +855,38 @@ const centerScreen = renderShell(shellState({
   trips: [DEMO_TRIP],
 }));
 assert.match(centerScreen, /data-slot="transport-transfer"/);
-assert.match(centerScreen, /200 CNY/);
-assert.match(centerScreen, /Числа не из замеров/);
-assert.match(centerScreen, /ВЫМЫШЛЕННЫЙ ПРИМЕР/);
+assert.match(centerScreen, /терминал 2/);
+assert.match(centerScreen, /Народная площадь/);
+assert.match(centerScreen, /ut-dot-yellow/);
+assert.match(centerScreen, /Стоимость и время пока не проверено/);
+for (const absent of ["200 CNY", "60 минут", "ВЫМЫШЛЕННЫЙ ПРИМЕР", "Числа не из замеров"]) {
+  assert.equal(centerScreen.includes(absent), false, absent);
+}
 const centerBack = renderShell(shellState({
   route: parseShellRoute("#/trip/transport/transfers/center"),
   trips: [DEMO_TRIP],
   transportReverse: true,
 }));
 assert.equal(centerBack.includes("200 CNY"), false);
+assert.equal(centerBack.includes("60 минут"), false);
 assert.match(centerBack, /пока не проверено/);
+const busesScreen = renderShell(shellState({
+  route: parseShellRoute("#/trip/transport/buses"),
+  trips: [DEMO_TRIP],
+}));
+assert.match(busesScreen, /Стоимость проезда пока не проверено/);
+assert.match(busesScreen, /ut-dot-yellow/);
+assert.equal(busesScreen.includes("≈ 2"), false);
+assert.equal(busesScreen.includes("2 ¥"), false);
+const rentalScreen = renderShell(shellState({
+  route: parseShellRoute("#/trip/transport/rental"),
+  trips: [DEMO_TRIP],
+}));
+assert.match(rentalScreen, /Сутки, залог, страховка и топливо пока не проверено/);
+assert.match(rentalScreen, /ut-dot-yellow/);
+for (const absent of ["80–300", "2 000", "50–150", "8–9", "18 лет", "92-й"]) {
+  assert.equal(rentalScreen.includes(absent), false, absent);
+}
 
 const guideTransport = renderShell(shellState({
   route: parseShellRoute("#/guide/china/transport"),
