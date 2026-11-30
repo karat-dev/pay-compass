@@ -1,7 +1,8 @@
 /** Trip memo text. Only the static catalogs. Personal cards, passport and loyalty numbers stay out. */
 
+import { lineCheckLabel } from "./fact_stamp.js";
 import { CHINA_GUIDE, PAYMENT_CATALOG } from "./payment_catalog.js";
-import { TRANSPORT_CATALOG, TRANSPORT_UNKNOWN } from "./transport_catalog.js";
+import { TRANSPORT_CATALOG } from "./transport_catalog.js";
 import { guideSlugFor } from "./trip_flow.js";
 
 export const SAVE_SECTIONS = [
@@ -76,19 +77,6 @@ function moscowIso(now) {
   }
 }
 
-function sourceSentence(fact) {
-  const date = dotDate(fact.checked);
-  const dated = date ? `проверено ${date}` : "";
-  const label = fact.sourceLabel && fact.sourceLabel !== TRANSPORT_UNKNOWN ? fact.sourceLabel : "";
-  if (!fact.sourceUrl) {
-    if (label) return `Источник: ${label}${dated ? ` · ${dated}` : ""}.`;
-    return dated
-      ? `Источник: пока не проверено. Дата справочника: ${date}.`
-      : "Источник: пока не проверено.";
-  }
-  return `Источник: ${label || "ссылка"}${dated ? ` · ${dated}` : ""}.`;
-}
-
 function cityKey(trip) {
   const blob = `${trip.destination || ""} ${trip.country || ""}`.toLowerCase();
   if (blob.includes("пекин") || blob.includes("beijing")) return "beijing";
@@ -99,8 +87,11 @@ function cityKey(trip) {
 function pushFact(lines, links, fact, title) {
   const text = safeText(fact.text || fact.availability || "");
   if (!text && !fact.unknown) return;
-  const body = fact.unknown ? "пока не проверено" : text;
-  lines.push(`${body} ${sourceSentence(fact)}`.trim());
+  if (fact.unknown) {
+    lines.push("пока не проверено");
+    return;
+  }
+  lines.push(`${text} — ${lineCheckLabel(fact)}`);
   if (fact.sourceUrl && fact.sourceKind === "official" && fact.zone === "green") {
     links.push({
       url: fact.sourceUrl,
@@ -157,19 +148,13 @@ function chinaEntry() {
 
 function chinaPay() {
   const guide = PAYMENT_CATALOG.china && PAYMENT_CATALOG.china.guide ? PAYMENT_CATALOG.china.guide : CHINA_GUIDE;
-  const date = dotDate(guide.checked);
-  const lines = [
-    safeText(guide.payText),
-    safeText(guide.payNote),
-    safeText(guide.cashText),
-    safeText(guide.cashGap),
-    safeText(guide.backup),
-    safeText(guide.before),
-  ].filter(Boolean);
-  lines.push(date
-    ? `Источник: пока не проверено. Дата справочника: ${date}.`
-    : "Источник: пока не проверено.");
-  return { lines, links: [] };
+  const lines = [];
+  const links = [];
+  const facts = (PAYMENT_CATALOG.china && PAYMENT_CATALOG.china.lines) || [];
+  for (const fact of facts) pushFact(lines, links, fact, "Оплата");
+  const gap = safeText(guide.cashGap);
+  if (gap) lines.push(`${gap} — пока не проверено`);
+  return { lines: lines.length ? lines : ["пока не проверено"], links };
 }
 
 function emptyBlock() {

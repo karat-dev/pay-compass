@@ -1,5 +1,6 @@
 /** Transport screens. Layout follows the section mockups; checked lines come from the catalog. */
 
+import { lineCheckLabel } from "./fact_stamp.js";
 import { guideSlugFor } from "./trip_flow.js";
 import {
   TRANSPORT_CATALOG,
@@ -15,12 +16,6 @@ const AIRPORTS = {
 
 function safeSlug(slug) {
   return /^[a-z0-9_-]{1,40}$/i.test(String(slug || "")) ? String(slug) : "";
-}
-
-function dotDate(iso) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
-  if (!match) return "";
-  return `${match[3]}.${match[2]}.${match[1]}`;
 }
 
 function money(value) {
@@ -60,13 +55,13 @@ function airportCode(state) {
 
 function factStamp(state, fact) {
   const zone = fact.zone === "red" || fact.zone === "green" ? fact.zone : "yellow";
-  const when = fact.checked ? dotDate(fact.checked) : TRANSPORT_UNKNOWN;
+  const label = lineCheckLabel(fact);
   const open = state.factPop === fact.id;
   const samples = samplesLabel(fact.samples);
   const pop = open
-    ? `<span class="ut-pop" role="status"><b>${esc(fact.checked ? `проверено ${dotDate(fact.checked)}` : TRANSPORT_UNKNOWN)}</b><span>${esc(fact.sourceLabel || TRANSPORT_UNKNOWN)}</span>${samples ? `<span>${esc(samples)}</span>` : ""}</span>`
+    ? `<span class="ut-pop" role="status"><b>${esc(label)}</b><span>${esc(fact.sourceLabel || TRANSPORT_UNKNOWN)}</span>${samples ? `<span>${esc(samples)}</span>` : ""}</span>`
     : "";
-  return `<span class="ut-popwrap">${pop}<button type="button" class="ut-factdot" data-shell="fact-pop" data-id="${esc(fact.id)}" aria-expanded="${open ? "true" : "false"}"><i class="ut-dot ut-dot-${zone}"></i><span>${esc(when)}</span></button></span>`;
+  return `<span class="ut-popwrap">${pop}<button type="button" class="ut-factdot" data-shell="fact-pop" data-id="${esc(fact.id)}" aria-expanded="${open ? "true" : "false"}"><i class="ut-dot ut-dot-${zone}"></i><span>${esc(label)}</span></button></span>`;
 }
 
 function unknownStamp(state, id) {

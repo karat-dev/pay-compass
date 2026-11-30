@@ -165,7 +165,7 @@ function rideFacts(rows) {
     const availability = asFact(row.availability);
     const pricing = asFact(row.pricing);
     if (!availability && !pricing && !sourceUrl) continue;
-    const official = rideOfficial(row.service, sourceUrl);
+    const official = rideOfficial(row.service, sourceUrl) && row.status === RIDE_CONFIRMED;
     facts.push({
       id: `ride:${row.service}|${row.country}|${row.city || ""}`,
       service: row.service,
@@ -174,6 +174,7 @@ function rideFacts(rows) {
       city: blank(row.city) || "",
       checked: String(row.check_date || "").slice(0, 10),
       sourceUrl,
+      sourceKind: official ? "official" : "",
       sourceLabel: sourceLabel(sourceUrl, official ? "official" : ""),
       zone: rideZone(row.status, official),
       availability,
@@ -395,6 +396,7 @@ export const TRANSPORT_CATALOG = {
         "city": "Beijing/Shanghai",
         "checked": "2026-10-31",
         "sourceUrl": "https://www.uber.com/global/en/cities/",
+        "sourceKind": "",
         "sourceLabel": "uber.com",
         "zone": "yellow",
         "availability": "Китая нет в списке стран Uber",
@@ -412,6 +414,7 @@ export const TRANSPORT_CATALOG = {
         "city": "Beijing/Shanghai",
         "checked": "2026-10-31",
         "sourceUrl": "",
+        "sourceKind": "",
         "sourceLabel": "пока не проверено",
         "zone": "yellow",
         "availability": "официальная страница не открылась (404); работает по замерам владельца 31.10",
@@ -429,6 +432,7 @@ export const TRANSPORT_CATALOG = {
         "city": "Beijing/Shanghai",
         "checked": "2026-10-31",
         "sourceUrl": "",
+        "sourceKind": "",
         "sourceLabel": "пока не проверено",
         "zone": "yellow",
         "availability": "агрегатор; работает по замерам владельца 31.10",
@@ -446,6 +450,7 @@ export const TRANSPORT_CATALOG = {
         "city": "Beijing, Shanghai, Istanbul, Bangkok, Phuket, Dubai, Tbilisi",
         "checked": "2026-10-31",
         "sourceUrl": "https://www.welcomepickups.com/",
+        "sourceKind": "official",
         "sourceLabel": "welcomepickups.com",
         "zone": "green",
         "availability": "все 7 городов в списке направлений на главной",
@@ -463,6 +468,7 @@ export const TRANSPORT_CATALOG = {
         "city": "",
         "checked": "2026-10-31",
         "sourceUrl": "https://itunes.apple.com/search?country=ru",
+        "sourceKind": "official",
         "sourceLabel": "itunes.apple.com",
         "zone": "green",
         "availability": "",
