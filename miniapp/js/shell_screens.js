@@ -44,6 +44,7 @@ import {
   maskCard,
   passportFit,
 } from "./profile_flow.js";
+import { lineCheckLabel } from "./fact_stamp.js";
 import { esc } from "./ui.js";
 import { renderStories, STORY_DOCS } from "./onboarding_stories.js";
 import { renderPromo } from "./promo_catalog.js";
@@ -475,6 +476,16 @@ function checkedLine(zone, text) {
   return `<span class="ut-stamp"><i class="ut-dot ut-dot-${zone}"></i>${esc(text)}</span>`;
 }
 
+function paymentFactLines(slug, block) {
+  const catalog = slug && PAYMENT_CATALOG[slug];
+  const lines = catalog && Array.isArray(catalog.lines) ? catalog.lines : [];
+  const chosen = block ? lines.filter((fact) => fact.block === block) : lines;
+  return chosen.map((fact) => {
+    const zone = fact.zone === "red" || fact.zone === "green" ? fact.zone : "yellow";
+    return `<p class="ut-tr-fact"><span>${esc(fact.text)}</span> <span class="ut-factdot"><i class="ut-dot ut-dot-${zone}" aria-hidden="true"></i><span>${esc(lineCheckLabel(fact))}</span></span></p>`;
+  }).join("");
+}
+
 function renderTripPay(state) {
   const trip = activeTrip(state);
   if (!trip) return renderNeedTrip("Оплата");
@@ -493,16 +504,18 @@ function renderTripPay(state) {
        <button type="button" class="ut-secondary ut-inline-btn" data-shell="pay-add-return" data-return="${esc(matchPath)}">Добавить способы оплаты</button>`;
   const payBlock = guide
     ? `<section class="ut-seg">
-        <div class="ut-seg-head"><h2>💳 Чем платить</h2>${checkedLine("green", `проверено ${formatDotDate(guide.checked)}`)}</div>
+        <div class="ut-seg-head"><h2>💳 Чем платить</h2></div>
         <div class="ut-chips ut-chips-tight">${guide.payChips.map((item) => `<span class="ut-chip">${esc(item)}</span>`).join("")}</div>
         <p class="ut-mark">Оплата в стране · не список приёма везде.</p>
         <p class="ut-sub">${esc(guide.payText)}</p>
         <p class="ut-note ut-note-tight">${esc(guide.payNote)}</p>
+        ${paymentFactLines(slug, "pay")}
       </section>
       <section class="ut-seg">
-        <div class="ut-seg-head"><h2>💰 Наличные и снятие</h2>${checkedLine("green", `проверено ${formatDotDate(guide.checked)}`)}</div>
+        <div class="ut-seg-head"><h2>💰 Наличные и снятие</h2></div>
         <p class="ut-sub">${esc(guide.cashText)}</p>
-        <p class="ut-note ut-note-tight">${esc(guide.cashGap)}</p>
+        <p class="ut-note ut-note-tight">${esc(guide.cashGap)} — пока не проверено</p>
+        ${paymentFactLines(slug, "cash")}
       </section>`
     : `<section class="ut-seg">
         <div class="ut-seg-head"><h2>💳 Чем платить</h2>${checkedLine("yellow", "сведения не сверены")}</div>
@@ -689,7 +702,8 @@ function renderCountryPay(state) {
   const title = COUNTRY_TITLES[slug] || "Страна";
   const payments = Array.isArray(state.payments) ? state.payments : [];
   const guide = PAYMENT_CATALOG[slug] || null;
-  const when = guide ? `по сведениям на ${formatDotDate(guide.checked)}` : "Сведений по оплате для этой страны пока нет. Статус — не сверено.";
+  const when = guide ? "" : "Сведений по оплате для этой страны пока нет. Статус — не сверено.";
+  const facts = paymentFactLines(slug);
   const backTo = `/guide/${slug}/pay`;
   if (!payments.length) {
     return `${headerBar(title, true)}
@@ -699,6 +713,7 @@ function renderCountryPay(state) {
           <p class="ut-sub">Добавьте свои способы оплаты — покажем, какие из них, по нашим данным, можно использовать в этой стране. Без номеров карт и платёжных реквизитов.</p>
           <button type="button" class="ut-primary ut-inline-btn" data-shell="pay-add-return" data-return="${esc(backTo)}">Добавить способы оплаты</button>
           <p class="ut-note ut-note-tight">После сохранения — возврат к сравнению с этой страной. Опыт можно пропустить.</p>
+          ${facts}
         </section>
         <p class="ut-fine ut-foot">Имеющиеся сведения не подтверждают приём везде.</p>
       </div>`;
@@ -716,7 +731,8 @@ function renderCountryPay(state) {
     <div data-slot="country-pay" data-slug="${esc(slug)}">
       <section class="ut-seg">
         <h2>Мои способы в этой стране</h2>
-        <p class="ut-hintline">${esc(when)}</p>
+        ${when ? `<p class="ut-hintline">${esc(when)}</p>` : ""}
+        ${facts}
         <div class="ut-divider"></div>
         ${rows}
         <p class="ut-note ut-note-tight">${esc(CHINA_GUIDE.disclaimer)}</p>

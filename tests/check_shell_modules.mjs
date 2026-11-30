@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { lineCheckLabel } from "../miniapp/js/fact_stamp.js";
 import { buildMemo } from "../miniapp/js/memo_content.js";
 import { buildMemoPdf, readMemoPdf } from "../miniapp/js/memo_pdf.js";
 import { qrMatrix } from "../miniapp/js/qr_code.js";
@@ -673,7 +674,11 @@ assert.match(compared, /есть сведения/);
 assert.match(compared, /работает не везде, по отзывам/);
 assert.match(compared, /не сверено/);
 assert.match(compared, /Не сверено — не значит, что способ не работает/);
-assert.match(compared, /13\.10\.2026/);
+assert.match(compared, /сверено 11\.04\.2024/);
+assert.match(compared, /сверено 13\.10\.2026/);
+assert.match(compared, /пока не проверено/);
+assert.equal(compared.includes("по сведениям на"), false);
+assert.equal(compared.includes("проверено "), false);
 for (const word of ["Сбер", "Тинькофф", "Т-Банк", "Альфа", "ВТБ", "РСХБ", "АТБ"]) {
   assert.equal(compared.includes(word), false, word);
 }
@@ -707,7 +712,15 @@ assert.match(bySystem, /data-path="\/pay\/add"/);
 assert.match(paySlot, /Чем платить/);
 assert.match(paySlot, /Наличные и снятие/);
 assert.match(paySlot, /Выберите разделы и поездку/);
-assert.match(paySlot, /13\.10\.2026/);
+assert.match(paySlot, /сверено 11\.04\.2024/);
+assert.match(paySlot, /сверено 13\.10\.2026/);
+assert.match(paySlot, /11\.04\.2024/);
+assert.match(paySlot, /пока не проверено/);
+assert.match(paySlot, /ut-dot-red/);
+assert.match(paySlot, /ut-dot-green/);
+assert.match(paySlot, /ut-dot-yellow/);
+assert.equal(paySlot.includes("проверено "), false);
+assert.equal(paySlot.includes("по сведениям на"), false);
 assert.match(paySlot, /Сохранить/);
 
 const countriesJson = JSON.parse(readFileSync(new URL("../database/data/countries.json", import.meta.url), "utf8"));
@@ -717,6 +730,29 @@ assert.equal(derived.checked, PAYMENT_CHECKED);
 assert.equal(derived.checked, "2026-10-13");
 assert.deepEqual(derived.rules, CHINA_RULES);
 assert.deepEqual(derived.rules, PAYMENT_CATALOG.china.rules);
+assert.deepEqual(derived.lines, PAYMENT_CATALOG.china.lines);
+const wechatLine = derived.lines.find((item) => item.text.includes("WeChat Pay"));
+assert.equal(wechatLine.dateField, "date_verified");
+assert.equal(wechatLine.checked, "2024-04-11");
+assert.equal(lineCheckLabel(wechatLine), "сверено 11.04.2024");
+const cardLine = derived.lines.find((item) => item.text.includes("иностранной карты"));
+assert.equal(cardLine.dateField, "date_verified");
+assert.equal(lineCheckLabel(cardLine), "сверено 13.10.2026");
+const cashLine = derived.lines.find((item) => item.text.includes("Наличные обязаны"));
+assert.equal(cashLine.sourceKind, "media");
+assert.equal(cashLine.dateField, "date_verified");
+assert.equal(lineCheckLabel(cashLine), "11.04.2024");
+const mirLine = derived.lines.find((item) => item.text.includes("Мир"));
+assert.equal(mirLine.dateField, "checked_at");
+assert.equal(mirLine.sourceUrl, "");
+assert.equal(lineCheckLabel(mirLine), "пока не проверено");
+assert.equal(lineCheckLabel({ sourceKind: "official", checked: "", sourceUrl: "https://english.shanghai.gov.cn/a" }), "пока не проверено");
+assert.equal(lineCheckLabel({ sourceKind: "user_screenshot", checked: "2026-10-31", sourceUrl: "" }), "по отзывам, 31.10.2026");
+assert.equal(lineCheckLabel({ sourceKind: "traveler", checked: "2026-01-02" }), "по отзывам, 02.01.2026");
+assert.equal(new Set(derived.lines.map((item) => item.checked)).size > 1, true);
+for (const host of ["vtb.ru", "rshb.ru", "atb.su", "mts.ru"]) {
+  assert.equal(JSON.stringify(PAYMENT_CATALOG).includes(host), false, host);
+}
 assert.equal(CHINA_RULES.some((rule) => rule.system === "mir"), false);
 assert.match(JSON.stringify(chinaSections), /ВТБ/);
 assert.match(JSON.stringify(chinaSections), /РСХБ/);
@@ -808,8 +844,9 @@ const taxiScreen = renderShell(shellState({
 }));
 assert.match(taxiScreen, /Коротко о такси/);
 assert.match(taxiScreen, /от 35 CNY/);
-assert.match(taxiScreen, /31\.10\.2026/);
+assert.match(taxiScreen, /по отзывам, 31\.10\.2026/);
 assert.match(taxiScreen, /свой замер/);
+assert.equal(taxiScreen.includes("проверено 31.10.2026"), false);
 assert.match(taxiScreen, /Китая нет в списке стран Uber/);
 assert.equal(taxiScreen.includes("flat fare"), false);
 assert.equal(taxiScreen.includes("похоже"), false);
@@ -819,10 +856,12 @@ const metroScreen = renderShell(shellState({
   trips: [DEMO_TRIP],
   factPop: "china-metro",
 }));
-assert.match(metroScreen, /13\.10\.2026/);
 assert.match(metroScreen, /транспортный код/);
-assert.match(metroScreen, /проверено 13\.10\.2026/);
 assert.match(metroScreen, /пока не проверено/);
+assert.match(metroScreen, /ut-dot-yellow/);
+assert.equal(metroScreen.includes("13.10.2026"), false);
+assert.equal(metroScreen.includes("проверено "), false);
+assert.equal(metroScreen.includes("сверено "), false);
 
 const pairScreen = renderShell(shellState({
   route: parseShellRoute("#/trip/transport/transfers/pair"),
@@ -832,6 +871,9 @@ const pairScreen = renderShell(shellState({
 assert.match(pairScreen, /по 3 замерам/);
 assert.match(pairScreen, /Google Maps/);
 assert.match(pairScreen, /18\.10\.2026/);
+assert.match(pairScreen, /сверено 28\.03\.2025/);
+assert.equal(pairScreen.includes("сверено 18.10.2026"), false);
+assert.equal(pairScreen.includes("проверено "), false);
 assert.match(pairScreen, /короче: 55 минут/);
 assert.equal(pairScreen.includes("не исследовано"), false);
 assert.equal(pairScreen.includes("200 CNY"), false);
@@ -843,6 +885,9 @@ const pairTransit = renderShell(shellState({
 assert.match(pairTransit, /40 минут/);
 assert.match(pairTransit, /26 юаней/);
 assert.match(pairTransit, /15 минут/);
+assert.match(pairTransit, /сверено 04\.06\.2026/);
+assert.match(pairTransit, /сверено 31\.03\.2026/);
+assert.match(pairTransit, /сверено 28\.03\.2025/);
 
 const pairBack = renderShell(shellState({
   route: parseShellRoute("#/trip/transport/transfers/pair"),
@@ -962,6 +1007,12 @@ const memoText = JSON.stringify(memo);
 assert.match(memo.title, /Москва → Шанхай/);
 assert.match(memo.subtitle, /2026/);
 assert.match(memoText, /пока не проверено/);
+assert.match(memoText, /сверено 04\.06\.2026/);
+assert.match(memoText, /сверено 27\.10\.2026/);
+assert.match(memoText, /по отзывам, 31\.10\.2026/);
+assert.match(memoText, /11\.04\.2024/);
+assert.equal(memoText.includes("Дата справочника"), false);
+assert.equal(memoText.includes("проверено "), false);
 assert.match(memoText, /english\.shanghai\.gov\.cn|mfa\.gov\.cn/);
 assert.equal(memoText.includes("4510123456"), false);
 assert.equal(memoText.includes("9988777390"), false);
@@ -979,6 +1030,8 @@ assert.equal(read.pages, 2);
 assert.equal(read.links.includes("https://t.me/TravelPaymentsGuideBot"), true);
 assert.equal(read.links.some((url) => url.includes("gov.cn")), true);
 assert.match(read.text, /пока не проверено/);
+assert.match(read.text, /сверено/);
+assert.match(read.text, /по отзывам, 31\.10\.2026/);
 assert.match(read.text, /2026/);
 assert.match(read.text, /Умный туризм/);
 assert.equal(read.text.includes("4510123456"), false);

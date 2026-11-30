@@ -150,11 +150,82 @@ export const CHINA_GUIDE = {
   disclaimer: "Не сверено — не значит, что способ не работает. Имеющиеся сведения не гарантируют приём везде и не проверяют конкретную карту или банк.",
 };
 
+/** Public China payment lines. Bank names and bank-site URLs stay out. */
+export const CHINA_LINES = [
+  {
+    id: "pay:2_pay_on_site:509f4381",
+    text: "«Мир» в этой стране не работает.",
+    checked: "2026-10-13",
+    dateField: "checked_at",
+    sourceKind: "media",
+    sourceUrl: "",
+    zone: "red",
+    block: "pay",
+  },
+  {
+    id: "pay:3_local_wallets_cards:f4409d23",
+    text: "WeChat Pay и Alipay: регистрация по +7, верификация по паспорту; лимиты для иностранцев $5 000 за операцию / $50 000 в год.",
+    checked: "2024-04-11",
+    dateField: "date_verified",
+    sourceKind: "official",
+    sourceUrl: "https://english.www.gov.cn/news/202404/11/content_WS6617c858c6d0868f4e8e5f4d.html",
+    zone: "yellow",
+    block: "pay",
+  },
+  {
+    id: "pay:3_local_wallets_cards:4bf8e86e",
+    text: "С иностранной карты: 0% до ¥200, 3% выше.",
+    checked: "2026-10-13",
+    dateField: "date_verified",
+    sourceKind: "official",
+    sourceUrl: "https://cs.help.wechat.com/hc/en-us/articles/11975770896271-How-to-Set-Up-International-Cards-for-Weixin-Pay",
+    zone: "green",
+    block: "pay",
+  },
+  {
+    id: "pay:4_cash_exchange:f3dc9c17",
+    text: "Наличные обязаны принимать; держите резерв юаней.",
+    checked: "2024-04-11",
+    dateField: "date_verified",
+    sourceKind: "media",
+    sourceUrl: "https://english.www.gov.cn/news/202404/11/content_WS6617c858c6d0868f4e8e5f4d.html",
+    zone: "yellow",
+    block: "cash",
+  },
+  {
+    id: "pay:5_atms:e8e0b939",
+    text: "UnionPay для карт РФ: лимит снятия 50 000 ¥/день, 500 000 ¥/год.",
+    checked: "2026-10-13",
+    dateField: "date_verified",
+    sourceKind: "official",
+    sourceUrl: "",
+    zone: "green",
+    block: "cash",
+  },
+];
+
 export const PAYMENT_CATALOG = {
-  china: { checked: PAYMENT_CHECKED, rules: CHINA_RULES, guide: CHINA_GUIDE },
+  china: { checked: PAYMENT_CHECKED, rules: CHINA_RULES, guide: CHINA_GUIDE, lines: CHINA_LINES },
 };
 
 const PAYMENT_SECTION_KEYS = ["2_pay_on_site", "3_local_wallets_cards", "4_cash_exchange", "5_atms"];
+const CASH_SECTION_KEYS = new Set(["4_cash_exchange", "5_atms"]);
+const BANK_TOKENS = [
+  "ВТ" + "Б",
+  "РС" + "ХБ",
+  "АТ" + "Б",
+  "С" + "бербанк",
+  "С" + "бер",
+  "Тин" + "ькофф",
+  "Т-" + "Банк",
+  "Ал" + "ьфа",
+  "М" + "ТС",
+  "IC" + "BC",
+  "Газ" + "пром",
+  "Bank of " + "China",
+];
+const BANK_HOSTS = ["vtb.ru", "rshb.ru", "atb.su", "sberbank", "sber.ru", "tbank.ru", "tinkoff.ru", "alfabank.ru", "mts.ru", "icbc.com", "gazprombank.ru"];
+const PRIVATE_MARKERS = ["t.me/", "telegram.me/", "telegram.org/", "forum.awd.ru", "/forum"];
 
 export function countryFlag(iso) {
   const code = String(iso || "").toUpperCase();
@@ -186,19 +257,84 @@ export function systemsForKind(kind) {
   return CARD_SYSTEMS;
 }
 
+function sectionRows(section) {
+  const rows = [];
+  for (const fact of (section && section.facts) || []) rows.push(fact);
+  const subs = (section && section.subsections) || {};
+  for (const bucket of Object.values(subs)) {
+    const list = Array.isArray(bucket) ? bucket : (bucket && bucket.facts) || [];
+    for (const fact of list) rows.push(fact);
+  }
+  return rows;
+}
+
 function sectionFacts(sections) {
   const source = sections || {};
   const rows = [];
+  for (const key of PAYMENT_SECTION_KEYS) rows.push(...sectionRows(source[key]));
+  return rows;
+}
+
+function namesBank(text) {
+  return BANK_TOKENS.some((token) => text.includes(token));
+}
+
+function hostOf(url) {
+  const match = /^https?:\/\/([^/]+)/i.exec(url || "");
+  if (!match) return "";
+  return match[1].toLowerCase().replace(/^www\./, "");
+}
+
+function publicPaymentUrl(raw) {
+  if (typeof raw !== "string" || !raw.startsWith("http")) return "";
+  const url = raw.split(/\s+/)[0];
+  const low = url.toLowerCase();
+  if (!url.startsWith("http") || PRIVATE_MARKERS.some((item) => low.includes(item))) return "";
+  const host = hostOf(url);
+  if (BANK_HOSTS.some((item) => host === item || host.endsWith(`.${item}`))) return "";
+  return url;
+}
+
+function isoDate(value) {
+  const text = String(value || "").slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : "";
+}
+
+function lineId(sectionKey, text) {
+  let hash = 2166136261;
+  const value = `${sectionKey}\n${text}`;
+  for (let i = 0; i < value.length; i += 1) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `pay:${sectionKey}:${(hash >>> 0).toString(16)}`;
+}
+
+/** One public line per fact. Bank names stay out. Date is date_verified, then checked_at. */
+export function paymentFactLines(sections) {
+  const source = sections || {};
+  const lines = [];
   for (const key of PAYMENT_SECTION_KEYS) {
-    const section = source[key] || {};
-    for (const fact of section.facts || []) rows.push(fact);
-    const subs = section.subsections || {};
-    for (const bucket of Object.values(subs)) {
-      const list = Array.isArray(bucket) ? bucket : (bucket && bucket.facts) || [];
-      for (const fact of list) rows.push(fact);
+    for (const fact of sectionRows(source[key])) {
+      if (!fact || fact.fact_type !== "fact" || fact.source_user_facing === false) continue;
+      const text = String(fact.text || "").replace(/\s+/g, " ").trim();
+      if (!text || namesBank(text)) continue;
+      const verified = isoDate(fact.date_verified || fact.verified_at);
+      const checkedAt = isoDate(fact.checked_at);
+      const zone = fact.zone === "green" || fact.zone === "red" || fact.zone === "yellow" ? fact.zone : "yellow";
+      lines.push({
+        id: lineId(key, text),
+        text,
+        checked: verified || checkedAt,
+        dateField: verified ? "date_verified" : (checkedAt ? "checked_at" : ""),
+        sourceKind: String(fact.source_kind || ""),
+        sourceUrl: publicPaymentUrl(fact.source),
+        zone,
+        block: CASH_SECTION_KEYS.has(key) ? "cash" : "pay",
+      });
     }
   }
-  return rows;
+  return lines;
 }
 
 /** Public China coverage derived from the payment sections. Bank names stay out of the result. */
@@ -233,6 +369,6 @@ export function deriveChinaPayment(sections) {
       channels: { shops: "known", online: "known", atm: "unverified" },
     });
   }
-  return { checked, rules };
+  return { checked, rules, lines: paymentFactLines(sections) };
 }
 
