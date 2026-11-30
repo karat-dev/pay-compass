@@ -1,5 +1,6 @@
 /** Two-page A4 trip memo. The font file is embedded; nothing is sent anywhere from here. */
 
+import { GATHERING_TEXT } from "./gathering.js";
 import { qrMatrix } from "./qr_code.js";
 
 const PAGE_W = 595.28;
@@ -352,7 +353,7 @@ function splitItems(font, memo) {
       kind: "section",
       title: "Полезные сайты",
       hint: "официальные ссылки",
-      lines: ["Официальные ссылки для выбранных разделов: пока не проверено."],
+      lines: [GATHERING_TEXT],
     });
   }
   tail.push({

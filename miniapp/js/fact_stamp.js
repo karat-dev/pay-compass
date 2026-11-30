@@ -1,4 +1,7 @@
-/** Per-line check label. Dates come from the fact; this file does not invent one. */
+/** Per-line check label. Dates come from the fact; this file does not invent one.
+ *  A fact we cannot stamp (no date, or no public source) returns "". Callers omit that line.
+ *  A red risk with no stamp is still shown: the red dot stays, without an unverified label.
+ */
 
 const REVIEW_KINDS = new Set([
   "traveler",
@@ -13,6 +16,7 @@ const MEASURED_KINDS = new Set([
   "owner",
   "own_measurement",
   "owner_measurement",
+  "map_estimate",
 ]);
 
 export function dotDate(iso) {
@@ -43,15 +47,18 @@ function isReview(value) {
 function isMeasured(value) {
   if (!value) return false;
   if (MEASURED_KINDS.has(value)) return true;
-  return value.includes("свой замер") || value.includes("own measurement") || value.includes("owner measurement");
+  return value.includes("свой замер")
+    || value.includes("own measurement")
+    || value.includes("owner measurement")
+    || value.includes("map estimate");
 }
 
 /**
  * official + public URL + our check date → «сверено DD.MM.YYYY»
  * date_verified older than checked_at and equal to source_date → «источник от DD.MM.YYYY»
- * owner measurement + date → «свой замер, DD.MM.YYYY»
- * reviews + date → «по отзывам, DD.MM.YYYY»
- * official with no public URL, or no date → «пока не проверено»
+ * owner/own measurement or map estimate + date → «Наш замер · DD.MM.YYYY»
+ * community/traveller report + date → «По опыту путешественников · DD.MM.YYYY»
+ * official with no public URL, or no date → "" (do not render the line)
  * another public source + date → the date only
  */
 export function lineCheckLabel(fact) {
@@ -69,12 +76,19 @@ export function lineCheckLabel(fact) {
   const sourceDate = isoDate(source.source_date || source.sourceDate || source.published || source.published_at);
   const shown = isoDate(source.checked) || verified || packageChecked || sourceDate;
   const date = dotDate(shown);
-  if (!date || !hasSource) return "пока не проверено";
+  if (!date || !hasSource) return "";
+  if (measured) return `Наш замер · ${date}`;
+  if (review) return `По опыту путешественников · ${date}`;
   if (verified && sourceDate && packageChecked && verified === sourceDate && verified < packageChecked) {
     return `источник от ${dotDate(verified)}`;
   }
   if (official) return `сверено ${date}`;
-  if (measured) return `свой замер, ${date}`;
-  if (review) return `по отзывам, ${date}`;
   return date;
+}
+
+/** Red risk stays visible even when there is no stamp. Other unstamped lines are gaps. */
+export function shouldShowFact(fact) {
+  if (!fact || fact.unknown) return false;
+  if (lineCheckLabel(fact)) return true;
+  return String(fact.zone || "") === "red";
 }

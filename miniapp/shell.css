@@ -1,6 +1,6 @@
 /* Точки легенды, 24.11.2026:
    зелёная — официальный источник
-   жёлтая — неофициальный / свой замер / ещё не сверено
+   жёлтая — неофициальный / наш замер / опыт путешественников
    красная — риск */
 :root {
   --ut-ink: #1d2433;
@@ -367,6 +367,18 @@ body.ut-shell {
 .ut-muted { color: var(--ut-muted); font-size: 13px; }
 .ut-lead { margin: 0 16px 12px; }
 .ut-note { margin: 0 16px; }
+.ut-gather {
+  margin: 8px 16px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ut-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.ut-tr-fold .ut-gather,
+.ut-seg .ut-gather,
+.ut-tr-summary .ut-gather { margin-left: 0; margin-right: 0; }
 
 .ut-tiles {
   display: grid;
