@@ -8,6 +8,8 @@ import {
   filterLoyalty,
   programById,
   programInitials,
+  programLabel,
+  shownTag,
 } from "./loyalty_catalog.js";
 import {
   CHINA_GUIDE,
@@ -44,7 +46,8 @@ import {
   maskCard,
   passportFit,
 } from "./profile_flow.js";
-import { lineCheckLabel } from "./fact_stamp.js";
+import { lineCheckLabel, shouldShowFact } from "./fact_stamp.js";
+import { gatheringCard } from "./gathering.js";
 import { esc } from "./ui.js";
 import { renderStories, STORY_DOCS } from "./onboarding_stories.js";
 import { renderPromo } from "./promo_catalog.js";
@@ -275,7 +278,7 @@ function searchField(placeholder, value) {
 function legend() {
   return `<div class="ut-legend">
     <i class="ut-dot ut-dot-green" aria-hidden="true"></i><span>официальный источник</span>
-    <i class="ut-dot ut-dot-yellow" aria-hidden="true"></i><span>неофициальный / свой замер / ещё не сверено</span>
+    <i class="ut-dot ut-dot-yellow" aria-hidden="true"></i><span>неофициальный / наш замер / опыт путешественников</span>
     <i class="ut-dot ut-dot-red" aria-hidden="true"></i><span>риск</span>
   </div>`;
 }
@@ -377,6 +380,7 @@ function renderTrip(state) {
   const flights = Array.isArray(trip.flights) ? trip.flights : [];
   const slug = guideSlugFor(trip);
   const flightNote = flights.length ? "сведения не сверены" : "нужно действие";
+  const transportNote = slug === "china" ? "официальные источники и наши замеры" : "город, метро, такси";
   const flightDesc = flights.length
     ? `В поездке ${flights.length} ${flightsWord(flights.length)}`
     : "Добавьте рейс для проверки пересадок";
@@ -387,7 +391,7 @@ function renderTrip(state) {
     ["#e9f2fc", "💳", "Оплата", "Что подготовить до вылета", "green", "сведения сверены 01.11.2026", "/trip/pay"],
     ["#f0ebfc", "📶", "Связь", "eSIM на даты поездки, ссылки партнёров", "green", "сведения сверены 01.11.2026", "/trip/checklist"],
     ["#f0f3e9", "🛡", "Страховка", "Подобрать полис на даты", "yellow", "нужно действие", "/trip/checklist"],
-    ["#edf0f6", "🚕", "Транспорт", `${trip.destination} → центр, метро, такси`, "yellow", "часть сведений не сверена", "/trip/transport"],
+    ["#edf0f6", "🚕", "Транспорт", `${trip.destination} → центр, метро, такси`, "yellow", transportNote, "/trip/transport"],
   ];
   const cards = tiles.map(([bg, mark, title, desc, zone, note, path]) => (
     `<button type="button" class="ut-tile" style="background:${bg}" data-shell="route" data-path="${esc(path)}">
@@ -399,7 +403,7 @@ function renderTrip(state) {
   )).join("");
   const addLabel = flights.length ? "Добавить ещё рейс" : "+ Добавьте рейс, чтобы проверить пересадки";
   return `${headerBar("Поездка", false)}
-    <p class="ut-lead">Шаги в порядке подготовки · пример</p>
+    <p class="ut-lead">Шаги в порядке подготовки</p>
     <section class="ut-trip ut-trip-static" data-slot="trip-summary">
       <span class="ut-trip-top"><b>${esc(trip.origin || "Москва")} → ${esc(trip.destination)}</b><span aria-hidden="true">✈️</span></span>
       <span class="ut-trip-dates">${esc(formatStay(trip.depart, trip.ret))}</span>
@@ -480,9 +484,11 @@ function paymentFactLines(slug, block) {
   const catalog = slug && PAYMENT_CATALOG[slug];
   const lines = catalog && Array.isArray(catalog.lines) ? catalog.lines : [];
   const chosen = block ? lines.filter((fact) => fact.block === block) : lines;
-  return chosen.map((fact) => {
+  return chosen.filter(shouldShowFact).map((fact) => {
     const zone = fact.zone === "red" || fact.zone === "green" ? fact.zone : "yellow";
-    return `<p class="ut-tr-fact"><span>${esc(fact.text)}</span> <span class="ut-factdot"><i class="ut-dot ut-dot-${zone}" aria-hidden="true"></i><span>${esc(lineCheckLabel(fact))}</span></span></p>`;
+    const label = lineCheckLabel(fact);
+    const caption = label ? `<span>${esc(label)}</span>` : "";
+    return `<p class="ut-tr-fact"><span>${esc(fact.text)}</span> <span class="ut-factdot"><i class="ut-dot ut-dot-${zone}" aria-hidden="true"></i>${caption}</span></p>`;
   }).join("");
 }
 
@@ -514,12 +520,11 @@ function renderTripPay(state) {
       <section class="ut-seg">
         <div class="ut-seg-head"><h2>💰 Наличные и снятие</h2></div>
         <p class="ut-sub">${esc(guide.cashText)}</p>
-        <p class="ut-note ut-note-tight">${esc(guide.cashGap)} — пока не проверено</p>
-        ${paymentFactLines(slug, "cash")}
+        ${paymentFactLines(slug, "cash") || gatheringCard()}
       </section>`
     : `<section class="ut-seg">
-        <div class="ut-seg-head"><h2>💳 Чем платить</h2>${checkedLine("yellow", "сведения не сверены")}</div>
-        <p class="ut-sub">Для этой страны в справочнике оплаты пока нет проверенных сведений. Держите запасной способ.</p>
+        <div class="ut-seg-head"><h2>💳 Чем платить</h2></div>
+        ${gatheringCard()}
       </section>`;
   return `${headerBar("Оплата", true)}
     <p class="ut-lead">${esc(place)} · ${esc(formatStay(trip.depart, trip.ret))}</p>
@@ -537,7 +542,6 @@ function renderTripPay(state) {
         <div class="ut-seg-head"><h2>💡 До вылета</h2>${checkedLine("yellow", "нужно действие")}</div>
         <p class="ut-sub">${esc(guide ? guide.before : "Привяжите карту и сделайте тестовую оплату до вылета.")}</p>
       </section>
-      <p class="ut-fine ut-foot">Это пример сведений, не подтверждение приёма.</p>
       <button type="button" class="ut-primary ut-save" data-shell="save-open" data-section="pay">Сохранить</button>
       <p class="ut-caption">Выберите разделы и поездку</p>
     </div>`;
@@ -702,8 +706,8 @@ function renderCountryPay(state) {
   const title = COUNTRY_TITLES[slug] || "Страна";
   const payments = Array.isArray(state.payments) ? state.payments : [];
   const guide = PAYMENT_CATALOG[slug] || null;
-  const when = guide ? "" : "Сведений по оплате для этой страны пока нет. Статус — не сверено.";
   const facts = paymentFactLines(slug);
+  const gap = facts ? "" : gatheringCard();
   const backTo = `/guide/${slug}/pay`;
   if (!payments.length) {
     return `${headerBar(title, true)}
@@ -731,7 +735,7 @@ function renderCountryPay(state) {
     <div data-slot="country-pay" data-slug="${esc(slug)}">
       <section class="ut-seg">
         <h2>Мои способы в этой стране</h2>
-        ${when ? `<p class="ut-hintline">${esc(when)}</p>` : ""}
+        ${gap}
         ${facts}
         <div class="ut-divider"></div>
         ${rows}
@@ -1176,7 +1180,7 @@ function walletCard(state, card, open) {
   return `<article class="ut-wcard${open ? " is-open" : ""}" style="--ut-card:${cardColor(card)}">
     <button type="button" class="ut-wcard-toggle" data-shell="loyalty-open" data-id="${esc(card.id)}">
       <span class="ut-ini">${esc(cardInitials(card))}</span>
-      <span class="ut-wcard-copy"><b>${esc(card.title || card.program || "Программа")}</b><span class="ut-al">${esc(allianceLabel(card.allianceId))} <i class="ut-dot ut-dot-${zone}" title="${zone === "green" ? "официальный источник" : "ещё не сверено"}"></i></span></span>
+      <span class="ut-wcard-copy"><b>${esc(card.title || programLabel(card.program) || "Программа")}</b><span class="ut-al">${esc(allianceLabel(card.allianceId))} <i class="ut-dot ut-dot-${zone}" title="${zone === "green" ? "официальный источник" : "неофициальный источник"}"></i></span></span>
       ${peek}
     </button>
     ${body}
@@ -1189,7 +1193,7 @@ function renderLoyaltyAdd(state) {
   const editing = Boolean(state.editingId);
   const options = [`<option value=""${values.programId ? "" : " selected"}>Выберите программу</option>`]
     .concat(LOYALTY_PROGRAMS.map((item) => (
-      `<option value="${esc(item.id)}"${values.programId === item.id ? " selected" : ""}>${esc(item.program)} · ${esc(item.airline)}</option>`
+      `<option value="${esc(item.id)}"${values.programId === item.id ? " selected" : ""}>${esc(programLabel(item.program))} · ${esc(item.airline)}</option>`
     )))
     .concat(`<option value="custom"${values.programId === "custom" ? " selected" : ""}>Своя программа</option>`)
     .join("");
@@ -1226,10 +1230,11 @@ function renderLoyaltyAdd(state) {
 
 function loyaltyHead(item) {
   const zone = item.zone === "green" ? "green" : "yellow";
-  const tag = item.tag ? `<span class="ut-ytag">${esc(item.tag)}</span>` : "";
-  const meaning = zone === "green" ? "официальный источник" : "ещё не сверено";
+  const tagText = shownTag(item.tag);
+  const tag = tagText ? `<span class="ut-ytag">${esc(tagText)}</span>` : "";
+  const meaning = zone === "green" ? "официальный источник" : "неофициальный источник";
   return `<span class="ut-ini" style="background:${esc(item.color)}">${esc(programInitials(item.iata))}</span>
-    <span class="ut-ref-copy"><b>${esc(item.airline)} <i class="ut-dot ut-dot-${zone}" title="${meaning}"></i></b><span>${esc(item.program)}</span>${tag}</span>`;
+    <span class="ut-ref-copy"><b>${esc(item.airline)} <i class="ut-dot ut-dot-${zone}" title="${meaning}"></i></b><span>${esc(programLabel(item.program))}</span>${tag}</span>`;
 }
 
 function renderLoyaltyRef(state) {
@@ -1252,7 +1257,7 @@ function renderLoyaltyRef(state) {
         const allied = item.allianceId === "star" || item.allianceId === "sky" || item.allianceId === "one";
         const members = allianceMembers(item.allianceId).join(", ");
         const claim = allied
-          ? `<p class="ut-claim">Мили за перелёт можно копить на любую карту этого альянса</p><p>В наших данных в ${esc(allianceLabel(item.allianceId))}: ${esc(members)}. Начисление по тарифу не сверено — уточните в правилах программы.</p>`
+          ? `<p class="ut-claim">Мили за перелёт можно копить на любую карту этого альянса</p><p>В наших данных в ${esc(allianceLabel(item.allianceId))}: ${esc(members)}. Начисление зависит от тарифа — уточните в правилах программы.</p>`
           : `<p>Вне альянсов. Общей договорённости о милях в наших данных нет.</p>`;
         return `<article class="ut-result"><div class="ut-ref-row">${loyaltyHead(item)}<span class="ut-tag">${esc(allianceLabel(item.allianceId))}</span></div>${claim}<p>Сведения на ${esc(formatDotDate(LOYALTY_CHECKED))}</p></article>`;
       }).join("")

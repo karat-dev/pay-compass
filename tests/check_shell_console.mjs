@@ -175,20 +175,19 @@ async function exerciseTrip(client) {
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='trip-transport']") ? "transport" : ""`);
   await evaluate(client, `document.querySelector("[data-path='/trip/transport/metro']").click()`);
-  await waitFor(client, `document.body.innerText.includes("Коротко о метро") && document.body.innerText.includes("транспортный код") && document.body.innerText.includes("пока не проверено") ? "metro" : ""`);
+  await waitFor(client, `document.body.innerText.includes("Коротко о метро") && document.body.innerText.includes("Собираем данные по этому городу — добавим, как только сверим") && !document.body.innerText.includes("пока не проверено") ? "metro" : ""`);
   await assertNoOverflow(client, "metro");
-  await evaluate(client, `document.querySelector("[data-id='china-metro']").click()`);
-  await waitFor(client, `document.body.innerText.includes("пока не проверено") && !document.body.innerText.includes("проверено 13.10.2026") && !document.body.innerText.includes("сверено 13.10.2026") ? "pop" : ""`);
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='trip-transport']") ? "transport" : ""`);
   await evaluate(client, `document.querySelector("[data-path='/trip/transport/taxi']").click()`);
-  await waitFor(client, `document.body.innerText.includes("Коротко о такси") && document.body.innerText.includes("от 35 CNY") && document.body.innerText.includes("Заказ без местного номера") && document.body.innerText.includes("Шаги — пример шаблона, не проверенная инструкция DiDi.") && document.body.innerText.includes("Выберите разделы и поездку") ? "taxi" : ""`);
+  await waitFor(client, `document.body.innerText.includes("Коротко о такси") && document.body.innerText.includes("от 35 CNY") && document.body.innerText.includes("Собираем данные по этому городу — добавим, как только сверим") && !document.body.innerText.includes("Заказ без местного номера") && !document.body.innerText.includes("пример шаблона") && document.body.innerText.includes("Выберите разделы и поездку") && document.body.innerText.includes("Наш замер") ? "taxi" : ""`);
   await assertNoOverflow(client, "taxi");
   const taxiLayout = await evaluate(client, `(() => {
     const slot = document.querySelector("[data-slot='transport-taxi']");
     const save = slot.querySelector(".ut-save");
     const caption = slot.querySelector(".ut-caption");
     const demo = slot.querySelector(".ut-tr-demo");
+    if (demo) return { demoLeft: true };
     const support = document.querySelector(".ut-support");
     const mark = document.querySelector(".ut-support-mark");
     const nav = document.querySelector(".ut-nav");
@@ -200,7 +199,6 @@ async function exerciseTrip(client) {
     const overlaps = (a, b) => a.bottom > b.top + 0.5 && a.top < b.bottom - 0.5 && a.right > b.left + 0.5 && a.left < b.right - 0.5;
     const saveBox = box(save);
     const captionBox = box(caption);
-    const demoBox = box(demo);
     const supportBox = box(support);
     const navBox = box(nav);
     const markBox = box(mark);
@@ -209,15 +207,15 @@ async function exerciseTrip(client) {
       saveOverlapsNav: overlaps(saveBox, navBox),
       captionOverlapsSupport: overlaps(captionBox, supportBox),
       captionOverlapsNav: overlaps(captionBox, navBox),
-      demoOverlapsSupport: overlaps(demoBox, supportBox),
-      demoOverlapsNav: overlaps(demoBox, navBox),
+      demoOverlapsSupport: false,
+      demoOverlapsNav: false,
       supportRight: Math.round(window.innerWidth - supportBox.right),
       supportBottom: Math.round(window.innerHeight - supportBox.bottom),
       glyphDeltaX: Math.round((markBox.left + markBox.width / 2) - (supportBox.left + supportBox.width / 2)),
       glyphDeltaY: Math.round((markBox.top + markBox.height / 2) - (supportBox.top + supportBox.height / 2)),
     };
   })()`);
-  if (!taxiLayout || taxiLayout.saveOverlapsSupport || taxiLayout.saveOverlapsNav || taxiLayout.captionOverlapsSupport || taxiLayout.captionOverlapsNav || taxiLayout.demoOverlapsSupport || taxiLayout.demoOverlapsNav) {
+  if (!taxiLayout || taxiLayout.demoLeft || taxiLayout.saveOverlapsSupport || taxiLayout.saveOverlapsNav || taxiLayout.captionOverlapsSupport || taxiLayout.captionOverlapsNav || taxiLayout.demoOverlapsSupport || taxiLayout.demoOverlapsNav) {
     throw new Error(`taxi save overlaps the support button or the nav ${JSON.stringify(taxiLayout)}`);
   }
   if (Math.abs(taxiLayout.supportRight - 14) > 1 || Math.abs(taxiLayout.supportBottom - 94) > 1) {
@@ -245,18 +243,18 @@ async function exerciseTrip(client) {
   await evaluate(client, `document.querySelector("[data-id='pvg_sha_driving']").click()`);
   await waitFor(client, `document.body.innerText.includes("по 3 замерам") && document.body.innerText.includes("Google Maps") ? "samples" : ""`);
   await evaluate(client, `document.querySelector("[data-shell='transport-reverse']").click()`);
-  await waitFor(client, `!document.body.innerText.includes("короче: 55") && document.body.innerText.includes("пока не проверено") ? "back" : ""`);
+  await waitFor(client, `!document.body.innerText.includes("короче: 55") && !document.body.innerText.includes("пока не проверено") && document.body.innerText.includes("210 минут") ? "back" : ""`);
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='trip-transport']") ? "transport" : ""`);
   await evaluate(client, `document.querySelector("[data-path='/trip/transport/transfers/center']").click()`);
-  await waitFor(client, `document.body.innerText.includes("Стоимость и время пока не проверено") && document.querySelector(".ut-dot-yellow") && !document.body.innerText.includes("200 CNY") && !document.body.innerText.includes("60 минут") ? "center" : ""`);
+  await waitFor(client, `document.body.innerText.includes("Собираем данные по этому городу — добавим, как только сверим") && !document.body.innerText.includes("пока не проверено") && !document.body.innerText.includes("200 CNY") && !document.body.innerText.includes("60 минут") ? "center" : ""`);
   await assertNoOverflow(client, "transfer-center");
   await evaluate(client, `document.querySelector("[data-shell='transport-reverse']").click()`);
-  await waitFor(client, `!document.body.innerText.includes("200 CNY") && !document.body.innerText.includes("60 минут") && document.body.innerText.includes("пока не проверено") ? "flipped" : ""`);
+  await waitFor(client, `!document.body.innerText.includes("200 CNY") && !document.body.innerText.includes("60 минут") && document.body.innerText.includes("Собираем данные по этому городу — добавим, как только сверим") && !document.body.innerText.includes("пока не проверено") ? "flipped" : ""`);
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='trip-transport']") ? "overview" : ""`);
   await evaluate(client, `document.querySelector("[data-path='/trip/transport/buses']").click()`);
-  await waitFor(client, `document.body.innerText.includes("Коротко об автобусах и поездах") && document.body.innerText.includes("Набор сведений зависит от выбранного города") && document.body.innerText.includes("Стоимость проезда") && document.body.innerText.includes("пока не проверено") && document.body.innerText.includes("Выберите разделы и поездку") && !document.body.innerText.includes("2 ¥") && !document.body.innerText.includes("Airport Link") && !document.body.innerText.includes("26 юаней") && !document.body.innerText.includes("Как оплатить проезд") ? "buses" : ""`);
+  await waitFor(client, `document.body.innerText.includes("Коротко об автобусах и поездах") && document.body.innerText.includes("Набор сведений зависит от выбранного города") && document.body.innerText.includes("Собираем данные по этому городу — добавим, как только сверим") && !document.body.innerText.includes("пока не проверено") && document.body.innerText.includes("Выберите разделы и поездку") && !document.body.innerText.includes("2 ¥") && !document.body.innerText.includes("Airport Link") && !document.body.innerText.includes("26 юаней") && !document.body.innerText.includes("Как оплатить проезд") ? "buses" : ""`);
   await assertNoOverflow(client, "buses");
   const busesLayout = await evaluate(client, `(() => {
     const slot = document.querySelector("[data-slot='transport-buses']");
@@ -272,9 +270,9 @@ async function exerciseTrip(client) {
       return { top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left, width: rect.width, height: rect.height };
     };
     const overlaps = (a, b) => a.bottom > b.top + 0.5 && a.top < b.bottom - 0.5 && a.right > b.left + 0.5 && a.left < b.right - 0.5;
+    if (demo) return { demoLeft: true };
     const saveBox = box(save);
     const captionBox = box(caption);
-    const demoBox = box(demo);
     const supportBox = box(support);
     const navBox = box(nav);
     const markBox = box(mark);
@@ -283,15 +281,13 @@ async function exerciseTrip(client) {
       saveOverlapsNav: overlaps(saveBox, navBox),
       captionOverlapsSupport: overlaps(captionBox, supportBox),
       captionOverlapsNav: overlaps(captionBox, navBox),
-      demoOverlapsSupport: overlaps(demoBox, supportBox),
-      demoOverlapsNav: overlaps(demoBox, navBox),
       supportRight: Math.round(window.innerWidth - supportBox.right),
       supportBottom: Math.round(window.innerHeight - supportBox.bottom),
       glyphDeltaX: Math.round((markBox.left + markBox.width / 2) - (supportBox.left + supportBox.width / 2)),
       glyphDeltaY: Math.round((markBox.top + markBox.height / 2) - (supportBox.top + supportBox.height / 2)),
     };
   })()`);
-  if (!busesLayout || busesLayout.saveOverlapsSupport || busesLayout.saveOverlapsNav || busesLayout.captionOverlapsSupport || busesLayout.captionOverlapsNav || busesLayout.demoOverlapsSupport || busesLayout.demoOverlapsNav) {
+  if (!busesLayout || busesLayout.demoLeft || busesLayout.saveOverlapsSupport || busesLayout.saveOverlapsNav || busesLayout.captionOverlapsSupport || busesLayout.captionOverlapsNav) {
     throw new Error(`buses save overlaps the support button or the nav ${JSON.stringify(busesLayout)}`);
   }
   if (Math.abs(busesLayout.supportRight - 14) > 1 || Math.abs(busesLayout.supportBottom - 94) > 1) {
@@ -639,12 +635,12 @@ try {
   await waitFor(client, `document.querySelector("[data-slot='guide-transport']") && document.body.innerText.includes("Пудун") ? "transport" : ""`);
   await assertNoOverflow(client, "guide-transport");
   await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-path='/guide/china/transport/buses']").click()` });
-  await waitFor(client, `document.body.innerText.includes("Автобус по городу") && document.body.innerText.includes("Линия Airport Link между PVG и SHA: 40 минут, полный проезд 26 юаней, поезда каждые 15 минут") && document.body.innerText.includes("свой замер, 18.10.2026") ? "buses" : ""`);
+  await waitFor(client, `document.body.innerText.includes("Автобус по городу") && document.body.innerText.includes("Линия Airport Link между PVG и SHA: 40 минут, полный проезд 26 юаней, поезда каждые 15 минут") && document.body.innerText.includes("Наш замер · 18.10.2026") && !document.body.innerText.includes("пока не проверено") ? "buses" : ""`);
   await assertNoOverflow(client, "buses");
   await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-shell='back']").click()` });
   await waitFor(client, `document.querySelector("[data-slot='guide-transport']") ? "transport" : ""`);
   await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-path='/guide/china/transport/rental']").click()` });
-  await waitFor(client, `document.body.innerText.includes("Аренда авто") && document.body.innerText.includes("пока не проверено") ? "rental" : ""`);
+  await waitFor(client, `document.body.innerText.includes("Аренда авто") && document.body.innerText.includes("Собираем данные по этому городу — добавим, как только сверим") && !document.body.innerText.includes("пока не проверено") ? "rental" : ""`);
   await assertNoOverflow(client, "rental");
   await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-shell='back']").click()` });
   await waitFor(client, `document.querySelector("[data-slot='guide-transport']") ? "transport" : ""`);

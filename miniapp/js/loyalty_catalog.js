@@ -50,6 +50,20 @@ export function programTag(program) {
   return "";
 }
 
+/** Stored program names stay. Drop an unverified clause only on screen. */
+export function programLabel(name) {
+  return String(name || "")
+    .replace(/\s*\/\s*[^/]*не проверено\.?/gi, "")
+    .replace(/\s*:?\s*не проверено\.?/gi, "")
+    .trim();
+}
+
+export function shownTag(tag) {
+  const text = String(tag || "").trim();
+  if (text === "не сверено") return "";
+  return text;
+}
+
 export function allianceLabel(id) {
   if (id === "out") return "Вне альянсов";
   const found = LOYALTY_ALLIANCES.find((item) => item.id === id);

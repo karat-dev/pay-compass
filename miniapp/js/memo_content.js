@@ -1,7 +1,8 @@
 /** Trip memo text. Only the static catalogs. Personal cards, passport and loyalty numbers stay out. */
 
-import { lineCheckLabel } from "./fact_stamp.js";
-import { CHINA_GUIDE, PAYMENT_CATALOG } from "./payment_catalog.js";
+import { lineCheckLabel, shouldShowFact } from "./fact_stamp.js";
+import { GATHERING_TEXT } from "./gathering.js";
+import { PAYMENT_CATALOG } from "./payment_catalog.js";
 import { TRANSPORT_CATALOG } from "./transport_catalog.js";
 import { guideSlugFor } from "./trip_flow.js";
 
@@ -85,13 +86,11 @@ function cityKey(trip) {
 }
 
 function pushFact(lines, links, fact, title) {
+  if (!fact || fact.unknown || !shouldShowFact(fact)) return;
   const text = safeText(fact.text || fact.availability || "");
-  if (!text && !fact.unknown) return;
-  if (fact.unknown) {
-    lines.push("пока не проверено");
-    return;
-  }
-  lines.push(`${text} — ${lineCheckLabel(fact)}`);
+  if (!text) return;
+  const label = lineCheckLabel(fact);
+  lines.push(label ? `${text} — ${label}` : text);
   if (fact.sourceUrl && fact.sourceKind === "official" && fact.zone === "green") {
     links.push({
       url: fact.sourceUrl,
@@ -133,7 +132,6 @@ function chinaTransport(trip) {
       zone: tariff.zone,
     }, "Такси");
   }
-  lines.push("Такси до вашего адреса, обратный маршрут и час пик: пока не проверено.");
   return { lines, links };
 }
 
@@ -142,23 +140,19 @@ function chinaEntry() {
   const lines = [];
   const links = [];
   if (visa) pushFact(lines, links, visa, "Въезд");
-  else lines.push("пока не проверено");
   return { lines, links };
 }
 
 function chinaPay() {
-  const guide = PAYMENT_CATALOG.china && PAYMENT_CATALOG.china.guide ? PAYMENT_CATALOG.china.guide : CHINA_GUIDE;
   const lines = [];
   const links = [];
   const facts = (PAYMENT_CATALOG.china && PAYMENT_CATALOG.china.lines) || [];
   for (const fact of facts) pushFact(lines, links, fact, "Оплата");
-  const gap = safeText(guide.cashGap);
-  if (gap) lines.push(`${gap} — пока не проверено`);
-  return { lines: lines.length ? lines : ["пока не проверено"], links };
+  return { lines, links };
 }
 
 function emptyBlock() {
-  return { lines: ["пока не проверено"], links: [] };
+  return { lines: [GATHERING_TEXT], links: [] };
 }
 
 function blockFor(id, trip, slug) {
@@ -201,7 +195,7 @@ export function buildMemo(input) {
   for (const id of chosen) {
     const built = blockFor(id, { origin, destination, country }, slug);
     const [title, hint] = TITLES[id];
-    blocks.push({ title, hint, lines: built.lines.length ? built.lines : ["пока не проверено"] });
+    blocks.push({ title, hint, lines: built.lines.length ? built.lines : [GATHERING_TEXT] });
     for (const link of built.links) {
       if (!links.some((item) => item.url === link.url)) links.push(link);
     }
@@ -220,7 +214,7 @@ export function buildMemo(input) {
       { k: "Состав разделов", v: chips.join(" + ") || "пусто" },
       { k: "Личные карты и паспорт", v: "не включены" },
     ],
-    footnote: "Проверка фиксирует текст справочника, а не актуальность в день поездки. Где нет ссылки на источник, стоит пометка «пока не проверено».",
+    footnote: "Проверка фиксирует текст справочника, а не актуальность в день поездки.",
     botUrl: MEMO_BOT_URL,
     formed: created,
   };
