@@ -928,6 +928,9 @@ assert.match(pairTransit, /15 минут/);
 assert.match(pairTransit, /сверено 04\.06\.2026/);
 assert.match(pairTransit, /сверено 31\.03\.2026/);
 assert.match(pairTransit, /сверено 28\.03\.2025/);
+assert.match(pairTransit, /В Google Maps нет маршрута общественным транспортом между PVG и SHA/);
+assert.match(pairTransit, /свой замер, 18\.10\.2026/);
+assert.equal(pairTransit.includes("Общественный транспорт в картах пока не проверено"), false);
 
 const pairBack = renderShell(shellState({
   route: parseShellRoute("#/trip/transport/transfers/pair"),
@@ -937,6 +940,7 @@ const pairBack = renderShell(shellState({
 }));
 assert.equal(pairBack.includes("короче: 55"), false);
 assert.match(pairBack, /40 минут/);
+assert.match(pairBack, /свой замер, 18\.10\.2026/);
 assert.match(pairBack, /пока не проверено/);
 
 const centerScreen = renderShell(shellState({
@@ -963,10 +967,62 @@ const busesScreen = renderShell(shellState({
   route: parseShellRoute("#/trip/transport/buses"),
   trips: [DEMO_TRIP],
 }));
-assert.match(busesScreen, /Стоимость проезда пока не проверено/);
+assert.match(busesScreen, /Коротко об автобусах и поездах/);
+assert.match(busesScreen, /Набор сведений зависит от выбранного города\./);
+assert.match(busesScreen, /Пример оформления\. Ниже только то, что есть в сведениях; остальное помечено «пока не проверено»\./);
+assert.match(busesScreen, /Из аэропорта и между аэропортами/);
+assert.match(busesScreen, /в «Трансферах»/);
+assert.match(busesScreen, /Метро/);
+assert.match(busesScreen, /схема, оплата и правила/);
+assert.equal((busesScreen.match(/\/transfers\/pair/g) || []).length, 1);
+assert.match(busesScreen, /Шаги — пример шаблона, не проверенная инструкция перевозчика\. Номер и конечные смотрите на табло и на остановке\./);
+assert.equal(busesScreen.includes("Как оплатить проезд"), false);
+assert.match(busesScreen, /Стоимость проезда/);
+assert.match(busesScreen, /пока не проверено/);
+assert.match(busesScreen, /Транспортная карта ›/);
+assert.match(busesScreen, /Линия Airport Link между PVG и SHA: 40 минут, полный проезд 26 юаней, поезда каждые 15 минут/);
+assert.equal(busesScreen.split("полный проезд").length - 1, 1);
+assert.match(busesScreen, /В Google Maps нет маршрута общественным транспортом между PVG и SHA/);
+assert.equal(busesScreen.split("нет маршрута общественным транспортом").length - 1, 1);
+assert.match(busesScreen, /свой замер, 18\.10\.2026/);
 assert.match(busesScreen, /ut-dot-yellow/);
+assert.match(busesScreen, /english\.shanghai\.gov\.cn · время Airport Link Line/);
+assert.match(busesScreen, /сверено 04\.06\.2026/);
+assert.match(busesScreen, /english\.shanghai\.gov\.cn · тариф и интервал Airport Link Line/);
+assert.match(busesScreen, /сверено 31\.03\.2026/);
+assert.match(busesScreen, /Google Maps · покрытие общественным транспортом PVG–SHA/);
+assert.match(busesScreen, /ut-dot-green/);
+assert.match(busesScreen, /Alipay/);
+assert.match(busesScreen, /WeChat Pay/);
+assert.match(busesScreen, /Наличные юани/);
+assert.match(busesScreen, /Сравнение по стране не гарантирует оплату на конкретном маршруте\./);
+assert.match(busesScreen, /data-shell="save-open" data-section="transport"/);
+assert.match(busesScreen, /Выберите разделы и поездку/);
+assert.equal((busesScreen.match(/<details class="ut-tr-fold" open>/g) || []).length, 4);
+assert.match(busesScreen, /<details class="ut-tr-fold"><summary><span><span class="ut-tr-bi">🛤<\/span>Между городами/);
 assert.equal(busesScreen.includes("≈ 2"), false);
 assert.equal(busesScreen.includes("2 ¥"), false);
+const googleTransit = transportDerived.transfers.facts.find((item) => item.id === "pvg_sha_google_transit");
+assert.equal(googleTransit.sourceKind, "own_measurement");
+assert.equal(googleTransit.zone, "yellow");
+assert.equal(googleTransit.checked, "2026-10-18");
+assert.equal(lineCheckLabel(googleTransit), "свой замер, 18.10.2026");
+assert.equal(transportDerived.transfers.unknown.some((item) => item.id === "pvg_sha_google_transit"), false);
+const busesBeijing = renderShell(shellState({
+  route: parseShellRoute("#/trip/transport/buses"),
+  trips: [{ ...DEMO_TRIP, destination: "Пекин" }],
+}));
+assert.match(busesBeijing, /Коротко об автобусах и поездах/);
+assert.match(busesBeijing, /пока не проверено/);
+assert.equal(busesBeijing.includes("Airport Link"), false);
+assert.equal(busesBeijing.includes("40 минут"), false);
+assert.equal(busesBeijing.includes("26 юаней"), false);
+assert.equal(busesBeijing.includes("свой замер, 18.10.2026"), false);
+const busesGuide = renderShell(shellState({
+  route: parseShellRoute("#/guide/china/transport/buses"),
+  trips: [{ ...DEMO_TRIP, destination: "Пекин" }],
+}));
+assert.match(busesGuide, /Линия Airport Link между PVG и SHA: 40 минут, полный проезд 26 юаней, поезда каждые 15 минут/);
 const rentalScreen = renderShell(shellState({
   route: parseShellRoute("#/trip/transport/rental"),
   trips: [DEMO_TRIP],

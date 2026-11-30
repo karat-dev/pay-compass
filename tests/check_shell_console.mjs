@@ -256,7 +256,54 @@ async function exerciseTrip(client) {
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='trip-transport']") ? "overview" : ""`);
   await evaluate(client, `document.querySelector("[data-path='/trip/transport/buses']").click()`);
-  await waitFor(client, `document.body.innerText.includes("Стоимость проезда пока не проверено") && !document.body.innerText.includes("2 ¥") ? "buses" : ""`);
+  await waitFor(client, `document.body.innerText.includes("Коротко об автобусах и поездах") && document.body.innerText.includes("Набор сведений зависит от выбранного города") && document.body.innerText.includes("Стоимость проезда") && document.body.innerText.includes("пока не проверено") && document.body.innerText.includes("Выберите разделы и поездку") && !document.body.innerText.includes("2 ¥") && !document.body.innerText.includes("Airport Link") && !document.body.innerText.includes("26 юаней") && !document.body.innerText.includes("Как оплатить проезд") ? "buses" : ""`);
+  await assertNoOverflow(client, "buses");
+  const busesLayout = await evaluate(client, `(() => {
+    const slot = document.querySelector("[data-slot='transport-buses']");
+    const save = slot.querySelector(".ut-save");
+    const caption = slot.querySelector(".ut-caption");
+    const demo = slot.querySelector(".ut-tr-demo");
+    const support = document.querySelector(".ut-support");
+    const mark = document.querySelector(".ut-support-mark");
+    const nav = document.querySelector(".ut-nav");
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const box = (el) => {
+      const rect = el.getBoundingClientRect();
+      return { top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left, width: rect.width, height: rect.height };
+    };
+    const overlaps = (a, b) => a.bottom > b.top + 0.5 && a.top < b.bottom - 0.5 && a.right > b.left + 0.5 && a.left < b.right - 0.5;
+    const saveBox = box(save);
+    const captionBox = box(caption);
+    const demoBox = box(demo);
+    const supportBox = box(support);
+    const navBox = box(nav);
+    const markBox = box(mark);
+    return {
+      saveOverlapsSupport: overlaps(saveBox, supportBox),
+      saveOverlapsNav: overlaps(saveBox, navBox),
+      captionOverlapsSupport: overlaps(captionBox, supportBox),
+      captionOverlapsNav: overlaps(captionBox, navBox),
+      demoOverlapsSupport: overlaps(demoBox, supportBox),
+      demoOverlapsNav: overlaps(demoBox, navBox),
+      supportRight: Math.round(window.innerWidth - supportBox.right),
+      supportBottom: Math.round(window.innerHeight - supportBox.bottom),
+      glyphDeltaX: Math.round((markBox.left + markBox.width / 2) - (supportBox.left + supportBox.width / 2)),
+      glyphDeltaY: Math.round((markBox.top + markBox.height / 2) - (supportBox.top + supportBox.height / 2)),
+    };
+  })()`);
+  if (!busesLayout || busesLayout.saveOverlapsSupport || busesLayout.saveOverlapsNav || busesLayout.captionOverlapsSupport || busesLayout.captionOverlapsNav || busesLayout.demoOverlapsSupport || busesLayout.demoOverlapsNav) {
+    throw new Error(`buses save overlaps the support button or the nav ${JSON.stringify(busesLayout)}`);
+  }
+  if (Math.abs(busesLayout.supportRight - 14) > 1 || Math.abs(busesLayout.supportBottom - 94) > 1) {
+    throw new Error(`support button is not fixed at right 14 bottom 94 ${JSON.stringify(busesLayout)}`);
+  }
+  if (Math.abs(busesLayout.glyphDeltaX) > 1 || Math.abs(busesLayout.glyphDeltaY) > 1) {
+    throw new Error(`support glyph is off center ${JSON.stringify(busesLayout)}`);
+  }
+  await evaluate(client, `document.querySelector("[data-slot='transport-buses'] [data-shell='save-open']").click()`);
+  await waitFor(client, `document.querySelector("[data-shell-screen='save']") && document.querySelector("[data-id='transport'][aria-pressed='true']") && document.querySelector("[data-id='pay'][aria-pressed='false']") ? "buses-save" : ""`);
+  await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
+  await waitFor(client, `document.querySelector("[data-slot='transport-buses']") ? "buses" : ""`);
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='trip-transport']") ? "overview" : ""`);
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
@@ -592,7 +639,7 @@ try {
   await waitFor(client, `document.querySelector("[data-slot='guide-transport']") && document.body.innerText.includes("Пудун") ? "transport" : ""`);
   await assertNoOverflow(client, "guide-transport");
   await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-path='/guide/china/transport/buses']").click()` });
-  await waitFor(client, `document.body.innerText.includes("Автобус по городу") ? "buses" : ""`);
+  await waitFor(client, `document.body.innerText.includes("Автобус по городу") && document.body.innerText.includes("Линия Airport Link между PVG и SHA: 40 минут, полный проезд 26 юаней, поезда каждые 15 минут") && document.body.innerText.includes("свой замер, 18.10.2026") ? "buses" : ""`);
   await assertNoOverflow(client, "buses");
   await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-shell='back']").click()` });
   await waitFor(client, `document.querySelector("[data-slot='guide-transport']") ? "transport" : ""`);

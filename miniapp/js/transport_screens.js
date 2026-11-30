@@ -267,19 +267,134 @@ function renderMetro(state, catalog) {
     </div>`;
 }
 
-function renderBuses(state) {
+const TRAIN_SUMMARY_IDS = {
+  shanghai: ["pvg_sha_link_minutes", "pvg_sha_fare_cny", "pvg_sha_interval"],
+};
+
+const SOURCE_CAPTIONS = {
+  pvg_sha_link_minutes: "время Airport Link Line",
+  pvg_sha_fare_cny: "тариф и интервал Airport Link Line",
+  pvg_sha_interval: "тариф и интервал Airport Link Line",
+  pvg_sha_google_transit: "покрытие общественным транспортом PVG–SHA",
+};
+
+function selectedCity(state) {
+  const route = state.route || {};
+  if (route.tab === "guide") return contextSlug(state) === "china" ? "shanghai" : "";
+  const trip = state.trips && state.trips[0];
+  const name = String((trip && trip.destination) || "").trim().toLowerCase();
+  if (name.includes("пекин") || name.includes("beijing")) return "beijing";
+  if (name.includes("шанхай") || name.includes("shanghai")) return "shanghai";
+  return "";
+}
+
+function factCity(fact) {
+  const id = String((fact && fact.id) || "");
+  if (id.includes("pek") || id.includes("pkx")) return "beijing";
+  if (id.includes("pvg") || id.includes("sha")) return "shanghai";
+  return "";
+}
+
+function timedPhrase(text) {
+  const match = /(\d+)\s+(минут[а-я]*)/.exec(String(text || ""));
+  return match ? `${match[1]} ${match[2]}` : "";
+}
+
+function moneyPhrase(text) {
+  const match = /(\d+)\s+(юан[а-я]*)/.exec(String(text || ""));
+  return match ? `${match[1]} ${match[2]}` : "";
+}
+
+function airportLinkSummary(byId) {
+  const minutes = byId.pvg_sha_link_minutes;
+  const fare = byId.pvg_sha_fare_cny;
+  const interval = byId.pvg_sha_interval;
+  if (!minutes || !fare || !interval) return "";
+  const mins = timedPhrase(minutes.text);
+  const price = moneyPhrase(fare.text);
+  const every = timedPhrase(interval.text);
+  if (!mins || !price || !every) return "";
+  return `Линия Airport Link между PVG и SHA: ${mins}, полный проезд ${price}, поезда каждые ${every}`;
+}
+
+function cityTrainFacts(catalog, city) {
+  const facts = ((catalog && catalog.transfers && catalog.transfers.facts) || []).filter((fact) => factCity(fact) === city);
+  const byId = Object.fromEntries(facts.map((fact) => [fact.id, fact]));
+  const summaryIds = TRAIN_SUMMARY_IDS[city] || [];
+  const summaryFacts = summaryIds.map((id) => byId[id]).filter(Boolean);
+  const mapFact = facts.find((fact) => String(fact.id).endsWith("_google_transit")) || null;
+  return { byId, summaryFacts, mapFact };
+}
+
+function sourceCaption(fact) {
+  const host = fact.sourceLabel || "";
+  const extra = SOURCE_CAPTIONS[fact.id] || "";
+  if (host && extra) return `${host} · ${extra}`;
+  return host || extra;
+}
+
+function sourceLines(state, facts) {
+  const seen = new Set();
+  return facts.map((fact) => {
+    const caption = sourceCaption(fact);
+    const key = `${caption}|${fact.checked}|${fact.sourceKind}`;
+    if (!caption || seen.has(key)) return "";
+    seen.add(key);
+    return splitFact(caption, factStamp(state, fact));
+  }).join("");
+}
+
+function trainBody(state, catalog, city) {
+  const { byId, summaryFacts, mapFact } = cityTrainFacts(catalog, city);
+  const summary = city === "shanghai" ? airportLinkSummary(byId) : "";
+  const intro = `<p class="ut-tr-short">Краткая сводка. Подробности — в «Трансферах». Даты сверки официальных цифр — в «Источниках».</p>`;
+  let lines = "";
+  if (summary) lines = `<p class="ut-tr-fact"><span>${esc(summary)}</span></p>`;
+  else if (summaryFacts.length) lines = summaryFacts.map((fact) => `<p class="ut-tr-fact"><span>${esc(fact.text)}</span></p>`).join("");
+  else lines = splitFact("Поезд между аэропортами", unknownStamp(state, `bus-train-${city || "city"}`));
+  const mapLine = mapFact
+    ? splitFact(mapFact.text, factStamp(state, mapFact))
+    : "";
+  return `${intro}${lines}${mapLine}`;
+}
+
+function trainSources(state, catalog, city) {
+  const { summaryFacts, mapFact } = cityTrainFacts(catalog, city);
+  const facts = mapFact ? summaryFacts.concat(mapFact) : summaryFacts;
+  if (!facts.length) return `<p class="ut-tr-fact">${unknownStamp(state, "bus-src")}</p>`;
+  return sourceLines(state, facts);
+}
+
+function busesPayFold(state) {
+  const path = payPath(state);
+  return fold(
+    "<span class=\"ut-tr-bi\">💳</span>Чем платить",
+    `<p class="ut-tr-label">Оплата в стране · пример</p>${chips(["Alipay", "WeChat Pay", "Транспортная карта", "Наличные юани"])}<button type="button" class="ut-tr-quiet" data-shell="route" data-path="${esc(path)}">Сверить с моими способами ›</button><p class="ut-tr-hint">Сравнение по стране не гарантирует оплату на конкретном маршруте.</p>`,
+    true,
+  );
+}
+
+function renderBuses(state, catalog) {
   const base = rootPath(state);
+  const city = selectedCity(state);
+  const cityNote = `<p class="ut-tr-short">Набор сведений зависит от выбранного города.</p>`;
+  const inCity = `<p class="ut-tr-label">Как ехать · пример</p>${tiles([["🚏", "Остановка", ""], ["🚪", "Передняя дверь", "обычно"], ["✅", "Сразу оплатить", ""]])}<p class="ut-tr-short">Шаги — пример шаблона, не проверенная инструкция перевозчика. Номер и конечные смотрите на табло и на остановке.</p>${splitFact("Стоимость проезда", unknownStamp(state, "bus-fare"))}<button type="button" class="ut-tr-quiet" data-shell="route" data-path="${esc(`${base}/card`)}">Транспортная карта ›</button>`;
   return `${header("Автобусы и поезда")}
     <div data-slot="transport-buses">
       ${kicker(state).replace("пример", "пример универсального шаблона")}
-      <section class="ut-tr-summary"><h2>Коротко</h2><p>Автобус по городу и билет на поезд или междугородний автобус.<br>Это не расписание и не касса.</p></section>
+      ${cityNote}
+      <section class="ut-tr-summary"><h2><span class="ut-tr-bi">🚌</span>Коротко об автобусах и поездах</h2><p>Автобус по городу и билет на поезд или междугородний автобус.<br>Это не расписание и не касса.</p></section>
+      <p class="ut-tr-short">Пример оформления. Ниже только то, что есть в сведениях; остальное помечено «пока не проверено».</p>
       <button type="button" class="ut-tr-jump" data-shell="route" data-path="${esc(`${base}/transfers/pair`)}"><span><b>🛬 Из аэропорта и между аэропортами</b><span>в «Трансферах»</span></span><span aria-hidden="true">›</span></button>
+      <button type="button" class="ut-tr-jump" data-shell="route" data-path="${esc(`${base}/metro`)}"><span><b>🚇 Метро</b><span>схема, оплата и правила</span></span><span aria-hidden="true">›</span></button>
       <section class="ut-tr-group">
-        ${fold("В городе", `<p class="ut-tr-label">Как ехать · пример</p>${tiles([["🚏", "Остановка", ""], ["🚪", "Передняя дверь", "обычно"], ["✅", "Сразу оплатить", ""]])}<p class="ut-tr-short">Номер и конечные — на табло и на остановке.</p><p class="ut-tr-label">Как оплатить проезд</p>${chips(["Билет", "QR в приложении", "Транспортная карта"])}<p class="ut-tr-short">Зависит от города и маршрута</p><p class="ut-tr-fact">${unknownStamp(state, "bus-fare")} Стоимость проезда ${esc(TRANSPORT_UNKNOWN)}</p><button type="button" class="ut-tr-quiet" data-shell="route" data-path="${esc(`${base}/card`)}">💳 Транспортная карта ›</button>`, true)}
-        ${fold("Между городами", `<p class="ut-tr-fact">${unknownStamp(state, "bus-intercity")} Расписание и касса ${esc(TRANSPORT_UNKNOWN)}</p>`, false)}
-        ${payFold(state, "Чем платить", ["Alipay", "WeChat Pay", "Наличные юани"], "")}
-        ${fold("Источники", `<p class="ut-tr-fact">${unknownStamp(state, "bus-src")} ${esc(TRANSPORT_UNKNOWN)}</p>`, false)}
+        ${fold("<span class=\"ut-tr-bi\">🏙</span>В городе", inCity, true)}
+        ${fold("<span class=\"ut-tr-bi\">🚆</span>Поезд между аэропортами", trainBody(state, catalog, city), true)}
+        ${fold("<span class=\"ut-tr-bi\">🛤</span>Между городами", splitFact("Расписание, касса и стоимость поезда или междугороднего автобуса", unknownStamp(state, "bus-intercity")), false)}
+        ${busesPayFold(state)}
+        ${fold("<span class=\"ut-tr-bi\">🔗</span>Источники", trainSources(state, catalog, city), true)}
       </section>
+      ${saveStub()}
       ${exampleNote()}
     </div>`;
 }
@@ -344,15 +459,19 @@ function modeChips(state) {
 
 function pairFacts(state, catalog, reverse, mode) {
   const facts = catalog.transfers.facts.filter((fact) => {
+    if (fact.id === "pvg_sha_google_transit") return false;
     if (fact.id === "pvg_sha_driving") return mode === "taxi" && !reverse;
     if (fact.id === "ceair_pvg_sha_minutes") return true;
     if (mode === "transit") return fact.id !== "pvg_sha_driving";
     return false;
   });
   const lines = facts.map((fact) => `<p class="ut-tr-fact">${esc(fact.text)} ${factStamp(state, fact)}</p>`).join("");
+  const google = catalog.transfers.facts.find((fact) => fact.id === "pvg_sha_google_transit");
   const priceUnknown = mode === "taxi"
     ? `<p class="ut-tr-fact">${unknownStamp(state, reverse ? "pair-taxi-back" : "pair-taxi")} Тариф такси между аэропортами ${esc(TRANSPORT_UNKNOWN)}</p>`
-    : `<p class="ut-tr-fact">${unknownStamp(state, "pair-transit-gap")} Общественный транспорт в картах ${esc(TRANSPORT_UNKNOWN)}</p>`;
+    : (google
+      ? `<p class="ut-tr-fact">${esc(google.text)} ${factStamp(state, google)}</p>`
+      : `<p class="ut-tr-fact">${unknownStamp(state, "pair-transit-gap")} Общественный транспорт в картах ${esc(TRANSPORT_UNKNOWN)}</p>`);
   const driveUnknown = mode === "taxi" && reverse
     ? `<p class="ut-tr-fact">${unknownStamp(state, "pair-drive-back")} Время на машине в обратную сторону ${esc(TRANSPORT_UNKNOWN)}</p>`
     : "";
@@ -404,7 +523,7 @@ export function renderTransport(state) {
   const section = route.section || "";
   if (section === "taxi") return renderTaxi(state, catalog);
   if (section === "metro") return renderMetro(state, catalog);
-  if (section === "buses") return renderBuses(state);
+  if (section === "buses") return renderBuses(state, catalog);
   if (section === "card") return renderCard(state);
   if (section === "rental") return renderRental(state);
   if (section === "transfers") return renderOverview(state);

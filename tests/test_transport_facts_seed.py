@@ -209,7 +209,7 @@ def test_private_urls_and_owner_notes_stay_out_of_public_fields():
         assert "t.me/" not in public_blob
         assert row["legacy"].get("source")
     shown = [row for row in measurements if row["source_url"]]
-    assert len(shown) == 50
+    assert len(shown) == 51
     for row in shown:
         assert not private_marker_in_url(row["source_url"])
 
