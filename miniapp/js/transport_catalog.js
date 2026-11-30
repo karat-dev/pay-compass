@@ -88,8 +88,15 @@ function publicUrl(raw) {
 }
 
 function sourceLabel(url, sourceKind) {
+  const kind = String(sourceKind || "").toLowerCase();
   if (!url) {
-    if (sourceKind === "user_screenshot" || sourceKind === "map_estimate") return "свой замер";
+    if (
+      kind === "user_screenshot"
+      || kind === "map_estimate"
+      || kind === "owner"
+      || kind === "own_measurement"
+      || kind === "owner_measurement"
+    ) return "свой замер";
     return TRANSPORT_UNKNOWN;
   }
   const host = hostOf(url);
@@ -166,6 +173,7 @@ function rideFacts(rows) {
     const pricing = asFact(row.pricing);
     if (!availability && !pricing && !sourceUrl) continue;
     const official = rideOfficial(row.service, sourceUrl) && row.status === RIDE_CONFIRMED;
+    const sourceKind = official ? "official" : String(row.source_kind || "").trim().toLowerCase();
     facts.push({
       id: `ride:${row.service}|${row.country}|${row.city || ""}`,
       service: row.service,
@@ -174,8 +182,8 @@ function rideFacts(rows) {
       city: blank(row.city) || "",
       checked: String(row.check_date || "").slice(0, 10),
       sourceUrl,
-      sourceKind: official ? "official" : "",
-      sourceLabel: sourceLabel(sourceUrl, official ? "official" : ""),
+      sourceKind,
+      sourceLabel: sourceLabel(sourceUrl, sourceKind),
       zone: rideZone(row.status, official),
       availability,
       pricing,
@@ -414,8 +422,8 @@ export const TRANSPORT_CATALOG = {
         "city": "Beijing/Shanghai",
         "checked": "2026-10-31",
         "sourceUrl": "",
-        "sourceKind": "",
-        "sourceLabel": "пока не проверено",
+        "sourceKind": "owner",
+        "sourceLabel": "свой замер",
         "zone": "yellow",
         "availability": "официальная страница не открылась (404); работает по замерам владельца 31.10",
         "pricing": "",
@@ -432,8 +440,8 @@ export const TRANSPORT_CATALOG = {
         "city": "Beijing/Shanghai",
         "checked": "2026-10-31",
         "sourceUrl": "",
-        "sourceKind": "",
-        "sourceLabel": "пока не проверено",
+        "sourceKind": "owner",
+        "sourceLabel": "свой замер",
         "zone": "yellow",
         "availability": "агрегатор; работает по замерам владельца 31.10",
         "pricing": "дороги сверху",

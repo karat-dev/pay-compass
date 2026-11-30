@@ -865,6 +865,31 @@ assert.equal(taxiScreen.includes("проверено 31.10.2026"), false);
 assert.match(taxiScreen, /Китая нет в списке стран Uber/);
 assert.equal(taxiScreen.includes("flat fare"), false);
 assert.equal(taxiScreen.includes("похоже"), false);
+assert.match(taxiScreen, /Шаги — пример шаблона, не проверенная инструкция DiDi\./);
+assert.match(taxiScreen, /Заказ без местного номера/);
+assert.match(taxiScreen, /Пример оформления\. Ниже только то, что есть в сведениях; остальное помечено «пока не проверено»\./);
+assert.equal(taxiScreen.includes("тарифы и оплата не подтверждены целиком"), false);
+assert.match(taxiScreen, /Тариф по городу/);
+assert.match(taxiScreen, /Тариф из Пудуна \(PVG\)/);
+assert.match(taxiScreen, /Тариф SHA вне зоны посадки/);
+assert.match(taxiScreen, /data-shell="save-open" data-section="transport"/);
+assert.match(taxiScreen, /Выберите разделы и поездку/);
+assert.match(taxiScreen, /Между аэропортами · в «Трансферах»/);
+assert.match(taxiScreen, /Сверить с моими способами/);
+assert.equal(taxiScreen.includes("Способы оплаты по стране"), false);
+assert.match(taxiScreen, /DiDi · официальная страница не открылась \(404\); работает по замерам владельца · язык: EN, ZH \(RU нет\) · PEK, PKX, PVG, SHA/);
+assert.match(taxiScreen, /Amap · агрегатор; работает по замерам владельца · дороги сверху · PEK, PKX, PVG, SHA/);
+assert.equal(taxiScreen.includes("владельца 31.10"), false);
+assert.equal(taxiScreen.includes("(замеры)"), false);
+assert.equal((taxiScreen.match(/<details class="ut-tr-fold" open>/g) || []).length, 4);
+const didiRide = transportDerived.rides.find((item) => item.service === "DiDi");
+const amapRide = transportDerived.rides.find((item) => item.service === "Amap");
+assert.equal(didiRide.sourceKind, "owner");
+assert.equal(amapRide.sourceKind, "owner");
+assert.equal(lineCheckLabel(didiRide), "свой замер, 31.10.2026");
+assert.equal(lineCheckLabel(amapRide), "свой замер, 31.10.2026");
+assert.equal(didiRide.zone, "yellow");
+assert.equal(amapRide.zone, "yellow");
 
 const metroScreen = renderShell(shellState({
   route: parseShellRoute("#/trip/transport/metro"),

@@ -74,6 +74,10 @@ function unknownStamp(state, id) {
   });
 }
 
+function splitFact(label, stamp) {
+  return `<p class="ut-tr-fact ut-tr-split"><span>${esc(label)}</span>${stamp}</p>`;
+}
+
 function chips(items) {
   return `<div class="ut-tr-chips">${items.map((item) => `<span class="ut-chip">${esc(item)}</span>`).join("")}</div>`;
 }
@@ -172,9 +176,19 @@ function renderOverview(state) {
     </div>`;
 }
 
+function tariffGaps(state) {
+  return [
+    ["Тариф по городу", "taxi-city"],
+    ["Тариф из Пудуна (PVG)", "taxi-pvg"],
+    ["Тариф SHA вне зоны посадки", "taxi-sha-outside"],
+  ].map(([label, id]) => splitFact(label, unknownStamp(state, id))).join("");
+}
+
 function tariffBlock(state, catalog) {
   const tariff = catalog.tariffs[0];
-  if (!tariff) return `<p class="ut-tr-fact">${unknownStamp(state, "taxi-fare")} Тариф такси ${esc(TRANSPORT_UNKNOWN)}</p>`;
+  if (!tariff) {
+    return `<p class="ut-tr-fact">${unknownStamp(state, "taxi-fare")} Тариф такси ${esc(TRANSPORT_UNKNOWN)}</p>${tariffGaps(state)}`;
+  }
   const lines = tariff.lines.map((line) => {
     const base = line.base != null ? `, подача ${money(line.base)}` : "";
     const perKm = line.perKm != null ? `, далее ${money(line.perKm)} ${esc(tariff.currency)}/км` : "";
@@ -182,33 +196,53 @@ function tariffBlock(state, catalog) {
   }).join("");
   return `<div class="ut-tr-price">
       <div class="ut-tr-step">ЗОНА ПОСАДКИ ХУНЦЯО · СВОЙ ЗАМЕР</div>
-      <p class="ut-tr-fact">DiDi ${factStamp(state, tariff)}</p>
+      ${splitFact("DiDi", factStamp(state, tariff))}
       ${lines}
       <p class="ut-tr-short">Особый тариф зоны посадки. Платные дороги и парковка отдельно.</p>
-    </div>`;
+    </div>${tariffGaps(state)}`;
+}
+
+function rideCopy(ride) {
+  const availability = String(ride.availability || "").replace(/\s+31\.10(?!\.\d)/g, "").trim();
+  const airport = String(ride.airport || "").replace(/\s*\(замеры\)/g, "").trim();
+  return [
+    ride.service,
+    availability,
+    ride.pricing,
+    ride.interfaceLang ? `язык: ${ride.interfaceLang}` : "",
+    airport,
+  ].filter(Boolean).join(" · ");
 }
 
 function rideLines(state, catalog) {
-  return catalog.rides.map((ride) => {
-    const text = [ride.service, ride.availability, ride.pricing, ride.interfaceLang ? `язык: ${ride.interfaceLang}` : ""].filter(Boolean).join(" · ");
-    return `<p class="ut-tr-fact">${esc(text)} ${factStamp(state, ride)}</p>`;
-  }).join("");
+  return catalog.rides.map((ride) => splitFact(rideCopy(ride), factStamp(state, ride))).join("");
+}
+
+function taxiPayFold(state) {
+  const path = payPath(state);
+  return fold(
+    "<span class=\"ut-tr-bi\">💳</span>Чем платить",
+    `<p class="ut-tr-label">Оплата в стране · пример</p>${chips(["В приложении DiDi", "Alipay", "WeChat Pay", "Карта при терминале", "Наличные юани · запасной"])}<p class="ut-tr-short">Обычно в приложении. Карта — если виден логотип сети.</p><button type="button" class="ut-tr-quiet" data-shell="route" data-path="${esc(path)}">Сверить с моими способами ›</button><p class="ut-tr-hint">Сравнение по стране не гарантирует оплату в конкретной службе такси.</p>`,
+    true,
+  );
 }
 
 function renderTaxi(state, catalog) {
   const base = rootPath(state);
+  const order = `${tiles([["📱", "Приложение", "DiDi · пример"], ["📍", "Адрес", "точка посадки"], ["✅", "Подтвердить", "цена и машина"]])}<p class="ut-tr-short">Шаги — пример шаблона, не проверенная инструкция DiDi.</p>${splitFact("Заказ без местного номера", unknownStamp(state, "taxi-no-local-number"))}`;
   return `${header("Такси")}
     <div data-slot="transport-taxi">
       ${kicker(state).replace("пример", "пример универсального шаблона")}
       <section class="ut-tr-summary"><h2><span class="ut-tr-bi">🚕</span>Коротко о такси</h2><p>Как заказать, понять стоимость и подготовить оплату.<br>DiDi · пример сервиса. Зависит от города и службы.</p></section>
-      <p class="ut-tr-short">Пример оформления · тарифы и оплата не подтверждены целиком. Ниже только то, что есть в сведениях.</p>
+      <p class="ut-tr-short">Пример оформления. Ниже только то, что есть в сведениях; остальное помечено «пока не проверено».</p>
       <section class="ut-tr-group">
-        ${fold("<span class=\"ut-tr-bi\">🧭</span>Как заказать", tiles([["📱", "Приложение", "DiDi · пример"], ["📍", "Адрес", "точка посадки"], ["✅", "Подтвердить", "цена и машина"]]), true)}
+        ${fold("<span class=\"ut-tr-bi\">🧭</span>Как заказать", order, true)}
         ${fold("<span class=\"ut-tr-bi\">💰</span>Стоимость и доплаты", tariffBlock(state, catalog), true)}
-        ${payFold(state, "<span class=\"ut-tr-bi\">💳</span>Чем платить", ["В приложении DiDi", "Alipay", "WeChat Pay", "Карта при терминале", "Наличные юани · запасной"], `<p class="ut-tr-short">Обычно в приложении. Карта — если виден логотип сети.</p><p class="ut-tr-hint">Сравнение по стране не гарантирует оплату в конкретной службе такси.</p>`)}
-        ${fold("<span class=\"ut-tr-bi\">🔗</span>Источники", rideLines(state, catalog), false)}
+        ${taxiPayFold(state)}
+        ${fold("<span class=\"ut-tr-bi\">🔗</span>Источники", rideLines(state, catalog), true)}
       </section>
       <button type="button" class="ut-tr-quiet" data-shell="route" data-path="${esc(`${base}/transfers/pair`)}">Между аэропортами · в «Трансферах»</button>
+      ${saveStub()}
       ${exampleNote()}
     </div>`;
 }
