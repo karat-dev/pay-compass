@@ -80,6 +80,7 @@ export async function startShell(root) {
     payOpenId: "",
     payDraft: null,
     payReturn: "",
+    saveReturn: "",
     payExperienceId: "",
     payExperienceDraft: null,
     experienceOpen: false,
@@ -179,6 +180,15 @@ export async function startShell(root) {
     location.hash = next;
   }
 
+  function leaveSave() {
+    if (state.route.name === "save" && state.saveReturn) {
+      const target = state.saveReturn;
+      state.saveReturn = "";
+      return target;
+    }
+    return backTarget(state.route);
+  }
+
   function syncBack() {
     const back = telegram() && telegram().BackButton;
     if (!back) return;
@@ -217,7 +227,7 @@ export async function startShell(root) {
           draw(false);
           return;
         }
-        const target = backTarget(state.route);
+        const target = leaveSave();
         if (target) go(target);
       });
     }
@@ -636,7 +646,7 @@ export async function startShell(root) {
         go(target);
         return;
       }
-      const target = backTarget(state.route);
+      const target = leaveSave();
       if (target) go(target);
       return;
     }
@@ -1008,6 +1018,8 @@ export async function startShell(root) {
       const section = el.dataset.section || "transport";
       const origin = state.route.tab === "guide" ? "guide" : "trip";
       const slug = state.route.slug || "";
+      const here = String(location.hash || "").replace(/^#/, "");
+      state.saveReturn = here.startsWith("/") ? here : "";
       go(`/save/${section}/${origin}${slug ? `/${slug}` : ""}`);
       return;
     }

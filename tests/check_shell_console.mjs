@@ -182,8 +182,56 @@ async function exerciseTrip(client) {
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='trip-transport']") ? "transport" : ""`);
   await evaluate(client, `document.querySelector("[data-path='/trip/transport/taxi']").click()`);
-  await waitFor(client, `document.body.innerText.includes("Коротко о такси") && document.body.innerText.includes("от 35 CNY") ? "taxi" : ""`);
+  await waitFor(client, `document.body.innerText.includes("Коротко о такси") && document.body.innerText.includes("от 35 CNY") && document.body.innerText.includes("Заказ без местного номера") && document.body.innerText.includes("Шаги — пример шаблона, не проверенная инструкция DiDi.") && document.body.innerText.includes("Выберите разделы и поездку") ? "taxi" : ""`);
   await assertNoOverflow(client, "taxi");
+  const taxiLayout = await evaluate(client, `(() => {
+    const slot = document.querySelector("[data-slot='transport-taxi']");
+    const save = slot.querySelector(".ut-save");
+    const caption = slot.querySelector(".ut-caption");
+    const demo = slot.querySelector(".ut-tr-demo");
+    const support = document.querySelector(".ut-support");
+    const mark = document.querySelector(".ut-support-mark");
+    const nav = document.querySelector(".ut-nav");
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const box = (el) => {
+      const rect = el.getBoundingClientRect();
+      return { top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left, width: rect.width, height: rect.height };
+    };
+    const overlaps = (a, b) => a.bottom > b.top + 0.5 && a.top < b.bottom - 0.5 && a.right > b.left + 0.5 && a.left < b.right - 0.5;
+    const saveBox = box(save);
+    const captionBox = box(caption);
+    const demoBox = box(demo);
+    const supportBox = box(support);
+    const navBox = box(nav);
+    const markBox = box(mark);
+    return {
+      saveOverlapsSupport: overlaps(saveBox, supportBox),
+      saveOverlapsNav: overlaps(saveBox, navBox),
+      captionOverlapsSupport: overlaps(captionBox, supportBox),
+      captionOverlapsNav: overlaps(captionBox, navBox),
+      demoOverlapsSupport: overlaps(demoBox, supportBox),
+      demoOverlapsNav: overlaps(demoBox, navBox),
+      supportRight: Math.round(window.innerWidth - supportBox.right),
+      supportBottom: Math.round(window.innerHeight - supportBox.bottom),
+      glyphDeltaX: Math.round((markBox.left + markBox.width / 2) - (supportBox.left + supportBox.width / 2)),
+      glyphDeltaY: Math.round((markBox.top + markBox.height / 2) - (supportBox.top + supportBox.height / 2)),
+    };
+  })()`);
+  if (!taxiLayout || taxiLayout.saveOverlapsSupport || taxiLayout.saveOverlapsNav || taxiLayout.captionOverlapsSupport || taxiLayout.captionOverlapsNav || taxiLayout.demoOverlapsSupport || taxiLayout.demoOverlapsNav) {
+    throw new Error(`taxi save overlaps the support button or the nav ${JSON.stringify(taxiLayout)}`);
+  }
+  if (Math.abs(taxiLayout.supportRight - 14) > 1 || Math.abs(taxiLayout.supportBottom - 94) > 1) {
+    throw new Error(`support button is not fixed at right 14 bottom 94 ${JSON.stringify(taxiLayout)}`);
+  }
+  if (Math.abs(taxiLayout.glyphDeltaX) > 1 || Math.abs(taxiLayout.glyphDeltaY) > 1) {
+    throw new Error(`support glyph is off center ${JSON.stringify(taxiLayout)}`);
+  }
+  await evaluate(client, `document.querySelector("[data-slot='transport-taxi'] [data-shell='save-open']").click()`);
+  await waitFor(client, `document.querySelector("[data-shell-screen='save']") && document.querySelector("[data-id='transport'][aria-pressed='true']") && document.querySelector("[data-id='pay'][aria-pressed='false']") ? "taxi-save" : ""`);
+  await evaluate(client, `document.querySelector("[data-id='pay']").click()`);
+  await waitFor(client, `document.querySelector("[data-id='pay'][aria-pressed='true']") && document.querySelector("[data-id='transport'][aria-pressed='true']") ? "pay-added" : ""`);
+  await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
+  await waitFor(client, `document.querySelector("[data-slot='transport-taxi']") ? "taxi" : ""`);
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='trip-transport']") ? "transport" : ""`);
   await evaluate(client, `document.querySelector("[data-path='/trip/transport/transfers/pair']").click()`);

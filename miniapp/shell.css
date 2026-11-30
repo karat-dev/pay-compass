@@ -1205,6 +1205,14 @@ button.ut-tile {
 .ut-tr-big { margin: 4px 0; font-size: 24px; font-weight: 800; line-height: 1.2; }
 .ut-tr-big span { font-size: 13px; font-weight: 600; }
 .ut-tr-fact { margin: 6px 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.ut-tr-split {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.ut-tr-split > span:first-child { min-width: 0; }
+.ut-tr-split .ut-popwrap { flex: none; }
 .ut-tr-notice {
   margin: 6px 0;
   padding: 7px 10px;
