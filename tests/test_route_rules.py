@@ -221,7 +221,18 @@ def test_map_estimates_render_from_slots_and_stay_out_of_the_allowance_until_ena
     assert "130" not in allowance["text"]
     gaps = gap_texts(cards)
     assert any("Google Maps" in text and "PEK" in text for text in gaps)
-    assert any("Google Maps" in text and "PVG" in text for text in gaps)
+    assert all(not ("Google Maps" in text and "PVG" in text) for text in gaps)
+    google = next(
+        fact
+        for card in cards if card["id"] == "mow_china"
+        for facts in card["section_facts"].values()
+        for fact in facts
+        if fact.get("measurement_id") == "pvg_sha_google_transit"
+    )
+    assert not is_gap(google)
+    assert google["zone"] == "yellow"
+    assert google["source_kind"] == "map_estimate"
+    assert "В Google Maps нет маршрута общественным транспортом между PVG и SHA." in google["text"]
     assert any("Тариф такси из BKK" in text for text in gaps)
     assert any("Ночной проезд" in text for text in gaps)
     surcharge = measurement_fact("bkk_taxi_airport_surcharge", measurements["bkk_taxi_airport_surcharge"], rules, AS_OF)

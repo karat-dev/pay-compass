@@ -16,7 +16,8 @@ const OFFICIAL_RIDE_HOSTS = {
 };
 const DRIVE_IDS = ["pvg_sha_drive_shorter", "pvg_sha_drive_middle", "pvg_sha_drive_longer"];
 const VALUE_IDS = ["pvg_sha_link_minutes", "pvg_sha_fare_cny", "pvg_sha_interval", "ceair_pvg_sha_minutes"];
-const UNKNOWN_IDS = ["pvg_sha_mct", "city_transfer_china", "pvg_sha_google_transit", "pvg_taxi_fare", "sha_taxi_fare"];
+const UNKNOWN_IDS = ["pvg_sha_mct", "city_transfer_china", "pvg_taxi_fare", "sha_taxi_fare"];
+const STATEMENT_IDS = ["pvg_sha_google_transit"];
 const DEFAULT_UNITS = {
   minutes: ["минута", "минуты", "минут"],
   cny: ["юань", "юаня", "юаней"],
@@ -320,6 +321,30 @@ function transferFacts(measurements, units) {
       });
     }
   }
+  for (const id of STATEMENT_IDS) {
+    const item = source[id];
+    if (!item || item.gap || item.source_user_facing === false) continue;
+    const text = cleanText(item.template || "");
+    if (!text) continue;
+    const recordedKind = String(item.source_kind || "").toLowerCase();
+    const sourceKind = recordedKind === "map_estimate" || recordedKind === "own_measurement" || recordedKind === "owner_measurement" || recordedKind === "owner" || recordedKind === "user_screenshot"
+      ? "own_measurement"
+      : recordedKind;
+    const sourceUrl = publicUrl(item.source);
+    facts.push({
+      id,
+      text,
+      checked: String(item.source_date || "").slice(0, 10),
+      sourceUrl,
+      sourceLabel: sourceLabel(sourceUrl, sourceKind),
+      sourceKind,
+      zone: zoneForSource(sourceKind, text),
+      samples: 0,
+      topic: item.transfer_topic || "",
+      measure: item.transfer_measure || "",
+      direction: "PVG→SHA",
+    });
+  }
   const unknown = UNKNOWN_IDS.filter((id) => source[id] && source[id].gap).map((id) => ({
     id,
     unknown: true,
@@ -591,6 +616,19 @@ export const TRANSPORT_CATALOG = {
           "topic": "airport_pair",
           "measure": "travel_time",
           "direction": "PVG→SHA"
+        },
+        {
+          "id": "pvg_sha_google_transit",
+          "text": "В Google Maps нет маршрута общественным транспортом между PVG и SHA.",
+          "checked": "2026-10-18",
+          "sourceUrl": "https://www.google.com/maps/dir/?api=1&origin=Shanghai+Pudong+International+Airport&destination=Shanghai+Hongqiao+International+Airport&travelmode=transit",
+          "sourceLabel": "Google Maps",
+          "sourceKind": "own_measurement",
+          "zone": "yellow",
+          "samples": 0,
+          "topic": "public_transport",
+          "measure": "travel_time",
+          "direction": "PVG→SHA"
         }
       ],
       "unknown": [
@@ -605,12 +643,6 @@ export const TRANSPORT_CATALOG = {
           "unknown": true,
           "topic": "taxi_price",
           "measure": "price_schedule"
-        },
-        {
-          "id": "pvg_sha_google_transit",
-          "unknown": true,
-          "topic": "public_transport",
-          "measure": "travel_time"
         },
         {
           "id": "pvg_taxi_fare",

@@ -999,19 +999,16 @@
     ]
   },
   "pvg_sha_google_transit": {
-    "gap": true,
-    "volatility": "open",
-    "text": "Общественный транспорт из PVG в SHA в Google Maps — не исследовано.",
+    "kind": "statement",
+    "template": "В Google Maps нет маршрута общественным транспортом между PVG и SHA.",
+    "source": "https://www.google.com/maps/dir/?api=1&origin=Shanghai+Pudong+International+Airport&destination=Shanghai+Hongqiao+International+Airport&travelmode=transit",
+    "source_kind": "map_estimate",
+    "source_date": "2026-10-18",
+    "date_basis": "свой замер Google Maps 2026-10-18: маршрута общественного транспорта нет",
+    "agreement": "agree",
+    "volatility": "map",
     "transfer_topic": "public_transport",
-    "transfer_measure": "travel_time",
-    "sources_checked": [
-      {
-        "url": "https://www.google.com/maps/dir/?api=1&origin=Shanghai+Pudong+International+Airport&destination=Shanghai+Hongqiao+International+Airport&travelmode=transit",
-        "source_date": "2026-10-18",
-        "volatility": "map",
-        "note": "у Google нет покрытия общественного транспорта"
-      }
-    ]
+    "transfer_measure": "travel_time"
   },
   "bkk_taxi_airport_surcharge": {
     "kind": "value",
