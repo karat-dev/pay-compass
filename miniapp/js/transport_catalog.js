@@ -682,6 +682,217 @@ const CARD_FACTS = [
   }),
 ];
 
+const SHANGHAI_PERMIT = "https://english.shanghai.gov.cn/en-Transportation/20241212/bd0bcbb71e234bf1807d808490a5fa4a.html";
+const SHANGHAI_ONLINE = "https://english.shanghai.gov.cn/en-ServicesandGuides-OnlineServices/20260805/8e7c1fa3380f4e11bf5888494ec41396.html";
+const BEIJING_IDP = "https://english.beijing.gov.cn/livinginbeijing/quickguideondrivinginbeijing/faq/202109/t20210906_2485909.html";
+const BEIJING_GAIB = "https://jtgl.beijing.gov.cn/jgj/qaknowledge/325750668/325750918/325731300/325752872/index.html";
+const BEIJING_DOCS = "https://english.beijing.gov.cn/specials/beijinginboundtour/faqs/202601/t20260119_4446163.html";
+const BEIJING_FEE = "https://english.beijing.gov.cn/mostrequested/drivinglicense/list/202012/t20201210_2161614.html";
+const GOV_PERMIT = "https://www.gov.cn/zhengce/2021-12/27/content_5712881.htm";
+const HK_VISITOR = "https://www.td.gov.hk/en/public_services/licences_and_permits/driving_licences/how_to_apply_for_a_driving_licence/driving_in_hong_kong_for_overseas_driving_licence_/";
+
+function rentalFact(row) {
+  return {
+    id: row.id,
+    country: "china",
+    scope: row.scope,
+    region: row.scope === "region" ? row.region : "",
+    city: row.scope === "city" ? row.city : "",
+    key: row.key || "",
+    block: row.block,
+    text: row.text,
+    checked: "2026-12-01",
+    sourceUrl: row.sourceUrl,
+    sourceLabel: row.sourceLabel,
+    sourceKind: "official",
+    source_type: "official",
+    source_date: row.sourceDate || "",
+    zone: "green",
+    samples: 0,
+    topic: row.topic || "",
+  };
+}
+
+/** Checked 2026-12-01. Mainland rules are region facts; a city line never copies another city's fee. */
+const RENTAL_FACTS = [
+  rentalFact({
+    id: "cn_idp_not_valid",
+    scope: "region",
+    region: "mainland",
+    key: "licence_idp",
+    block: "can_drive",
+    topic: "licence",
+    sourceUrl: BEIJING_IDP,
+    sourceLabel: "english.beijing.gov.cn",
+    text: "Международное водительское удостоверение нельзя использовать на дорогах материкового Китая и нельзя использовать, чтобы получить китайские права. Китай не участвует в Конвенции ООН о дорожном движении 1968 года.",
+  }),
+  rentalFact({
+    id: "bj_idp_confirm",
+    scope: "city",
+    city: "beijing",
+    block: "source",
+    topic: "licence",
+    sourceUrl: BEIJING_GAIB,
+    sourceLabel: "jtgl.beijing.gov.cn",
+    sourceDate: "2026-07-09",
+    text: "jtgl.beijing.gov.cn · ГАИ Пекина подтверждает: международные права не действуют на материке и не обмениваются на китайские (09.07.2026).",
+  }),
+  rentalFact({
+    id: "cn_need_temporary_permit",
+    scope: "region",
+    region: "mainland",
+    key: "temporary_permit",
+    block: "can_drive",
+    topic: "licence",
+    sourceUrl: GOV_PERMIT,
+    sourceLabel: "gov.cn",
+    sourceDate: "2021-12-27",
+    text: "Чтобы временно сесть за руль, нужно получить временное китайское разрешение (临时机动车驾驶许可) в отделении ГАИ. Одних своих прав недостаточно.",
+  }),
+  rentalFact({
+    id: "sha_carry_documents",
+    scope: "region",
+    region: "mainland",
+    block: "can_drive",
+    topic: "permit",
+    sourceUrl: SHANGHAI_PERMIT,
+    sourceLabel: "english.shanghai.gov.cn",
+    sourceDate: "2026-11-02",
+    text: "За рулём нужно иметь при себе это разрешение, иностранные права и их перевод на китайский. Если машина арендована — ещё договор аренды.",
+  }),
+  rentalFact({
+    id: "sha_rental_vehicle_class",
+    scope: "region",
+    region: "mainland",
+    block: "can_drive",
+    topic: "licence",
+    sourceUrl: SHANGHAI_PERMIT,
+    sourceLabel: "english.shanghai.gov.cn",
+    sourceDate: "2026-11-02",
+    text: "Арендовать можно только легковой автомобиль (C1) или автомат (C2), в пределах категории своих прав.",
+  }),
+  rentalFact({
+    id: "cn_permit_validity",
+    scope: "region",
+    region: "mainland",
+    block: "how_to_get",
+    topic: "permit",
+    sourceUrl: GOV_PERMIT,
+    sourceLabel: "gov.cn",
+    sourceDate: "2021-12-27",
+    text: "При пребывании до трёх месяцев — разрешение на три месяца. Если вы остаётесь дольше, срок можно продлить до одного года.",
+  }),
+  rentalFact({
+    id: "sha_documents_process",
+    scope: "city",
+    city: "shanghai",
+    block: "how_to_get",
+    topic: "permit",
+    sourceUrl: SHANGHAI_PERMIT,
+    sourceLabel: "english.shanghai.gov.cn",
+    sourceDate: "2026-11-02",
+    text: "Нужны документы на въезд (например, паспорт) и иностранные права. Если права не на китайском, нужен перевод: через бюро или с помощью сотрудников отделения. В отделении фотографируют и принимают заявление. После обучения правилам дорожного движения разрешение выдают на месте.",
+  }),
+  rentalFact({
+    id: "sha_online_preapplication",
+    scope: "city",
+    city: "shanghai",
+    block: "how_to_get",
+    topic: "permit",
+    sourceUrl: SHANGHAI_ONLINE,
+    sourceLabel: "english.shanghai.gov.cn",
+    text: "Можно сначала подать предзаявку онлайн на платформе Управления дорожного движения Шанхая, пройти обучение в разделе «Online learning» и затем получить разрешение лично.",
+  }),
+  rentalFact({
+    id: "sha_where",
+    scope: "city",
+    city: "shanghai",
+    block: "where",
+    topic: "where",
+    sourceUrl: SHANGHAI_PERMIT,
+    sourceLabel: "english.shanghai.gov.cn",
+    sourceDate: "2026-11-02",
+    text: "В Шанхае разрешение оформляют в отделениях Vehicle Management Office и на стойках в аэропортах Хунцяо и Пудун. Адреса и часы работы — в «Источниках».",
+  }),
+  rentalFact({
+    id: "cn_min_age",
+    scope: "region",
+    region: "mainland",
+    key: "min_age",
+    block: "limits",
+    topic: "limits",
+    sourceUrl: SHANGHAI_PERMIT,
+    sourceLabel: "english.shanghai.gov.cn",
+    sourceDate: "2026-11-02",
+    text: "Для разрешения на аренду легковушки или автомата нужно быть не моложе 18 лет.",
+  }),
+  rentalFact({
+    id: "sha_age",
+    scope: "city",
+    city: "shanghai",
+    key: "min_age",
+    block: "limits",
+    topic: "limits",
+    sourceUrl: SHANGHAI_PERMIT,
+    sourceLabel: "english.shanghai.gov.cn",
+    sourceDate: "2026-11-02",
+    text: "Для разрешения на аренду легковушки или автомата нужно быть не моложе 18 лет. С 70 лет в Шанхае сначала сдают тест в экзаменационном классе (можно бесплатно пять раз в течение года с первой попытки) и только потом подают заявление.",
+  }),
+  rentalFact({
+    id: "bj_documents",
+    scope: "city",
+    city: "beijing",
+    block: "how_to_get",
+    topic: "permit",
+    sourceUrl: BEIJING_DOCS,
+    sourceLabel: "english.beijing.gov.cn",
+    sourceDate: "2026-01-19",
+    text: "Заявление в Пекине подают лично. Нужны: паспорт или другой въездной документ (при визе — ещё действующая виза или разрешение на пребывание; при безвизе достаточно паспорта, с которым въехали); иностранные права и перевод на китайский от бюро в Китае или нотариуса (учебные, временные и стажёрские права не принимают); две свежие цветные фотографии 1 дюйм на белом фоне, анфас, без головного убора, по пояс.",
+  }),
+  rentalFact({
+    id: "bj_fee_time",
+    scope: "city",
+    city: "beijing",
+    key: "permit_fee",
+    block: "how_to_get",
+    topic: "cost",
+    sourceUrl: BEIJING_FEE,
+    sourceLabel: "english.beijing.gov.cn",
+    text: "Изготовление разрешения стоит 10 юаней за бланк. Заявление рассматривают в течение трёх рабочих дней после приёма документов.",
+  }),
+  rentalFact({
+    id: "bj_where",
+    scope: "city",
+    city: "beijing",
+    block: "where",
+    topic: "where",
+    sourceUrl: BEIJING_DOCS,
+    sourceLabel: "english.beijing.gov.cn",
+    sourceDate: "2026-01-19",
+    text: "Оформить можно в службе ГАИ аэропорта Шоуду, в службе ГАИ аэропорта Дасин, в главном и районных отделениях Vehicle Management Office и в центре госуслуг Пекина. Соискатели 70 лет и старше подают документы в главном отделении.",
+  }),
+  rentalFact({
+    id: "bj_age_70",
+    scope: "city",
+    city: "beijing",
+    block: "limits",
+    topic: "limits",
+    sourceUrl: BEIJING_FEE,
+    sourceLabel: "english.beijing.gov.cn",
+    text: "С 70 лет заявление в Пекине принимают в главном отделении.",
+  }),
+  rentalFact({
+    id: "hk_visitor_can_drive_on_home_or_idp",
+    scope: "region",
+    region: "mainland",
+    block: "hk",
+    topic: "hk_macau",
+    sourceUrl: HK_VISITOR,
+    sourceLabel: "td.gov.hk",
+    text: "В Гонконге у посетителя другие правила: можно ехать по своим действующим правам или по международному удостоверению, если вы приехали не для проживания дольше 12 месяцев. Это не правила материкового Китая.",
+  }),
+];
+
 /** Rebuild the China transport block from the source records. */
 export function deriveTransportCatalog(input) {
   const units = { ...DEFAULT_UNITS, ...((input && input.units) || {}) };
@@ -692,6 +903,7 @@ export function deriveTransportCatalog(input) {
     airports: airportFacts(input && input.airports),
     transfers: transferFacts(input && input.measurements, units),
     cards: CARD_FACTS,
+    rental: RENTAL_FACTS,
   };
 }
 
@@ -987,6 +1199,7 @@ export const TRANSPORT_CATALOG = {
         }
       ]
     },
-    "cards": CARD_FACTS
+    "cards": CARD_FACTS,
+    "rental": RENTAL_FACTS
   },
 };

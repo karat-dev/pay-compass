@@ -1,6 +1,7 @@
 /** Transport screens. Layout follows the section mockups; checked lines come from the catalog. */
 
 import { lineCheckLabel, shouldShowFact } from "./fact_stamp.js";
+import { factsFor } from "./fact_scope.js";
 import { gatheringCard } from "./gathering.js";
 import { guideSlugFor } from "./trip_flow.js";
 import {
@@ -512,20 +513,109 @@ function renderCard(state, catalog) {
   return renderTransportCard(state, catalog);
 }
 
-function renderRental(state) {
+const RENTAL_FOLDS = [
+  ["can_drive", "<span class=\"ut-tr-bi\">📄</span>Можно ли сесть за руль", true],
+  ["how_to_get", "<span class=\"ut-tr-bi\">🧭</span>Как получить разрешение", false],
+  ["where", "<span class=\"ut-tr-bi\">📍</span>Где оформить", false],
+  ["limits", "<span class=\"ut-tr-bi\">⚠️</span>Возраст и ограничения", false],
+  ["hk", "<span class=\"ut-tr-bi\">🌏</span>Гонконг", false],
+  ["source", "<span class=\"ut-tr-bi\">🔗</span>Источники", false],
+];
+
+const RENTAL_CITY_BLOCKS = new Set(["how_to_get", "where", "limits"]);
+
+function rentalRegion(selected) {
+  const blob = `${selected.city} ${selected.place}`.toLowerCase();
+  if (blob.includes("hongkong") || blob.includes("hong kong") || blob.includes("гонконг")) return "hongkong";
+  if (blob.includes("macau") || blob.includes("macao") || blob.includes("макао")) return "macau";
+  return "mainland";
+}
+
+function rentalCityId(selected) {
+  if (selected.city === "shanghai" || selected.city === "beijing" || selected.city === "guangzhou") {
+    return selected.city;
+  }
+  return "";
+}
+
+function rentalSummary(city, hasCity) {
+  const lead = "Сесть за руль в материковом Китае по своим или международным правам нельзя: нужно временное китайское разрешение.";
+  if (!hasCity) return `${lead} Как получить его в этом городе — ещё собираем.`;
+  const where = city === "beijing" ? "Пекине" : "Шанхае";
+  return `${lead} Ниже — как его получить в ${where}.`;
+}
+
+function rentalSources(state, facts, city) {
+  const byId = new Map(facts.map((fact) => [fact.id, fact]));
+  const lines = [
+    ["cn_idp_not_valid", "english.beijing.gov.cn · IDP на материке не действует"],
+    ["bj_idp_confirm", "jtgl.beijing.gov.cn · ГАИ Пекина, IDP (09.07.2026)", "beijing"],
+    ["cn_need_temporary_permit", "gov.cn · постановление МВД, ст. 21, срок разрешения (текст от 27.12.2021)"],
+    ["sha_documents_process", "english.shanghai.gov.cn · временное разрешение в Шанхае (текст обновлён 02.11.2026)", "shanghai"],
+    ["sha_online_preapplication", "english.shanghai.gov.cn · онлайн-предзаявка", "shanghai"],
+    ["bj_documents", "english.beijing.gov.cn · документы и места подачи (19.01.2026)", "beijing"],
+    ["bj_fee_time", "english.beijing.gov.cn · пошлина 10 юаней и срок рассмотрения", "beijing"],
+    ["sha_rental_vehicle_class", "english.shanghai.gov.cn · категории C1/C2 и документы в машине (02.11.2026)", "beijing"],
+    ["sha_carry_documents", "english.shanghai.gov.cn · категории C1/C2 и документы в машине (текст обновлён 02.11.2026; норма про аренду в Китае)", "rest"],
+    ["hk_visitor_can_drive_on_home_or_idp", "td.gov.hk · права посетителя в Гонконге"],
+  ];
+  const seen = new Set();
+  const parts = [];
+  for (const [id, text, only] of lines) {
+    if (only === "beijing" && city !== "beijing") continue;
+    if (only === "shanghai" && city !== "shanghai") continue;
+    if (only === "rest" && (city === "shanghai" || city === "beijing")) continue;
+    const fact = byId.get(id);
+    if (!fact || seen.has(text)) continue;
+    seen.add(text);
+    parts.push(splitFact(text, factStamp(state, fact)));
+  }
+  return parts.join("");
+}
+
+function rentalFoldBody(state, facts, block, city) {
+  if (block === "source") return rentalSources(state, facts, city);
+  const rows = facts.filter((fact) => fact.block === block);
+  if (RENTAL_CITY_BLOCKS.has(block) && !rows.some((fact) => fact.scope === "city")) return "";
+  return rows.map((fact) => factLine(state, fact)).join("");
+}
+
+function renderRental(state, catalog) {
+  const selected = cardSelection(state);
+  const region = rentalRegion(selected);
+  const city = rentalCityId(selected);
+  const facts = factsFor((catalog && catalog.rental) || [], {
+    country: "china",
+    region,
+    city,
+  });
+  const hasCity = facts.some((fact) => fact.scope === "city" && RENTAL_CITY_BLOCKS.has(fact.block));
+  const folds = facts.length
+    ? RENTAL_FOLDS.map(([block, title, open]) => {
+      const body = rentalFoldBody(state, facts, block, city);
+      return body ? fold(title, body, open) : "";
+    }).join("")
+    : "";
+  const summary = region === "mainland" && facts.length
+    ? `<section class="ut-tr-summary"><h2><span class="ut-tr-bi">🚗</span>Коротко об аренде авто</h2><p>${esc(rentalSummary(city, hasCity))}</p></section>`
+    : "";
+  const gap = region === "mainland" && facts.length && !hasCity
+    ? `<p class="ut-tr-short">По этому городу ещё нет местных сведений — где оформить разрешение, какие документы принимают на месте и какая пошлина.</p>${gatheringCard()}`
+    : "";
+  const empty = facts.length ? "" : gatheringCard();
+  const taxi = `${rootPath(state)}/taxi`;
   return `${header("Аренда авто")}
-    <div data-slot="transport-rental">
-      ${kicker(state)}
-      <section class="ut-tr-summary"><h2><span class="ut-tr-bi">🚗</span>Коротко</h2>${gatheringCard()}</section>
-      <section class="ut-tr-group">
-        ${fold("<span class=\"ut-tr-bi\">📄</span>Документы", gatheringCard(), true)}
-        ${fold("<span class=\"ut-tr-bi\">🧭</span>Как арендовать", gatheringCard(), true)}
-        ${fold("<span class=\"ut-tr-bi\">💰</span>Стоимость", gatheringCard(), true)}
-        ${payFold(state, "<span class=\"ut-tr-bi\">💳</span>Чем платить", "")}
-        ${fold("<span class=\"ut-tr-bi\">⚠️</span>Ограничения", gatheringCard(), true)}
-        ${fold("<span class=\"ut-tr-bi\">💡</span>Что выгоднее", gatheringCard(), true)}
-        ${fold("<span class=\"ut-tr-bi\">🔗</span>Источники", gatheringCard(), true)}
-      </section>
+    <div data-slot="transport-rental" data-rental-city="${esc(selected.city)}" data-rental-region="${esc(region)}">
+      <p class="ut-lead ut-tr-kicker">${esc(selected.place)}</p>
+      ${exampleCityNote(state, selected.city)}
+      ${cityPicker(state)}
+      ${cardSwitch(state, selected.city)}
+      ${empty}
+      ${summary}
+      ${folds ? `<section class="ut-tr-group">${folds}</section>` : ""}
+      ${gap}
+      <button type="button" class="ut-tr-quiet" data-shell="route" data-path="${esc(taxi)}">Нужна машина с водителем — в разделе «Такси» ›</button>
+      ${saveStub()}
     </div>`;
 }
 
@@ -602,7 +692,7 @@ export function renderTransport(state) {
   if (section === "metro") return renderMetro(state, catalog);
   if (section === "buses") return renderBuses(state, catalog);
   if (section === "card") return renderCard(state, catalog);
-  if (section === "rental") return renderRental(state);
+  if (section === "rental") return renderRental(state, catalog);
   if (section === "transfers") return renderOverview(state);
   return renderOverview(state);
 }
