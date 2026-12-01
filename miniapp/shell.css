@@ -1137,6 +1137,8 @@ button.ut-tile {
 [data-slot="transport-metro"] > .ut-tr-short,
 [data-slot="transport-buses"] > .ut-tr-short,
 [data-slot="transport-card"] > .ut-tr-short,
+[data-slot="transport-card"] > .ut-tr-hint,
+[data-slot="transport-card"] > .ut-tr-quiet,
 [data-slot="transport-rental"] > .ut-tr-short {
   margin-left: 16px;
   margin-right: 16px;

@@ -159,7 +159,7 @@ function renderOverview(state) {
         <button type="button" class="ut-tr-item" data-shell="route" data-path="${esc(`${base}/buses`)}"><span class="ut-tr-copy"><b>🚌 Автобусы и поезда</b><span>В городе и между городами</span></span><span class="ut-chev" aria-hidden="true">›</span></button>
       </section>
       <div class="ut-tr-heading">💡 Полезно знать</div>
-      <div class="ut-tr-minor is-green"><button type="button" data-shell="route" data-path="${esc(`${base}/card`)}"><span>🎫 Транспортная карта · как сэкономить</span><span aria-hidden="true">›</span></button></div>
+      <div class="ut-tr-minor is-green"><button type="button" data-shell="route" data-path="${esc(`${base}/card`)}"><span>🎫 Транспортная карта · скидки по карте и QR</span><span aria-hidden="true">›</span></button></div>
       <div class="ut-tr-minor is-lilac"><button type="button" data-shell="route" data-path="${esc(`${base}/rental`)}"><span>🚗 Аренда авто</span><span aria-hidden="true">›</span></button></div>
       <button type="button" class="ut-tr-minor is-blue" data-shell="route" data-path="${esc(payPath(state))}"><span>🔗 Сервисы и оплата · Справочник</span><span aria-hidden="true">›</span></button>
       ${fold("Источники", sources || gatheringCard(), false)}
@@ -376,20 +376,140 @@ function renderBuses(state, catalog) {
     </div>`;
 }
 
-function renderCard(state) {
+const CARD_CITIES = [
+  ["shanghai", "Шанхай"],
+  ["beijing", "Пекин"],
+];
+
+/** No trip-city picker exists. These are the China cities already listed for the product. */
+const CHINA_CITY_LIST = [
+  ["beijing", "Пекин"],
+  ["shanghai", "Шанхай"],
+  ["guangzhou", "Гуанчжоу"],
+];
+
+const CARD_BLOCKS = [
+  ["pay", "<span class=\"ut-tr-bi\">💳</span>Как оплатить", true],
+  ["deposit", "<span class=\"ut-tr-bi\">💴</span>Залог и возврат", false],
+  ["buy", "<span class=\"ut-tr-bi\">🏪</span>Где купить и пополнить", false],
+  ["coverage", "<span class=\"ut-tr-bi\">🚇</span>Где действует", false],
+  ["discount", "<span class=\"ut-tr-bi\">💸</span>Скидки", false],
+  ["source", "<span class=\"ut-tr-bi\">🔗</span>Источники", false],
+];
+
+function tripDestination(state) {
+  const trip = state.trips && state.trips[0];
+  return String((trip && trip.destination) || "").trim();
+}
+
+function knownCardCity(name) {
+  const low = String(name || "").toLowerCase();
+  if (low.includes("пекин") || low.includes("beijing")) return "beijing";
+  if (low.includes("шанхай") || low.includes("shanghai")) return "shanghai";
+  return "";
+}
+
+function cardSelection(state) {
+  const destination = tripDestination(state);
+  const known = knownCardCity(destination);
+  const picked = state.transportCardCity;
+  if (!destination) {
+    if (picked === "beijing") return { city: "beijing", place: "Пекин" };
+    if (picked === "guangzhou") return { city: "guangzhou", place: "Гуанчжоу" };
+    return { city: "shanghai", place: "Шанхай" };
+  }
+  if (picked === "beijing" || picked === "shanghai") {
+    return { city: picked, place: picked === "beijing" ? "Пекин" : "Шанхай" };
+  }
+  if (known) return { city: known, place: known === "beijing" ? "Пекин" : "Шанхай" };
+  return { city: "trip", place: destination };
+}
+
+function cardFacts(catalog, city) {
+  return ((catalog && catalog.cards) || []).filter((fact) => (
+    fact && fact.city === city && fact.block !== "catalog" && shouldShowFact(fact)
+  ));
+}
+
+function cardSwitch(state, city) {
+  const destination = tripDestination(state);
+  const extra = destination && !knownCardCity(destination)
+    ? [["trip", destination]]
+    : (!destination && (city === "guangzhou" || state.transportCardCity === "guangzhou") ? [["guangzhou", "Гуанчжоу"]] : []);
+  const buttons = extra.concat(CARD_CITIES).map(([id, label]) => (
+    `<button type="button" class="ut-chip${city === id ? " is-on" : ""}" data-shell="transport-card-city" data-id="${id}" aria-pressed="${city === id ? "true" : "false"}">${esc(label)}</button>`
+  )).join("");
+  return `<p class="ut-tr-short">Набор сведений зависит от выбранного города.</p><div class="ut-tr-chips" role="tablist" aria-label="Город">${buttons}</div>`;
+}
+
+function exampleCityNote(state, city) {
+  if (tripDestination(state) || state.transportCardChosen) return "";
+  const place = city === "beijing" ? "Пекин" : "Шанхай";
+  return `<p class="ut-tr-hint">${place} для примера — данные настоящие и сверены</p>`;
+}
+
+function cityPicker(state) {
+  if (tripDestination(state)) return "";
+  const open = Boolean(state.transportCardCityOpen);
+  const list = open
+    ? `<div class="ut-tr-menu" role="listbox" aria-label="Город">${CHINA_CITY_LIST.map(([id, label]) => (
+      `<button type="button" data-shell="transport-card-choose" data-id="${id}">${label}</button>`
+    )).join("")}</div>`
+    : "";
+  return `<button type="button" class="ut-tr-quiet" data-shell="transport-card-pick" aria-expanded="${open ? "true" : "false"}">Выбрать свой город</button>${list}`;
+}
+
+function cardSourceHtml(state, facts) {
+  const parts = [];
+  const seen = new Set();
+  for (const fact of facts) {
+    if (fact.block === "source") parts.push(factLine(state, fact));
+  }
+  for (const fact of facts) {
+    if (fact.sourceNote) parts.push(factLine(state, fact, fact.sourceNote));
+  }
+  for (const fact of facts) {
+    const caption = fact.sourceCaption || "";
+    if (!caption || fact.block === "summary" || seen.has(caption)) continue;
+    seen.add(caption);
+    parts.push(splitFact(caption, factStamp(state, fact)));
+  }
+  return parts.join("");
+}
+
+function cardFolds(state, facts) {
+  return CARD_BLOCKS.map(([id, title, open]) => {
+    const body = id === "source"
+      ? cardSourceHtml(state, facts)
+      : facts.filter((fact) => fact.block === id).map((fact) => factLine(state, fact)).join("");
+    if (!body) return "";
+    return fold(title, body, open);
+  }).join("");
+}
+
+export function renderTransportCard(state, catalog) {
+  const selected = cardSelection(state);
+  const facts = selected.city === "shanghai" || selected.city === "beijing"
+    ? cardFacts(catalog, selected.city)
+    : [];
+  const summary = facts.find((fact) => fact.block === "summary");
+  const folds = cardFolds(state, facts);
+  const body = facts.length
+    ? `${summary ? `<section class="ut-tr-summary"><h2><span class="ut-tr-bi">🎫</span>Коротко о транспортной карте</h2><p>${esc(summary.text)}</p></section>` : ""}${folds ? `<section class="ut-tr-group">${folds}</section>` : ""}`
+    : gatheringCard();
   return `${header("Транспортная карта")}
-    <div data-slot="transport-card">
-      ${kicker(state)}
-      <section class="ut-tr-summary"><h2><span class="ut-tr-bi">🎫</span>Коротко о транспортной карте</h2>${gatheringCard()}</section>
-      <section class="ut-tr-group">
-        ${fold("<span class=\"ut-tr-bi\">🛒</span>Как получить", gatheringCard(), true)}
-        ${fold("<span class=\"ut-tr-bi\">💰</span>Стоимость и залог", gatheringCard(), false)}
-        ${fold("<span class=\"ut-tr-bi\">💡</span>Выгодно ли", gatheringCard(), false)}
-        ${payFold(state, "<span class=\"ut-tr-bi\">💳</span>Чем платить", "")}
-        ${fold("<span class=\"ut-tr-bi\">⚠️</span>Ограничения", gatheringCard(), false)}
-        ${fold("<span class=\"ut-tr-bi\">🔗</span>Источники", gatheringCard(), false)}
-      </section>
+    <div data-slot="transport-card" data-card-city="${esc(selected.city)}">
+      <p class="ut-lead ut-tr-kicker">${esc(selected.place)}</p>
+      ${exampleCityNote(state, selected.city)}
+      ${cityPicker(state)}
+      ${cardSwitch(state, selected.city)}
+      ${body}
+      ${saveStub()}
     </div>`;
+}
+
+function renderCard(state, catalog) {
+  return renderTransportCard(state, catalog);
 }
 
 function renderRental(state) {
@@ -481,7 +601,7 @@ export function renderTransport(state) {
   if (section === "taxi") return renderTaxi(state, catalog);
   if (section === "metro") return renderMetro(state, catalog);
   if (section === "buses") return renderBuses(state, catalog);
-  if (section === "card") return renderCard(state);
+  if (section === "card") return renderCard(state, catalog);
   if (section === "rental") return renderRental(state);
   if (section === "transfers") return renderOverview(state);
   return renderOverview(state);
