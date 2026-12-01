@@ -381,6 +381,13 @@ const CARD_CITIES = [
   ["beijing", "Пекин"],
 ];
 
+/** No trip-city picker exists. These are the China cities already listed for the product. */
+const CHINA_CITY_LIST = [
+  ["beijing", "Пекин"],
+  ["shanghai", "Шанхай"],
+  ["guangzhou", "Гуанчжоу"],
+];
+
 const CARD_BLOCKS = [
   ["pay", "<span class=\"ut-tr-bi\">💳</span>Как оплатить", true],
   ["deposit", "<span class=\"ut-tr-bi\">💴</span>Залог и возврат", false],
@@ -406,12 +413,16 @@ function cardSelection(state) {
   const destination = tripDestination(state);
   const known = knownCardCity(destination);
   const picked = state.transportCardCity;
+  if (!destination) {
+    if (picked === "beijing") return { city: "beijing", place: "Пекин" };
+    if (picked === "guangzhou") return { city: "guangzhou", place: "Гуанчжоу" };
+    return { city: "shanghai", place: "Шанхай" };
+  }
   if (picked === "beijing" || picked === "shanghai") {
     return { city: picked, place: picked === "beijing" ? "Пекин" : "Шанхай" };
   }
   if (known) return { city: known, place: known === "beijing" ? "Пекин" : "Шанхай" };
-  if (destination) return { city: "trip", place: destination };
-  return { city: "shanghai", place: "Шанхай" };
+  return { city: "trip", place: destination };
 }
 
 function cardFacts(catalog, city) {
@@ -422,11 +433,30 @@ function cardFacts(catalog, city) {
 
 function cardSwitch(state, city) {
   const destination = tripDestination(state);
-  const chips = knownCardCity(destination) || !destination ? [] : [["trip", destination]];
-  const buttons = chips.concat(CARD_CITIES).map(([id, label]) => (
+  const extra = destination && !knownCardCity(destination)
+    ? [["trip", destination]]
+    : (!destination && (city === "guangzhou" || state.transportCardCity === "guangzhou") ? [["guangzhou", "Гуанчжоу"]] : []);
+  const buttons = extra.concat(CARD_CITIES).map(([id, label]) => (
     `<button type="button" class="ut-chip${city === id ? " is-on" : ""}" data-shell="transport-card-city" data-id="${id}" aria-pressed="${city === id ? "true" : "false"}">${esc(label)}</button>`
   )).join("");
   return `<p class="ut-tr-short">Набор сведений зависит от выбранного города.</p><div class="ut-tr-chips" role="tablist" aria-label="Город">${buttons}</div>`;
+}
+
+function exampleCityNote(state, city) {
+  if (tripDestination(state) || state.transportCardChosen) return "";
+  const place = city === "beijing" ? "Пекин" : "Шанхай";
+  return `<p class="ut-tr-hint">${place} для примера — данные настоящие и сверены</p>`;
+}
+
+function cityPicker(state) {
+  if (tripDestination(state)) return "";
+  const open = Boolean(state.transportCardCityOpen);
+  const list = open
+    ? `<div class="ut-tr-menu" role="listbox" aria-label="Город">${CHINA_CITY_LIST.map(([id, label]) => (
+      `<button type="button" data-shell="transport-card-choose" data-id="${id}">${label}</button>`
+    )).join("")}</div>`
+    : "";
+  return `<button type="button" class="ut-tr-quiet" data-shell="transport-card-pick" aria-expanded="${open ? "true" : "false"}">Выбрать свой город</button>${list}`;
 }
 
 function cardSourceHtml(state, facts) {
@@ -459,7 +489,9 @@ function cardFolds(state, facts) {
 
 export function renderTransportCard(state, catalog) {
   const selected = cardSelection(state);
-  const facts = selected.city === "trip" ? [] : cardFacts(catalog, selected.city);
+  const facts = selected.city === "shanghai" || selected.city === "beijing"
+    ? cardFacts(catalog, selected.city)
+    : [];
   const summary = facts.find((fact) => fact.block === "summary");
   const folds = cardFolds(state, facts);
   const body = facts.length
@@ -468,6 +500,8 @@ export function renderTransportCard(state, catalog) {
   return `${header("Транспортная карта")}
     <div data-slot="transport-card" data-card-city="${esc(selected.city)}">
       <p class="ut-lead ut-tr-kicker">${esc(selected.place)}</p>
+      ${exampleCityNote(state, selected.city)}
+      ${cityPicker(state)}
       ${cardSwitch(state, selected.city)}
       ${body}
       ${saveStub()}

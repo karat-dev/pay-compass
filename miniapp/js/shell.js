@@ -96,6 +96,8 @@ export async function startShell(root) {
     transportPeriod: "weekend",
     transportPassengers: 2,
     transportCardCity: "",
+    transportCardChosen: false,
+    transportCardCityOpen: false,
   };
   let keepNotice = false;
   let keepDraft = false;
@@ -383,6 +385,7 @@ export async function startShell(root) {
     state.flightFocus = null;
     state.factPop = "";
     state.transportAirportOpen = false;
+    state.transportCardCityOpen = false;
     state.transportReverse = false;
     state.transportMode = "taxi";
     state.transportPeriod = "weekend";
@@ -951,8 +954,25 @@ export async function startShell(root) {
     }
     if (action === "transport-card-city") {
       const id = el.dataset.id || "";
-      if (id === "shanghai" || id === "beijing" || id === "trip") {
+      if (id === "shanghai" || id === "beijing" || id === "trip" || id === "guangzhou") {
         state.transportCardCity = id;
+        state.factPop = "";
+        state.transportCardCityOpen = false;
+        draw(false);
+      }
+      return;
+    }
+    if (action === "transport-card-pick") {
+      state.transportCardCityOpen = !state.transportCardCityOpen;
+      draw(false);
+      return;
+    }
+    if (action === "transport-card-choose") {
+      const id = el.dataset.id || "";
+      if (id === "shanghai" || id === "beijing" || id === "guangzhou") {
+        state.transportCardCity = id;
+        state.transportCardChosen = true;
+        state.transportCardCityOpen = false;
         state.factPop = "";
         draw(false);
       }

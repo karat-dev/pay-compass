@@ -1106,6 +1106,8 @@ function cardScreen(extra, catalog) {
 const cardShanghai = cardScreen();
 assert.match(cardShanghai, /data-slot="transport-card"/);
 assert.match(cardShanghai, /data-card-city="shanghai"/);
+assert.equal(cardShanghai.includes("для примера"), false);
+assert.equal(cardShanghai.includes("Выбрать свой город"), false);
 assert.match(cardShanghai, /Коротко о транспортной карте/);
 assert.match(cardShanghai, /Карта с балансом, QR в приложениях или своя бесконтактная карта на турникете/);
 assert.match(cardShanghai, /Shanghai Public Transportation Card/);
@@ -1188,6 +1190,8 @@ assert.match(cardOther, /data-shell="save-open" data-section="transport"/);
 assert.equal(cardOther.includes("BEIJING PASS"), false);
 assert.equal(cardOther.includes("上海交通卡"), false);
 assert.equal(cardOther.includes("Коротко о транспортной карте"), false);
+assert.equal(cardOther.includes("для примера"), false);
+assert.equal(cardOther.includes("Выбрать свой город"), false);
 const cardOtherShanghai = cardScreen({
   trips: [{ ...DEMO_TRIP, destination: "Гуанчжоу" }],
   transportCardCity: "shanghai",
@@ -1219,13 +1223,49 @@ const cardGuideEmpty = renderShell(shellState({
 }));
 assert.match(cardGuideEmpty, /data-card-city="shanghai"/);
 assert.match(cardGuideEmpty, /上海交通卡/);
+assert.match(cardGuideEmpty, /Шанхай для примера — данные настоящие и сверены/);
+assert.match(cardGuideEmpty, /Выбрать свой город/);
 assert.match(cardGuideEmpty, /data-id="shanghai" aria-pressed="true"/);
 assert.match(cardGuideEmpty, /data-id="beijing" aria-pressed="false"/);
 assert.equal(cardGuideEmpty.includes('data-id="trip"'), false);
 assert.equal(cardGuideEmpty.includes("Собираем данные по этому городу — добавим, как только сверим"), false);
+const cardSlot = cardGuideEmpty.slice(cardGuideEmpty.indexOf('data-slot="transport-card"'), cardGuideEmpty.indexOf("Выберите разделы и поездку"));
+assert.equal(cardSlot.includes('data-path="/trip"'), false);
+assert.match(cardSlot, /data-shell="transport-card-pick"/);
+function bareCard(extra) {
+  return renderShell(shellState({
+    route: parseShellRoute("#/guide/china/transport/card"),
+    trips: [],
+    ...extra,
+  }));
+}
+const cardExampleBeijing = bareCard({ transportCardCity: "beijing" });
+assert.match(cardExampleBeijing, /Пекин для примера — данные настоящие и сверены/);
+assert.equal(cardExampleBeijing.includes("Шанхай для примера"), false);
+assert.match(cardExampleBeijing, /BEIJING PASS/);
+const cardList = bareCard({ transportCardCityOpen: true });
+assert.match(cardList, /data-shell="transport-card-choose" data-id="beijing">Пекин<\/button><button type="button" data-shell="transport-card-choose" data-id="shanghai">Шанхай<\/button><button type="button" data-shell="transport-card-choose" data-id="guangzhou">Гуанчжоу<\/button>/);
+const cardChosenSha = bareCard({ transportCardChosen: true, transportCardCity: "shanghai" });
+assert.equal(cardChosenSha.includes("для примера"), false);
+assert.match(cardChosenSha, /上海交通卡/);
+assert.match(cardChosenSha, /Выбрать свой город/);
+const cardChosenBj = bareCard({ transportCardChosen: true, transportCardCity: "beijing" });
+assert.equal(cardChosenBj.includes("для примера"), false);
+assert.match(cardChosenBj, /BEIJING PASS/);
+const cardChosenGz = bareCard({ transportCardChosen: true, transportCardCity: "guangzhou" });
+assert.equal(cardChosenGz.includes("для примера"), false);
+assert.match(cardChosenGz, /<p class="ut-lead ut-tr-kicker">Гуанчжоу<\/p>/);
+assert.match(cardChosenGz, /Собираем данные по этому городу — добавим, как только сверим/);
+assert.equal((cardChosenGz.match(/ut-gather/g) || []).length, 1);
+assert.equal((cardChosenGz.match(/ut-tr-fold/g) || []).length, 0);
+assert.equal(cardChosenGz.includes("上海交通卡"), false);
+assert.equal(cardChosenGz.includes("BEIJING PASS"), false);
+assert.match(cardChosenGz, /data-shell="save-open" data-section="transport"/);
+assert.match(cardChosenGz, /Выбрать свой город/);
 const cardBlank = cardScreen({ trips: [{ ...DEMO_TRIP, destination: "  " }] });
 assert.match(cardBlank, /data-card-city="shanghai"/);
 assert.match(cardBlank, /上海交通卡/);
+assert.match(cardBlank, /Шанхай для примера — данные настоящие и сверены/);
 assert.equal(cardBlank.includes('data-id="trip"'), false);
 assert.equal(cardBlank.includes("Собираем данные по этому городу — добавим, как только сверим"), false);
 
