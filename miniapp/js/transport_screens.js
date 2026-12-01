@@ -390,14 +390,28 @@ const CARD_BLOCKS = [
   ["source", "<span class=\"ut-tr-bi\">🔗</span>Источники", false],
 ];
 
-function cardCity(state) {
-  const picked = state.transportCardCity;
-  if (picked === "beijing" || picked === "shanghai") return picked;
+function tripDestination(state) {
   const trip = state.trips && state.trips[0];
-  const name = String((trip && trip.destination) || "").trim().toLowerCase();
-  if (name.includes("пекин") || name.includes("beijing")) return "beijing";
-  if (name.includes("шанхай") || name.includes("shanghai")) return "shanghai";
-  return "shanghai";
+  return String((trip && trip.destination) || "").trim();
+}
+
+function knownCardCity(name) {
+  const low = String(name || "").toLowerCase();
+  if (low.includes("пекин") || low.includes("beijing")) return "beijing";
+  if (low.includes("шанхай") || low.includes("shanghai")) return "shanghai";
+  return "";
+}
+
+function cardSelection(state) {
+  const destination = tripDestination(state);
+  const known = knownCardCity(destination);
+  const picked = state.transportCardCity;
+  if (picked === "beijing" || picked === "shanghai") {
+    return { city: picked, place: picked === "beijing" ? "Пекин" : "Шанхай" };
+  }
+  if (known) return { city: known, place: known === "beijing" ? "Пекин" : "Шанхай" };
+  if (destination) return { city: "trip", place: destination };
+  return { city: "shanghai", place: "Шанхай" };
 }
 
 function cardFacts(catalog, city) {
@@ -406,9 +420,11 @@ function cardFacts(catalog, city) {
   ));
 }
 
-function cardSwitch(city) {
-  const buttons = CARD_CITIES.map(([id, label]) => (
-    `<button type="button" class="ut-chip${city === id ? " is-on" : ""}" data-shell="transport-card-city" data-id="${id}" aria-pressed="${city === id ? "true" : "false"}">${label}</button>`
+function cardSwitch(state, city) {
+  const destination = tripDestination(state);
+  const chips = knownCardCity(destination) || !destination ? [] : [["trip", destination]];
+  const buttons = chips.concat(CARD_CITIES).map(([id, label]) => (
+    `<button type="button" class="ut-chip${city === id ? " is-on" : ""}" data-shell="transport-card-city" data-id="${id}" aria-pressed="${city === id ? "true" : "false"}">${esc(label)}</button>`
   )).join("");
   return `<p class="ut-tr-short">Набор сведений зависит от выбранного города.</p><div class="ut-tr-chips" role="tablist" aria-label="Город">${buttons}</div>`;
 }
@@ -442,18 +458,17 @@ function cardFolds(state, facts) {
 }
 
 export function renderTransportCard(state, catalog) {
-  const city = cardCity(state);
-  const place = CARD_CITIES.find(([id]) => id === city);
-  const facts = cardFacts(catalog, city);
+  const selected = cardSelection(state);
+  const facts = selected.city === "trip" ? [] : cardFacts(catalog, selected.city);
   const summary = facts.find((fact) => fact.block === "summary");
   const folds = cardFolds(state, facts);
   const body = facts.length
     ? `${summary ? `<section class="ut-tr-summary"><h2><span class="ut-tr-bi">🎫</span>Коротко о транспортной карте</h2><p>${esc(summary.text)}</p></section>` : ""}${folds ? `<section class="ut-tr-group">${folds}</section>` : ""}`
     : gatheringCard();
   return `${header("Транспортная карта")}
-    <div data-slot="transport-card" data-card-city="${esc(city)}">
-      <p class="ut-lead ut-tr-kicker">${esc(place ? place[1] : "Шанхай")}</p>
-      ${cardSwitch(city)}
+    <div data-slot="transport-card" data-card-city="${esc(selected.city)}">
+      <p class="ut-lead ut-tr-kicker">${esc(selected.place)}</p>
+      ${cardSwitch(state, selected.city)}
       ${body}
       ${saveStub()}
     </div>`;

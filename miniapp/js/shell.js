@@ -951,7 +951,7 @@ export async function startShell(root) {
     }
     if (action === "transport-card-city") {
       const id = el.dataset.id || "";
-      if (id === "shanghai" || id === "beijing") {
+      if (id === "shanghai" || id === "beijing" || id === "trip") {
         state.transportCardCity = id;
         state.factPop = "";
         draw(false);

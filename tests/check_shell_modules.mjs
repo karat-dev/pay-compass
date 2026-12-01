@@ -1178,8 +1178,30 @@ assert.equal(discountText.includes("BEIJING PASS"), false);
 assert.match(discountText, /50%/);
 
 const cardOther = cardScreen({ trips: [{ ...DEMO_TRIP, destination: "Гуанчжоу" }] });
-assert.match(cardOther, /data-card-city="shanghai"/);
+assert.match(cardOther, /data-card-city="trip"/);
+assert.match(cardOther, /<p class="ut-lead ut-tr-kicker">Гуанчжоу<\/p>/);
+assert.match(cardOther, /Собираем данные по этому городу — добавим, как только сверим/);
+assert.equal((cardOther.match(/ut-gather/g) || []).length, 1);
+assert.equal((cardOther.match(/ut-tr-fold/g) || []).length, 0);
+assert.match(cardOther, /data-id="trip" aria-pressed="true">Гуанчжоу<\/button><button type="button" class="ut-chip" data-shell="transport-card-city" data-id="shanghai" aria-pressed="false">Шанхай<\/button><button type="button" class="ut-chip" data-shell="transport-card-city" data-id="beijing" aria-pressed="false">Пекин<\/button>/);
+assert.match(cardOther, /data-shell="save-open" data-section="transport"/);
 assert.equal(cardOther.includes("BEIJING PASS"), false);
+assert.equal(cardOther.includes("上海交通卡"), false);
+assert.equal(cardOther.includes("Коротко о транспортной карте"), false);
+const cardOtherShanghai = cardScreen({
+  trips: [{ ...DEMO_TRIP, destination: "Гуанчжоу" }],
+  transportCardCity: "shanghai",
+});
+assert.match(cardOtherShanghai, /data-card-city="shanghai"/);
+assert.match(cardOtherShanghai, /上海交通卡/);
+assert.equal(cardOtherShanghai.includes("Собираем данные по этому городу — добавим, как только сверим"), false);
+assert.match(cardOtherShanghai, /data-id="trip" aria-pressed="false">Гуанчжоу/);
+const cardOtherBack = cardScreen({
+  trips: [{ ...DEMO_TRIP, destination: "Гуанчжоу" }],
+  transportCardCity: "trip",
+});
+assert.match(cardOtherBack, /data-card-city="trip"/);
+assert.match(cardOtherBack, /<p class="ut-lead ut-tr-kicker">Гуанчжоу<\/p>/);
 const cardForced = cardScreen({
   trips: [{ ...DEMO_TRIP, destination: "Пекин" }],
   transportCardCity: "shanghai",
@@ -1196,6 +1218,16 @@ const cardGuideEmpty = renderShell(shellState({
   trips: [],
 }));
 assert.match(cardGuideEmpty, /data-card-city="shanghai"/);
+assert.match(cardGuideEmpty, /上海交通卡/);
+assert.match(cardGuideEmpty, /data-id="shanghai" aria-pressed="true"/);
+assert.match(cardGuideEmpty, /data-id="beijing" aria-pressed="false"/);
+assert.equal(cardGuideEmpty.includes('data-id="trip"'), false);
+assert.equal(cardGuideEmpty.includes("Собираем данные по этому городу — добавим, как только сверим"), false);
+const cardBlank = cardScreen({ trips: [{ ...DEMO_TRIP, destination: "  " }] });
+assert.match(cardBlank, /data-card-city="shanghai"/);
+assert.match(cardBlank, /上海交通卡/);
+assert.equal(cardBlank.includes('data-id="trip"'), false);
+assert.equal(cardBlank.includes("Собираем данные по этому городу — добавим, как только сверим"), false);
 
 const cardEmpty = renderTransportCard(shellState({
   route: parseShellRoute("#/trip/transport/card"),
