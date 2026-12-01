@@ -22,6 +22,7 @@ import {
   deriveChinaPayment,
   searchCountries,
 } from "../miniapp/js/payment_catalog.js";
+import { factsFor } from "../miniapp/js/fact_scope.js";
 import {
   TRANSPORT_CATALOG,
   TRANSPORT_UNKNOWN,
@@ -55,7 +56,7 @@ import {
 } from "../miniapp/js/trip_flow.js";
 
 const banned = ["supabase", "/api/", "OAG", "CAAC"];
-for (const name of ["personal_store.js", "shell.js", "shell_screens.js", "shell_router.js", "trip_flow.js", "profile_flow.js", "loyalty_catalog.js", "payment_catalog.js", "payment_flow.js", "transport_catalog.js", "transport_screens.js"]) {
+for (const name of ["personal_store.js", "shell.js", "shell_screens.js", "shell_router.js", "trip_flow.js", "profile_flow.js", "loyalty_catalog.js", "payment_catalog.js", "payment_flow.js", "transport_catalog.js", "transport_screens.js", "fact_scope.js"]) {
   const text = readFileSync(new URL(`../miniapp/js/${name}`, import.meta.url), "utf8");
   for (const word of banned) assert.equal(text.includes(word), false, `${name} contains ${word}`);
   assert.equal(/fetch\s*\(/.test(text), false, `${name} fetches`);
@@ -1051,15 +1052,115 @@ const busesGuide = renderShell(shellState({
   trips: [{ ...DEMO_TRIP, destination: "Пекин" }],
 }));
 assert.match(busesGuide, /Линия Airport Link между PVG и SHA: 40 минут, полный проезд 26 юаней, поезда каждые 15 минут/);
-const rentalScreen = renderShell(shellState({
-  route: parseShellRoute("#/trip/transport/rental"),
-  trips: [DEMO_TRIP],
+const rentalFacts = TRANSPORT_CATALOG.china.rental;
+assert.equal(transportDerived.rental, rentalFacts);
+assert.equal(rentalFacts.every((fact) => fact.country === "china" && fact.sourceKind === "official" && fact.sourceUrl.startsWith("https://") && fact.checked === "2026-12-01" && fact.zone === "green"), true);
+assert.equal(rentalFacts.some((fact) => /sha_permit_fee|macau_visitor|rental_company_prices|guangzhou_offices/.test(fact.id)), false);
+for (const fact of rentalFacts) assert.equal(lineCheckLabel(fact), "сверено 01.12.2026", fact.id);
+const rentalIds = (city) => factsFor(rentalFacts, { country: "china", region: "mainland", city }).map((fact) => fact.id);
+assert.equal(rentalIds("shanghai").includes("cn_idp_not_valid"), true);
+assert.equal(rentalIds("shanghai").includes("sha_where"), true);
+assert.equal(rentalIds("shanghai").includes("sha_age"), true);
+assert.equal(rentalIds("shanghai").includes("cn_min_age"), false);
+assert.equal(rentalIds("shanghai").includes("bj_fee_time"), false);
+assert.equal(rentalIds("beijing").includes("bj_fee_time"), true);
+assert.equal(rentalIds("beijing").includes("cn_min_age"), true);
+assert.equal(rentalIds("beijing").includes("sha_where"), false);
+assert.equal(rentalIds("beijing").includes("sha_age"), false);
+assert.equal(rentalIds("guangzhou").includes("cn_need_temporary_permit"), true);
+assert.equal(rentalIds("guangzhou").includes("sha_rental_vehicle_class"), true);
+assert.equal(rentalIds("guangzhou").includes("sha_carry_documents"), true);
+assert.equal(rentalIds("guangzhou").includes("sha_where"), false);
+assert.equal(rentalIds("guangzhou").includes("sha_documents_process"), false);
+assert.equal(rentalIds("guangzhou").includes("bj_fee_time"), false);
+assert.equal(factsFor(rentalFacts, { country: "china", region: "hongkong", city: "hongkong" }).length, 0);
+assert.equal(factsFor(rentalFacts, { country: "china", region: "macau", city: "macau" }).length, 0);
+const layered = factsFor([
+  { id: "country-fee", country: "china", scope: "country", key: "fee", text: "страна", checked: "2026-12-01", sourceUrl: "https://example.com/a", sourceKind: "official", zone: "green" },
+  { id: "region-rule", country: "china", scope: "region", region: "mainland", key: "rule", text: "регион", checked: "2026-12-01", sourceUrl: "https://example.com/b", sourceKind: "official", zone: "green" },
+  { id: "city-fee", country: "china", scope: "city", city: "shanghai", overrides: "fee", text: "город", checked: "2026-12-01", sourceUrl: "https://example.com/c", sourceKind: "official", zone: "green" },
+  { id: "blank", country: "china", scope: "country", text: "  ", checked: "2026-12-01", sourceUrl: "https://example.com/d", sourceKind: "official", zone: "green" },
+  { id: "unstamped", country: "china", scope: "country", text: "без штампа", zone: "yellow" },
+  { id: "beijing-only", country: "china", scope: "city", city: "beijing", text: "пекин", checked: "2026-12-01", sourceUrl: "https://example.com/e", sourceKind: "official", zone: "green" },
+], { country: "china", region: "mainland", city: "shanghai" });
+assert.deepEqual(layered.map((fact) => fact.id), ["region-rule", "city-fee"]);
+
+function rentalScreen(extra) {
+  return renderShell(shellState({
+    route: parseShellRoute("#/trip/transport/rental"),
+    trips: [DEMO_TRIP],
+    ...extra,
+  }));
+}
+const rentalShanghai = rentalScreen();
+assert.match(rentalShanghai, /data-slot="transport-rental"/);
+assert.match(rentalShanghai, /data-rental-city="shanghai"/);
+assert.match(rentalShanghai, /Коротко об аренде авто/);
+assert.match(rentalShanghai, /как его получить в Шанхае/);
+assert.match(rentalShanghai, /临时机动车驾驶许可/);
+assert.match(rentalShanghai, /Хунцяо/);
+assert.match(rentalShanghai, /Online learning/);
+assert.match(rentalShanghai, /не моложе 18 лет/);
+assert.match(rentalShanghai, /сверено 01\.12\.2026/);
+assert.match(rentalShanghai, /ut-dot-green/);
+assert.match(rentalShanghai, /Нужна машина с водителем — в разделе «Такси»/);
+assert.match(rentalShanghai, /data-path="\/trip\/transport\/taxi"/);
+assert.match(rentalShanghai, /data-shell="save-open" data-section="transport"/);
+assert.match(rentalShanghai, /Выберите разделы и поездку/);
+assert.equal(rentalShanghai.includes("10 юаней"), false);
+assert.equal(rentalShanghai.includes("Собираем данные по этому городу — добавим, как только сверим"), false);
+assert.equal(rentalShanghai.includes("Выбрать свой город"), false);
+assert.equal(rentalShanghai.includes("для примера"), false);
+const rentalBeijing = rentalScreen({ transportCardCity: "beijing" });
+assert.match(rentalBeijing, /data-rental-city="beijing"/);
+assert.match(rentalBeijing, /как его получить в Пекине/);
+assert.match(rentalBeijing, /10 юаней за бланк/);
+assert.match(rentalBeijing, /трёх рабочих дней/);
+assert.match(rentalBeijing, /аэропорта Шоуду/);
+assert.match(rentalBeijing, /не моложе 18 лет/);
+assert.match(rentalBeijing, /главном отделении/);
+assert.equal(rentalBeijing.includes("Хунцяо"), false);
+assert.equal(rentalBeijing.includes("Online learning"), false);
+assert.equal(rentalBeijing.includes("Собираем данные по этому городу — добавим, как только сверим"), false);
+const rentalGuangzhou = renderShell(shellState({
+  route: parseShellRoute("#/guide/china/transport/rental"),
+  trips: [],
+  transportCardCity: "guangzhou",
+  transportCardChosen: true,
 }));
-assert.match(rentalScreen, /Собираем данные по этому городу — добавим, как только сверим/);
-assert.equal(rentalScreen.includes("Сутки, залог"), false);
-assert.equal(rentalScreen.includes("пока не проверено"), false);
-for (const absent of ["80–300", "2 000", "50–150", "8–9", "18 лет", "92-й"]) {
-  assert.equal(rentalScreen.includes(absent), false, absent);
+assert.match(rentalGuangzhou, /data-rental-city="guangzhou"/);
+assert.match(rentalGuangzhou, /Как получить его в этом городе — ещё собираем/);
+assert.match(rentalGuangzhou, /временное китайское разрешение/);
+assert.match(rentalGuangzhou, /C1/);
+assert.match(rentalGuangzhou, /C2/);
+assert.match(rentalGuangzhou, /В Гонконге у посетителя другие правила/);
+assert.match(rentalGuangzhou, /Это не правила материкового Китая/);
+assert.match(rentalGuangzhou, /По этому городу ещё нет местных сведений/);
+assert.match(rentalGuangzhou, /Собираем данные по этому городу — добавим, как только сверим/);
+assert.match(rentalGuangzhou, /норма про аренду в Китае/);
+assert.match(rentalGuangzhou, /data-shell="save-open" data-section="transport"/);
+assert.match(rentalGuangzhou, /Нужна машина с водителем — в разделе «Такси»/);
+assert.equal(rentalGuangzhou.includes("10 юаней"), false);
+assert.equal(rentalGuangzhou.includes("Хунцяо"), false);
+assert.equal(rentalGuangzhou.includes("Online learning"), false);
+assert.equal(rentalGuangzhou.includes("18 лет"), false);
+assert.equal(rentalGuangzhou.includes("Как арендовать"), false);
+assert.equal(rentalGuangzhou.includes("Стоимость"), false);
+assert.equal((rentalGuangzhou.match(/Собираем данные по этому городу — добавим, как только сверим/g) || []).length, 1);
+const rentalExample = renderShell(shellState({
+  route: parseShellRoute("#/guide/china/transport/rental"),
+  trips: [],
+}));
+assert.match(rentalExample, /data-rental-city="shanghai"/);
+assert.match(rentalExample, /Шанхай для примера — данные настоящие и сверены/);
+assert.match(rentalExample, /Выбрать свой город/);
+assert.match(rentalExample, /data-shell="transport-card-pick"/);
+assert.match(rentalExample, /Хунцяо/);
+assert.equal(rentalExample.includes("Собираем данные по этому городу — добавим, как только сверим"), false);
+assert.equal(rentalShanghai.includes("Сутки, залог"), false);
+assert.equal(rentalShanghai.includes("пока не проверено"), false);
+for (const absent of ["80–300", "2 000", "50–150", "8–9", "92-й"]) {
+  assert.equal(rentalShanghai.includes(absent), false, absent);
 }
 
 const guideTransport = renderShell(shellState({
