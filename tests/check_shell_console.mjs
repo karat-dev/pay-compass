@@ -301,6 +301,56 @@ async function exerciseTrip(client) {
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='transport-buses']") ? "buses" : ""`);
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
+  await waitFor(client, `document.querySelector("[data-slot='trip-transport']") && document.body.innerText.includes("скидки по карте и QR") && !document.body.innerText.includes("как сэкономить") ? "overview" : ""`);
+  await evaluate(client, `document.querySelector("[data-path='/trip/transport/card']").click()`);
+  await waitFor(client, `document.querySelector("[data-slot='transport-card'][data-card-city='beijing']") && document.body.innerText.includes("BEIJING PASS") && document.body.innerText.includes("сверено 01.12.2026") && document.body.innerText.includes("Выберите разделы и поездку") && !document.body.innerText.includes("上海交通卡") && !document.body.innerText.includes("Собираем данные по этому городу — добавим, как только сверим") && !document.body.innerText.includes("без китайского номера") ? "card-bj" : ""`);
+  await assertNoOverflow(client, "card-beijing");
+  await evaluate(client, `document.querySelector("[data-shell='transport-card-city'][data-id='shanghai']").click()`);
+  await waitFor(client, `document.querySelector("[data-slot='transport-card'][data-card-city='shanghai']") && document.body.innerText.includes("上海交通卡") && document.body.innerText.includes("сверено 01.12.2026") && !document.body.innerText.includes("BEIJING PASS") && !document.body.innerText.includes("Собираем данные по этому городу — добавим, как только сверим") ? "card-sha" : ""`);
+  await assertNoOverflow(client, "card-shanghai");
+  const cardLayout = await evaluate(client, `(() => {
+    const slot = document.querySelector("[data-slot='transport-card']");
+    const save = slot.querySelector(".ut-save");
+    const caption = slot.querySelector(".ut-caption");
+    const support = document.querySelector(".ut-support");
+    const mark = document.querySelector(".ut-support-mark");
+    const nav = document.querySelector(".ut-nav");
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const box = (el) => {
+      const rect = el.getBoundingClientRect();
+      return { top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left, width: rect.width, height: rect.height };
+    };
+    const overlaps = (a, b) => a.bottom > b.top + 0.5 && a.top < b.bottom - 0.5 && a.right > b.left + 0.5 && a.left < b.right - 0.5;
+    const saveBox = box(save);
+    const captionBox = box(caption);
+    const supportBox = box(support);
+    const navBox = box(nav);
+    const markBox = box(mark);
+    return {
+      saveOverlapsSupport: overlaps(saveBox, supportBox),
+      saveOverlapsNav: overlaps(saveBox, navBox),
+      captionOverlapsSupport: overlaps(captionBox, supportBox),
+      captionOverlapsNav: overlaps(captionBox, navBox),
+      supportRight: Math.round(window.innerWidth - supportBox.right),
+      supportBottom: Math.round(window.innerHeight - supportBox.bottom),
+      glyphDeltaX: Math.round((markBox.left + markBox.width / 2) - (supportBox.left + supportBox.width / 2)),
+      glyphDeltaY: Math.round((markBox.top + markBox.height / 2) - (supportBox.top + markBox.height / 2)),
+    };
+  })()`);
+  if (!cardLayout || cardLayout.saveOverlapsSupport || cardLayout.saveOverlapsNav || cardLayout.captionOverlapsSupport || cardLayout.captionOverlapsNav) {
+    throw new Error(`card save overlaps the support button or the nav ${JSON.stringify(cardLayout)}`);
+  }
+  if (Math.abs(cardLayout.supportRight - 14) > 1 || Math.abs(cardLayout.supportBottom - 94) > 1) {
+    throw new Error(`support button is not fixed at right 14 bottom 94 ${JSON.stringify(cardLayout)}`);
+  }
+  if (Math.abs(cardLayout.glyphDeltaX) > 1 || Math.abs(cardLayout.glyphDeltaY) > 1) {
+    throw new Error(`support glyph is off center ${JSON.stringify(cardLayout)}`);
+  }
+  await evaluate(client, `document.querySelector("[data-slot='transport-card'] [data-shell='save-open']").click()`);
+  await waitFor(client, `document.querySelector("[data-shell-screen='save']") && document.querySelector("[data-id='transport'][aria-pressed='true']") && document.querySelector("[data-id='pay'][aria-pressed='false']") ? "card-save" : ""`);
+  await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
+  await waitFor(client, `document.querySelector("[data-slot='transport-card'][data-card-city='shanghai']") ? "card" : ""`);
+  await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='trip-transport']") ? "overview" : ""`);
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
   await waitFor(client, `document.querySelector("[data-shell-screen='trip']") ? "trip" : ""`);

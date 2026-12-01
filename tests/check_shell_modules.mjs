@@ -46,6 +46,7 @@ import {
 } from "../miniapp/js/profile_flow.js";
 import { parseShellRoute, backTarget, readTripForm, readTripEdit } from "../miniapp/js/shell_router.js";
 import { renderShell, shellState, formatStay, DEMO_TRIP } from "../miniapp/js/shell_screens.js";
+import { renderTransportCard } from "../miniapp/js/transport_screens.js";
 import {
   applyChecks,
   assessFlightRows,
@@ -864,6 +865,8 @@ const tripBoard = renderShell(shellState({
 assert.match(tripBoard, /официальные источники и наши замеры/);
 assert.equal(tripBoard.includes("часть сведений не сверена"), false);
 assert.equal(tripBoard.includes("Шаги в порядке подготовки · пример"), false);
+assert.match(transport, /Транспортная карта · скидки по карте и QR/);
+assert.equal(transport.includes("как сэкономить"), false);
 assert.equal(transport.includes("Безвиз"), false);
 assert.equal(transport.includes("похоже"), false);
 for (const word of ["Сбер", "Тинькофф", "Т-Банк", "Альфа", "ВТБ", "OAG", "CAAC"]) {
@@ -1070,6 +1073,149 @@ const unknownCountry = renderShell(shellState({
 assert.match(unknownCountry, /Собираем данные по этому городу — добавим, как только сверим/);
 assert.equal(unknownCountry.includes("пока не проверено"), false);
 assert.equal(unknownCountry.includes("ещё не собран"), false);
+
+const cardFacts = TRANSPORT_CATALOG.china.cards;
+assert.equal(transportDerived.cards.length, cardFacts.length);
+for (const fact of cardFacts) {
+  assert.equal(fact.sourceKind, "official", fact.id);
+  assert.equal(fact.source_type, "official", fact.id);
+  assert.equal(fact.checked, "2026-12-01", fact.id);
+  assert.equal(fact.zone, "green", fact.id);
+  assert.equal(fact.sourceUrl.startsWith("https://"), true, fact.id);
+  assert.equal(lineCheckLabel(fact), "сверено 01.12.2026", fact.id);
+  assert.equal(fact.text.includes("без китайского номера"), false, fact.id);
+}
+assert.equal(cardFacts.some((fact) => fact.city === "shanghai" && fact.id === "sha_tap_to_ride"), true);
+assert.equal(cardFacts.some((fact) => fact.city === "beijing" && fact.id === "bj_tap_to_ride"), true);
+const passFact = cardFacts.find((fact) => fact.id === "sha_shanghai_pass_exists");
+assert.equal(passFact.block, "catalog");
+assert.match(passFact.text, /не указывает/);
+assert.equal(/\d+\s*юан/.test(passFact.text), false);
+assert.equal(/Airport|аэропорт/i.test(cardFacts.find((fact) => fact.id === "bj_beijing_pass_modes").text), false);
+assert.equal(/Airport|аэропорт/i.test(cardFacts.find((fact) => fact.id === "bj_yikatong_modes").text), false);
+assert.equal(cardFacts.some((fact) => /BEIJING PASS/.test(fact.text) && /скидк/i.test(fact.text)), false);
+
+function cardScreen(extra, catalog) {
+  const state = shellState({
+    route: parseShellRoute("#/trip/transport/card"),
+    trips: [DEMO_TRIP],
+    ...extra,
+  });
+  return catalog ? renderTransportCard(state, catalog) : renderShell(state);
+}
+const cardShanghai = cardScreen();
+assert.match(cardShanghai, /data-slot="transport-card"/);
+assert.match(cardShanghai, /data-card-city="shanghai"/);
+assert.match(cardShanghai, /Коротко о транспортной карте/);
+assert.match(cardShanghai, /Карта с балансом, QR в приложениях или своя бесконтактная карта на турникете/);
+assert.match(cardShanghai, /Shanghai Public Transportation Card/);
+assert.match(cardShanghai, /data-id="shanghai" aria-pressed="true"/);
+assert.match(cardShanghai, /data-id="beijing" aria-pressed="false"/);
+assert.match(cardShanghai, /e-CNY \(Tap to Ride\)/);
+assert.match(cardShanghai, /«上海交通卡»/);
+assert.match(cardShanghai, /привязанный к WeChat номер телефона/);
+assert.match(cardShanghai, /залог за карту 20 юаней, залог возвращаемый/);
+assert.match(cardShanghai, /Памятная карта: залог не возвращается/);
+assert.match(cardShanghai, /автоматах CVM/);
+assert.match(cardShanghai, /Хунцяо T2/);
+assert.match(cardShanghai, /Код Suishenma \(через 12306\)/);
+assert.match(cardShanghai, /скидку 1 юань/);
+assert.match(cardShanghai, /скидка 10%/);
+assert.match(cardShanghai, /сверено 01\.12\.2026/);
+assert.match(cardShanghai, /ut-dot-green/);
+assert.match(cardShanghai, /Цзюцзян лу, 609/);
+assert.match(cardShanghai, /Луцзябан лу, 1298/);
+assert.match(cardShanghai, /30 дней после открытия/);
+assert.match(cardShanghai, /комиссию 5%/);
+assert.match(cardShanghai, /data-shell="save-open" data-section="transport"/);
+assert.match(cardShanghai, /Выберите разделы и поездку/);
+assert.equal((cardShanghai.match(/<details class="ut-tr-fold"/g) || []).length, 6);
+assert.equal((cardShanghai.match(/<details class="ut-tr-fold" open>/g) || []).length, 1);
+assert.match(cardShanghai, /<details class="ut-tr-fold" open><summary><span><span class="ut-tr-bi">💳<\/span>Как оплатить/);
+assert.match(cardShanghai, /<details class="ut-tr-fold"><summary><span><span class="ut-tr-bi">🔗<\/span>Источники/);
+assert.equal(cardShanghai.includes("ut-gather"), false);
+assert.equal(cardShanghai.includes("пока не проверено"), false);
+assert.equal(cardShanghai.includes("как сэкономить"), false);
+assert.equal(cardShanghai.includes("без китайского номера"), false);
+assert.equal(cardShanghai.includes("Shanghai Pass"), false);
+assert.equal(cardShanghai.includes("BEIJING PASS"), false);
+assert.equal(cardShanghai.includes("Yikatong"), false);
+assert.deepEqual((cardShanghai.match(/\d{2}\.\d{2}(?:\.\d+)?/g) || []).filter((item) => !/^\d{2}\.\d{2}\.\d{4}$/.test(item)), []);
+const shanghaiSources = cardShanghai.indexOf("Источники");
+assert.equal(cardShanghai.slice(0, shanghaiSources).includes("30 дней"), false);
+assert.equal(cardShanghai.slice(0, shanghaiSources).includes("Цзюцзян"), false);
+assert.equal(cardShanghai.slice(0, shanghaiSources).includes("5%"), false);
+assert.equal(cardShanghai.slice(shanghaiSources).includes("30 дней"), true);
+assert.equal(cardShanghai.slice(shanghaiSources).includes("Цзюцзян"), true);
+
+const cardBeijing = cardScreen({ trips: [{ ...DEMO_TRIP, destination: "Пекин" }] });
+assert.match(cardBeijing, /data-card-city="beijing"/);
+assert.match(cardBeijing, /data-id="beijing" aria-pressed="true"/);
+assert.match(cardBeijing, /BEIJING PASS для иностранцев/);
+assert.match(cardBeijing, /стоимость самой карты не возвращают/);
+assert.match(cardBeijing, /SilkPass/);
+assert.match(cardBeijing, /NFC-виртуальные карты для иностранных посетителей сейчас недоступны/);
+assert.match(cardBeijing, /две аэропортные/);
+assert.match(cardBeijing, /一卡通/);
+assert.match(cardBeijing, /после 100 юаней скидка 20%/);
+assert.match(cardBeijing, /после 400 юаней скидка не действует/);
+assert.match(cardBeijing, /сверено 01\.12\.2026/);
+assert.match(cardBeijing, /beijing\.gov\.cn · тарифы муниципальной карты/);
+assert.equal((cardBeijing.match(/<details class="ut-tr-fold"/g) || []).length, 6);
+assert.equal((cardBeijing.match(/ut-gather/g) || []).length, 0);
+assert.equal(cardBeijing.includes("上海交通卡"), false);
+assert.equal(cardBeijing.includes("Suishenma"), false);
+assert.equal(cardBeijing.includes("без китайского номера"), false);
+assert.equal(cardBeijing.includes("WeChat"), false);
+assert.equal(cardBeijing.includes("не к BEIJING PASS"), false);
+assert.deepEqual((cardBeijing.match(/\d{2}\.\d{2}(?:\.\d+)?/g) || []).filter((item) => !/^\d{2}\.\d{2}\.\d{4}$/.test(item)), []);
+const coverAt = cardBeijing.indexOf("Где действует");
+const discountAt = cardBeijing.indexOf("Скидки");
+const coverText = cardBeijing.slice(coverAt, discountAt);
+assert.equal(/Airport|аэропорт/i.test(coverText), false);
+const discountText = cardBeijing.slice(discountAt, cardBeijing.indexOf("Источники"));
+assert.equal(discountText.includes("BEIJING PASS"), false);
+assert.match(discountText, /50%/);
+
+const cardOther = cardScreen({ trips: [{ ...DEMO_TRIP, destination: "Гуанчжоу" }] });
+assert.match(cardOther, /data-card-city="shanghai"/);
+assert.equal(cardOther.includes("BEIJING PASS"), false);
+const cardForced = cardScreen({
+  trips: [{ ...DEMO_TRIP, destination: "Пекин" }],
+  transportCardCity: "shanghai",
+});
+assert.match(cardForced, /data-card-city="shanghai"/);
+assert.equal(cardForced.includes("BEIJING PASS"), false);
+const cardGuide = renderShell(shellState({
+  route: parseShellRoute("#/guide/china/transport/card"),
+  trips: [{ ...DEMO_TRIP, destination: "Пекин" }],
+}));
+assert.match(cardGuide, /data-card-city="beijing"/);
+const cardGuideEmpty = renderShell(shellState({
+  route: parseShellRoute("#/guide/china/transport/card"),
+  trips: [],
+}));
+assert.match(cardGuideEmpty, /data-card-city="shanghai"/);
+
+const cardEmpty = renderTransportCard(shellState({
+  route: parseShellRoute("#/trip/transport/card"),
+  trips: [DEMO_TRIP],
+}), { cards: [] });
+assert.match(cardEmpty, /Собираем данные по этому городу — добавим, как только сверим/);
+assert.equal((cardEmpty.match(/ut-gather/g) || []).length, 1);
+assert.equal((cardEmpty.match(/ut-tr-fold/g) || []).length, 0);
+assert.match(cardEmpty, /data-shell="save-open" data-section="transport"/);
+const cardOne = renderTransportCard(shellState({
+  route: parseShellRoute("#/trip/transport/card"),
+  trips: [DEMO_TRIP],
+}), {
+  cards: [cardFacts.find((fact) => fact.id === "sha_tap_to_ride")],
+});
+assert.equal((cardOne.match(/ut-tr-fold/g) || []).length, 2);
+assert.equal((cardOne.match(/ut-gather/g) || []).length, 0);
+assert.match(cardOne, /Как оплатить/);
+assert.match(cardOne, /Источники/);
+assert.equal(cardOne.includes("Залог и возврат"), false);
 
 assert.equal(parseShellRoute("#/promo").name, "promo");
 assert.equal(backTarget(parseShellRoute("#/promo")), "/home");

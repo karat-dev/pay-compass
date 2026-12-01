@@ -95,6 +95,7 @@ export async function startShell(root) {
     transportMode: "taxi",
     transportPeriod: "weekend",
     transportPassengers: 2,
+    transportCardCity: "",
   };
   let keepNotice = false;
   let keepDraft = false;
@@ -946,6 +947,15 @@ export async function startShell(root) {
       const allowed = { morning: 1, evening: 1, offpeak: 1, weekend: 1 };
       if (allowed[el.dataset.id || ""]) state.transportPeriod = el.dataset.id;
       draw(false);
+      return;
+    }
+    if (action === "transport-card-city") {
+      const id = el.dataset.id || "";
+      if (id === "shanghai" || id === "beijing") {
+        state.transportCardCity = id;
+        state.factPop = "";
+        draw(false);
+      }
       return;
     }
     if (action === "transport-pax") {
