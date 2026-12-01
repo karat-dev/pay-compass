@@ -119,11 +119,6 @@ function zoneForSource(sourceKind, text) {
   return "yellow";
 }
 
-function blank(value) {
-  if (typeof value === "string" && !value.trim()) return "";
-  return value == null ? "" : value;
-}
-
 function metroFacts(sections) {
   const rows = (((sections || {})["6_transport"] || {}).facts) || [];
   const facts = [];
@@ -165,6 +160,36 @@ function touchesChina(row) {
   return country.split("/").includes("CN");
 }
 
+function rideKey(service) {
+  return `ride_${String(service || "").trim().toLowerCase().replace(/\s+/g, "_")}`;
+}
+
+/** Mainland cities named in a ride row. Hong Kong and Macau are not mainland cities. */
+function mainlandCitySlugs(value) {
+  const names = {
+    beijing: "beijing",
+    shanghai: "shanghai",
+    guangzhou: "guangzhou",
+  };
+  const slugs = [];
+  for (const part of String(value || "").split(/[/,]/)) {
+    const slug = names[part.trim().toLowerCase()];
+    if (slug && !slugs.includes(slug)) slugs.push(slug);
+  }
+  return slugs;
+}
+
+/** A country-list sentence stays one mainland rule. A row that names cities is one city fact per named city. */
+function ridePlans(row) {
+  const availability = String((row && row.availability) || "");
+  if (/китая нет|нет в списке стран/i.test(availability)) {
+    return [{ scope: "region", region: "mainland", city: "" }];
+  }
+  const slugs = mainlandCitySlugs(row && row.city);
+  if (!slugs.length) return [{ scope: "region", region: "mainland", city: "" }];
+  return slugs.map((city) => ({ scope: "city", region: "", city }));
+}
+
 function rideFacts(rows) {
   const facts = [];
   for (const row of rows || []) {
@@ -175,26 +200,50 @@ function rideFacts(rows) {
     if (!availability && !pricing && !sourceUrl) continue;
     const official = rideOfficial(row.service, sourceUrl) && row.status === RIDE_CONFIRMED;
     const sourceKind = official ? "official" : String(row.source_kind || "").trim().toLowerCase();
-    facts.push({
-      id: `ride:${row.service}|${row.country}|${row.city || ""}`,
-      service: row.service,
-      category: row.category || "",
-      country: row.country,
-      city: blank(row.city) || "",
-      checked: String(row.check_date || "").slice(0, 10),
-      sourceUrl,
-      sourceKind,
-      sourceLabel: sourceLabel(sourceUrl, sourceKind),
-      zone: rideZone(row.status, official),
-      availability,
-      pricing,
-      interfaceLang: cleanText(row.interface_lang),
-      airport: cleanText(row.airport),
-      samples: 0,
-      topic: "ride",
-    });
+    const interfaceLang = cleanText(row.interface_lang);
+    const airport = cleanText(row.airport);
+    const text = availability || pricing || interfaceLang || String(row.service || "");
+    const plans = ridePlans(row);
+    for (const plan of plans) {
+      const id = plans.length === 1
+        ? `ride:${row.service}|${row.country}|${row.city || ""}`
+        : `ride:${row.service}|${row.country}|${plan.city}`;
+      facts.push({
+        id,
+        service: row.service,
+        category: row.category || "",
+        country: "china",
+        scope: plan.scope,
+        region: plan.scope === "region" ? plan.region : "",
+        city: plan.scope === "city" ? plan.city : "",
+        key: rideKey(row.service),
+        block: "source",
+        text,
+        checked: String(row.check_date || "").slice(0, 10),
+        sourceUrl,
+        sourceKind,
+        sourceLabel: sourceLabel(sourceUrl, sourceKind),
+        zone: rideZone(row.status, official),
+        availability,
+        pricing,
+        interfaceLang,
+        airport,
+        samples: 0,
+        topic: "ride",
+      });
+    }
   }
   return facts;
+}
+
+/** Airport pickup tariffs name one city. A zone that names two cities is left unscoped. */
+function tariffCity(zone) {
+  const low = String(zone || "").toLowerCase();
+  const shanghai = /hongqiao|shanghai|\bpvg\b|\bsha\b/.test(low);
+  const beijing = /beijing|\bpek\b|\bpkx\b|daxing/.test(low);
+  const guangzhou = /guangzhou|\bcan\b/.test(low);
+  const hits = [shanghai && "shanghai", beijing && "beijing", guangzhou && "guangzhou"].filter(Boolean);
+  return hits.length === 1 ? hits[0] : "";
 }
 
 function tariffFacts(rows) {
@@ -211,10 +260,18 @@ function tariffFacts(rows) {
       if (item.base && item.base.normal != null) line.base = item.base.normal;
       return line;
     });
+    const city = tariffCity(row.zone);
     facts.push({
       id: `tariff:${row.country}|${row.service}|${row.zone}`,
       service: row.service,
       place: row.zone,
+      country: "china",
+      scope: city ? "city" : "",
+      region: "",
+      city,
+      key: city ? "airport_pickup_tariff" : "",
+      block: "cost",
+      text: String(row.zone || row.service || ""),
       currency: row.currency,
       checked: String(row.captured || "").slice(0, 10),
       sourceKind,
@@ -927,6 +984,13 @@ export const TRANSPORT_CATALOG = {
         "id": "tariff:CN|DiDi|Shanghai Hongqiao Airport & Railway Station (pickup zone)",
         "service": "DiDi",
         "place": "Shanghai Hongqiao Airport & Railway Station (pickup zone)",
+        "country": "china",
+        "scope": "city",
+        "region": "",
+        "city": "shanghai",
+        "key": "airport_pickup_tariff",
+        "block": "cost",
+        "text": "Shanghai Hongqiao Airport & Railway Station (pickup zone)",
         "currency": "CNY",
         "checked": "2026-10-31",
         "sourceKind": "user_screenshot",
@@ -966,8 +1030,13 @@ export const TRANSPORT_CATALOG = {
         "id": "ride:Uber|CN|Beijing/Shanghai",
         "service": "Uber",
         "category": "ride_hailing",
-        "country": "CN",
-        "city": "Beijing/Shanghai",
+        "country": "china",
+        "scope": "region",
+        "region": "mainland",
+        "city": "",
+        "key": "ride_uber",
+        "block": "source",
+        "text": "Китая нет в списке стран Uber",
         "checked": "2026-10-31",
         "sourceUrl": "https://www.uber.com/global/en/cities/",
         "sourceKind": "",
@@ -981,11 +1050,16 @@ export const TRANSPORT_CATALOG = {
         "topic": "ride"
       },
       {
-        "id": "ride:DiDi|CN|Beijing/Shanghai",
+        "id": "ride:DiDi|CN|beijing",
         "service": "DiDi",
         "category": "ride_hailing",
-        "country": "CN",
-        "city": "Beijing/Shanghai",
+        "country": "china",
+        "scope": "city",
+        "region": "",
+        "city": "beijing",
+        "key": "ride_didi",
+        "block": "source",
+        "text": "официальная страница не открылась (404); работает по замерам владельца 31.10",
         "checked": "2026-10-31",
         "sourceUrl": "",
         "sourceKind": "owner",
@@ -999,11 +1073,39 @@ export const TRANSPORT_CATALOG = {
         "topic": "ride"
       },
       {
-        "id": "ride:Amap|CN|Beijing/Shanghai",
+        "id": "ride:DiDi|CN|shanghai",
+        "service": "DiDi",
+        "category": "ride_hailing",
+        "country": "china",
+        "scope": "city",
+        "region": "",
+        "city": "shanghai",
+        "key": "ride_didi",
+        "block": "source",
+        "text": "официальная страница не открылась (404); работает по замерам владельца 31.10",
+        "checked": "2026-10-31",
+        "sourceUrl": "",
+        "sourceKind": "owner",
+        "sourceLabel": "свой замер",
+        "zone": "yellow",
+        "availability": "официальная страница не открылась (404); работает по замерам владельца 31.10",
+        "pricing": "",
+        "interfaceLang": "EN, ZH (RU нет)",
+        "airport": "PEK, PKX, PVG, SHA (замеры)",
+        "samples": 0,
+        "topic": "ride"
+      },
+      {
+        "id": "ride:Amap|CN|beijing",
         "service": "Amap",
         "category": "aggregator",
-        "country": "CN",
-        "city": "Beijing/Shanghai",
+        "country": "china",
+        "scope": "city",
+        "region": "",
+        "city": "beijing",
+        "key": "ride_amap",
+        "block": "source",
+        "text": "агрегатор; работает по замерам владельца 31.10",
         "checked": "2026-10-31",
         "sourceUrl": "",
         "sourceKind": "owner",
@@ -1017,11 +1119,62 @@ export const TRANSPORT_CATALOG = {
         "topic": "ride"
       },
       {
-        "id": "ride:Welcome Pickups|CN/TR/TH/AE/GE|Beijing, Shanghai, Istanbul, Bangkok, Phuket, Dubai, Tbilisi",
+        "id": "ride:Amap|CN|shanghai",
+        "service": "Amap",
+        "category": "aggregator",
+        "country": "china",
+        "scope": "city",
+        "region": "",
+        "city": "shanghai",
+        "key": "ride_amap",
+        "block": "source",
+        "text": "агрегатор; работает по замерам владельца 31.10",
+        "checked": "2026-10-31",
+        "sourceUrl": "",
+        "sourceKind": "owner",
+        "sourceLabel": "свой замер",
+        "zone": "yellow",
+        "availability": "агрегатор; работает по замерам владельца 31.10",
+        "pricing": "дороги сверху",
+        "interfaceLang": "",
+        "airport": "PEK, PKX, PVG, SHA (замеры)",
+        "samples": 0,
+        "topic": "ride"
+      },
+      {
+        "id": "ride:Welcome Pickups|CN/TR/TH/AE/GE|beijing",
         "service": "Welcome Pickups",
         "category": "transfer_marketplace",
-        "country": "CN/TR/TH/AE/GE",
-        "city": "Beijing, Shanghai, Istanbul, Bangkok, Phuket, Dubai, Tbilisi",
+        "country": "china",
+        "scope": "city",
+        "region": "",
+        "city": "beijing",
+        "key": "ride_welcome_pickups",
+        "block": "source",
+        "text": "все 7 городов в списке направлений на главной",
+        "checked": "2026-10-31",
+        "sourceUrl": "https://www.welcomepickups.com/",
+        "sourceKind": "official",
+        "sourceLabel": "welcomepickups.com",
+        "zone": "green",
+        "availability": "все 7 городов в списке направлений на главной",
+        "pricing": "",
+        "interfaceLang": "",
+        "airport": "",
+        "samples": 0,
+        "topic": "ride"
+      },
+      {
+        "id": "ride:Welcome Pickups|CN/TR/TH/AE/GE|shanghai",
+        "service": "Welcome Pickups",
+        "category": "transfer_marketplace",
+        "country": "china",
+        "scope": "city",
+        "region": "",
+        "city": "shanghai",
+        "key": "ride_welcome_pickups",
+        "block": "source",
+        "text": "все 7 городов в списке направлений на главной",
         "checked": "2026-10-31",
         "sourceUrl": "https://www.welcomepickups.com/",
         "sourceKind": "official",
@@ -1038,8 +1191,13 @@ export const TRANSPORT_CATALOG = {
         "id": "ride:AMap Global|CN|",
         "service": "AMap Global",
         "category": "aggregator",
-        "country": "CN",
+        "country": "china",
+        "scope": "region",
+        "region": "mainland",
         "city": "",
+        "key": "ride_amap_global",
+        "block": "source",
+        "text": "EN, ZH",
         "checked": "2026-10-31",
         "sourceUrl": "https://itunes.apple.com/search?country=ru",
         "sourceKind": "official",

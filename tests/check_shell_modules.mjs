@@ -888,7 +888,7 @@ assert.equal(taxiScreen.includes("проверено 31.10.2026"), false);
 assert.match(taxiScreen, /Китая нет в списке стран Uber/);
 assert.equal(taxiScreen.includes("flat fare"), false);
 assert.equal(taxiScreen.includes("похоже"), false);
-assert.match(taxiScreen, /<p class="ut-gather">Собираем данные по этому городу — добавим, как только сверим<\/p>/);
+assert.equal(taxiScreen.includes("Собираем данные по этому городу — добавим, как только сверим"), false);
 assert.equal(taxiScreen.includes("Заказ без местного номера"), false);
 assert.equal(taxiScreen.includes("пример шаблона"), false);
 assert.equal(taxiScreen.includes("Пример оформления"), false);
@@ -906,7 +906,10 @@ assert.match(taxiScreen, /DiDi · официальная страница не �
 assert.match(taxiScreen, /Amap · агрегатор; работает по замерам владельца · дороги сверху · PEK, PKX, PVG, SHA/);
 assert.equal(taxiScreen.includes("владельца 31.10"), false);
 assert.equal(taxiScreen.includes("(замеры)"), false);
-assert.equal((taxiScreen.match(/<details class="ut-tr-fold" open>/g) || []).length, 4);
+assert.match(taxiScreen, /<p class="ut-lead ut-tr-kicker">Шанхай<\/p>/);
+assert.equal(taxiScreen.includes("Чем платить"), false);
+assert.equal(taxiScreen.includes("Как заказать</span>"), false);
+assert.equal((taxiScreen.match(/<details class="ut-tr-fold" open>/g) || []).length, 2);
 const didiRide = transportDerived.rides.find((item) => item.service === "DiDi");
 const amapRide = transportDerived.rides.find((item) => item.service === "Amap");
 assert.equal(didiRide.sourceKind, "owner");
@@ -915,6 +918,92 @@ assert.equal(lineCheckLabel(didiRide), "Наш замер · 31.10.2026");
 assert.equal(lineCheckLabel(amapRide), "Наш замер · 31.10.2026");
 assert.equal(didiRide.zone, "yellow");
 assert.equal(amapRide.zone, "yellow");
+
+function taxiFacts() {
+  return TRANSPORT_CATALOG.china.tariffs.concat(TRANSPORT_CATALOG.china.rides);
+}
+const taxiIds = (region, city) => factsFor(taxiFacts(), { country: "china", region, city }).map((fact) => fact.id);
+assert.equal(taxiIds("mainland", "shanghai").includes("tariff:CN|DiDi|Shanghai Hongqiao Airport & Railway Station (pickup zone)"), true);
+assert.equal(taxiIds("mainland", "shanghai").includes("ride:DiDi|CN|shanghai"), true);
+assert.equal(taxiIds("mainland", "shanghai").includes("ride:DiDi|CN|beijing"), false);
+assert.equal(taxiIds("mainland", "shanghai").includes("ride:Uber|CN|Beijing/Shanghai"), true);
+assert.equal(taxiIds("mainland", "beijing").includes("ride:DiDi|CN|beijing"), true);
+assert.equal(taxiIds("mainland", "beijing").includes("ride:Amap|CN|shanghai"), false);
+assert.equal(taxiIds("mainland", "beijing").some((id) => id.startsWith("tariff:")), false);
+assert.equal(taxiIds("mainland", "guangzhou").some((id) => id.startsWith("tariff:") || id.startsWith("ride:DiDi") || id.startsWith("ride:Amap|")), false);
+assert.equal(taxiIds("mainland", "guangzhou").includes("ride:Uber|CN|Beijing/Shanghai"), true);
+assert.equal(taxiIds("hongkong", "").length, 0);
+assert.equal(taxiIds("macau", "macau").length, 0);
+assert.equal(taxiFacts().every((fact) => fact.country === "china" && fact.scope && fact.key), true);
+
+function taxiCityScreen(extra) {
+  return renderShell(shellState({
+    route: parseShellRoute("#/trip/transport/taxi"),
+    trips: [DEMO_TRIP],
+    ...extra,
+  }));
+}
+const taxiBeijing = taxiCityScreen({ trips: [{ ...DEMO_TRIP, destination: "Пекин" }] });
+assert.match(taxiBeijing, /<p class="ut-lead ut-tr-kicker">Пекин<\/p>/);
+assert.equal(/<p class="ut-lead ut-tr-kicker">[^<]*Шанхай/.test(taxiBeijing), false);
+assert.equal(taxiBeijing.includes("Хунцяо"), false);
+assert.equal(taxiBeijing.includes("ХУНЦЯО"), false);
+assert.equal(taxiBeijing.includes("от 35"), false);
+assert.equal(taxiBeijing.includes("ЗОНА ПОСАДКИ"), false);
+assert.match(taxiBeijing, /Китая нет в списке стран Uber/);
+assert.match(taxiBeijing, /DiDi · официальная страница не открылась/);
+assert.equal(taxiBeijing.includes("Собираем данные по этому городу — добавим, как только сверим"), false);
+assert.equal((taxiBeijing.match(/<details class="ut-tr-fold"/g) || []).length, 1);
+const taxiGuangzhou = renderShell(shellState({
+  route: parseShellRoute("#/guide/china/transport/taxi"),
+  trips: [],
+  transportCardCity: "guangzhou",
+  transportCardChosen: true,
+}));
+assert.match(taxiGuangzhou, /data-taxi-city="guangzhou"/);
+assert.match(taxiGuangzhou, /<p class="ut-lead ut-tr-kicker">Гуанчжоу<\/p>/);
+assert.equal(/<p class="ut-lead ut-tr-kicker">[^<]*Шанхай/.test(taxiGuangzhou), false);
+assert.equal(taxiGuangzhou.includes("Хунцяо"), false);
+assert.equal(taxiGuangzhou.includes("ХУНЦЯО"), false);
+assert.equal(taxiGuangzhou.includes("от 35"), false);
+assert.equal(taxiGuangzhou.includes("PEK"), false);
+assert.equal(taxiGuangzhou.includes("PVG"), false);
+assert.match(taxiGuangzhou, /Китая нет в списке стран Uber/);
+assert.equal((taxiGuangzhou.match(/Собираем данные по этому городу — добавим, как только сверим/g) || []).length, 1);
+assert.equal(taxiGuangzhou.includes("Чем платить"), false);
+assert.equal(taxiGuangzhou.includes("Стоимость и доплаты"), false);
+assert.equal((taxiGuangzhou.match(/<details class="ut-tr-fold"/g) || []).length, 1);
+assert.equal(taxiGuangzhou.includes("<details class=\"ut-tr-fold\"></details>"), false);
+const taxiTripGuangzhou = taxiCityScreen({ trips: [{ ...DEMO_TRIP, destination: "Гуанчжоу" }] });
+assert.match(taxiTripGuangzhou, /<p class="ut-lead ut-tr-kicker">Гуанчжоу<\/p>/);
+assert.equal(taxiTripGuangzhou.includes("Хунцяо"), false);
+assert.equal(taxiTripGuangzhou.includes("ХУНЦЯО"), false);
+assert.equal((taxiTripGuangzhou.match(/Собираем данные по этому городу — добавим, как только сверим/g) || []).length, 1);
+const taxiExample = renderShell(shellState({
+  route: parseShellRoute("#/guide/china/transport/taxi"),
+  trips: [],
+}));
+assert.match(taxiExample, /data-taxi-city="shanghai"/);
+assert.match(taxiExample, /Шанхай для примера — данные настоящие и сверены/);
+assert.match(taxiExample, /Выбрать свой город/);
+assert.match(taxiExample, /data-shell="transport-card-pick"/);
+assert.match(taxiExample, /от 35 CNY/);
+assert.match(taxiExample, /ХУНЦЯО/);
+assert.equal(taxiExample.includes("Собираем данные по этому городу — добавим, как только сверим"), false);
+const taxiHongKong = taxiCityScreen({ trips: [{ ...DEMO_TRIP, destination: "Гонконг" }] });
+assert.match(taxiHongKong, /data-taxi-region="hongkong"/);
+assert.match(taxiHongKong, /<p class="ut-lead ut-tr-kicker">Гонконг<\/p>/);
+assert.equal((taxiHongKong.match(/Собираем данные по этому городу — добавим, как только сверим/g) || []).length, 1);
+assert.equal((taxiHongKong.match(/<details/g) || []).length, 0);
+assert.equal(taxiHongKong.includes("Хунцяо"), false);
+assert.equal(taxiHongKong.includes("ХУНЦЯО"), false);
+assert.equal(taxiHongKong.includes("Китая нет в списке стран Uber"), false);
+assert.equal(taxiHongKong.includes("DiDi"), false);
+const taxiMacau = taxiCityScreen({ trips: [{ ...DEMO_TRIP, destination: "Макао" }] });
+assert.match(taxiMacau, /data-taxi-region="macau"/);
+assert.equal((taxiMacau.match(/Собираем данные по этому городу — добавим, как только сверим/g) || []).length, 1);
+assert.equal(taxiMacau.includes("от 35"), false);
+assert.equal(taxiMacau.includes("Китая нет в списке стран Uber"), false);
 
 const metroScreen = renderShell(shellState({
   route: parseShellRoute("#/trip/transport/metro"),
@@ -1040,6 +1129,7 @@ const busesBeijing = renderShell(shellState({
   route: parseShellRoute("#/trip/transport/buses"),
   trips: [{ ...DEMO_TRIP, destination: "Пекин" }],
 }));
+assert.match(busesBeijing, /<p class="ut-lead ut-tr-kicker">Пекин<\/p>/);
 assert.match(busesBeijing, /Коротко об автобусах и поездах/);
 assert.match(busesBeijing, /Собираем данные по этому городу — добавим, как только сверим/);
 assert.equal(busesBeijing.includes("пока не проверено"), false);

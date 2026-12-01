@@ -101,9 +101,11 @@ function payFold(state, title, extra) {
 }
 
 function kicker(state) {
-  const catalog = chinaCatalog(state);
+  if (chinaCatalog(state)) {
+    return `<p class="ut-lead ut-tr-kicker">${esc(cardSelection(state).place)}</p>`;
+  }
   const trip = state.trips && state.trips[0];
-  const place = catalog ? "Шанхай" : ((trip && trip.destination) || "Город");
+  const place = (trip && String(trip.destination || "").trim()) || "Город";
   return `<p class="ut-lead ut-tr-kicker">${esc(place)}</p>`;
 }
 
@@ -168,9 +170,9 @@ function renderOverview(state) {
     </div>`;
 }
 
-function tariffBlock(state, catalog) {
-  const tariff = (catalog.tariffs || []).find((item) => shouldShowFact(item));
-  if (!tariff) return gatheringCard();
+function tariffBlock(state, facts) {
+  const tariff = (facts || []).find((item) => item.topic === "taxi" && Array.isArray(item.lines));
+  if (!tariff) return "";
   const lines = tariff.lines.map((line) => {
     const base = line.base != null ? `, подача ${money(line.base)}` : "";
     const perKm = line.perKm != null ? `, далее ${money(line.perKm)} ${esc(tariff.currency)}/км` : "";
@@ -196,32 +198,68 @@ function rideCopy(ride) {
   ].filter(Boolean).join(" · ");
 }
 
-function rideLines(state, catalog) {
-  const lines = catalog.rides.filter(shouldShowFact).map((ride) => splitFact(rideCopy(ride), factStamp(state, ride))).join("");
-  return lines || gatheringCard();
+function rideLines(state, facts) {
+  return (facts || [])
+    .filter((ride) => ride.topic === "ride")
+    .map((ride) => splitFact(rideCopy(ride), factStamp(state, ride)))
+    .join("");
 }
 
-function taxiPayFold(state) {
-  const path = payPath(state);
-  return fold(
-    "<span class=\"ut-tr-bi\">💳</span>Чем платить",
-    `${gatheringCard()}<button type="button" class="ut-tr-quiet" data-shell="route" data-path="${esc(path)}">Сверить с моими способами ›</button><p class="ut-tr-hint">Сравнение по стране не гарантирует оплату в конкретной службе такси.</p>`,
-    true,
-  );
+function taxiCityId(selected) {
+  if (selected.city === "shanghai" || selected.city === "beijing" || selected.city === "guangzhou") {
+    return selected.city;
+  }
+  const place = String(selected.place || "").toLowerCase();
+  if (place.includes("пекин") || place.includes("beijing")) return "beijing";
+  if (place.includes("шанхай") || place.includes("shanghai")) return "shanghai";
+  if (place.includes("гуанчжоу") || place.includes("guangzhou")) return "guangzhou";
+  return "";
+}
+
+function taxiFoldBody(state, facts, block) {
+  if (block === "cost") return tariffBlock(state, facts);
+  if (block === "source") return rideLines(state, facts);
+  return facts.filter((fact) => fact.block === block).map((fact) => factLine(state, fact)).join("");
 }
 
 function renderTaxi(state, catalog) {
+  const selected = cardSelection(state);
+  const region = rentalRegion(selected);
+  const city = taxiCityId(selected);
+  const facts = factsFor(((catalog && catalog.tariffs) || []).concat((catalog && catalog.rides) || []), {
+    country: "china",
+    region,
+    city,
+  });
+  const hasCity = facts.some((fact) => fact.scope === "city");
+  const folds = [
+    ["order", "<span class=\"ut-tr-bi\">🧭</span>Как заказать", true],
+    ["cost", "<span class=\"ut-tr-bi\">💰</span>Стоимость и доплаты", true],
+    ["pay", "<span class=\"ut-tr-bi\">💳</span>Чем платить", true],
+    ["source", "<span class=\"ut-tr-bi\">🔗</span>Источники", true],
+  ].map(([block, title, open]) => {
+    const body = taxiFoldBody(state, facts, block);
+    return body ? fold(title, body, open) : "";
+  }).join("");
+  const summary = facts.length
+    ? `<section class="ut-tr-summary"><h2><span class="ut-tr-bi">🚕</span>Коротко о такси</h2><p>Как заказать, понять стоимость и подготовить оплату.</p></section>`
+    : "";
+  const gap = facts.length && !hasCity ? gatheringCard() : "";
+  const empty = facts.length ? "" : gatheringCard();
   const base = rootPath(state);
+  const path = payPath(state);
   return `${header("Такси")}
-    <div data-slot="transport-taxi">
+    <div data-slot="transport-taxi" data-taxi-city="${esc(city || selected.city)}" data-taxi-region="${esc(region)}">
       ${kicker(state)}
-      <section class="ut-tr-summary"><h2><span class="ut-tr-bi">🚕</span>Коротко о такси</h2><p>Как заказать, понять стоимость и подготовить оплату.</p></section>
-      <section class="ut-tr-group">
-        ${fold("<span class=\"ut-tr-bi\">🧭</span>Как заказать", gatheringCard(), true)}
-        ${fold("<span class=\"ut-tr-bi\">💰</span>Стоимость и доплаты", tariffBlock(state, catalog), true)}
-        ${taxiPayFold(state)}
-        ${fold("<span class=\"ut-tr-bi\">🔗</span>Источники", rideLines(state, catalog), true)}
-      </section>
+      ${exampleCityNote(state, selected.city)}
+      ${cityPicker(state)}
+      ${cardSwitch(state, selected.city)}
+      ${empty}
+      ${summary}
+      ${folds ? `<section class="ut-tr-group">${folds}</section>` : ""}
+      ${gap}
+      <button type="button" class="ut-tr-quiet" data-shell="route" data-path="${esc(path)}">Сверить с моими способами ›</button>
+      <p class="ut-tr-hint">Сравнение по стране не гарантирует оплату в конкретной службе такси.</p>
       <button type="button" class="ut-tr-quiet" data-shell="route" data-path="${esc(`${base}/transfers/pair`)}">Между аэропортами · в «Трансферах»</button>
       ${saveStub()}
     </div>`;
