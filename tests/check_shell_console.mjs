@@ -180,7 +180,7 @@ async function exerciseTrip(client) {
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='trip-transport']") ? "transport" : ""`);
   await evaluate(client, `document.querySelector("[data-path='/trip/transport/taxi']").click()`);
-  await waitFor(client, `document.body.innerText.includes("Коротко о такси") && document.body.innerText.includes("от 35 CNY") && document.body.innerText.includes("Собираем данные по этому городу — добавим, как только сверим") && !document.body.innerText.includes("Заказ без местного номера") && !document.body.innerText.includes("пример шаблона") && document.body.innerText.includes("Выберите разделы и поездку") && document.body.innerText.includes("Наш замер") ? "taxi" : ""`);
+  await waitFor(client, `document.body.innerText.includes("Коротко о такси") && document.body.innerText.includes("Пекин") && !document.body.innerText.includes("от 35 CNY") && !document.body.innerText.includes("Хунцяо") && !document.body.innerText.includes("ХУНЦЯО") && !document.body.innerText.includes("Собираем данные по этому городу — добавим, как только сверим") && !document.body.innerText.includes("Заказ без местного номера") && !document.body.innerText.includes("пример шаблона") && document.body.innerText.includes("Выберите разделы и поездку") && document.body.innerText.includes("Наш замер") ? "taxi" : ""`);
   await assertNoOverflow(client, "taxi");
   const taxiLayout = await evaluate(client, `(() => {
     const slot = document.querySelector("[data-slot='transport-taxi']");
