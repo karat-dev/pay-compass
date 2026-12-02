@@ -291,6 +291,20 @@ def test_timing_conflict_stays_on_the_owner_decision_list():
 
 
 def test_translator_step_is_yellow_under_the_bank_procedure_window():
-    step = next(step for step in INSTRUCTIONS["tbc_georgia"]["steps"] if step["text"].startswith("Поставить приложение-переводчик"))
+    # AS_OF sits inside the bank_procedure window. The wall clock must not move this zone.
+    import database.knowledge_base as kb
+
+    class _FrozenDate(date):
+        @classmethod
+        def today(cls):
+            return AS_OF
+
+    previous = kb.date
+    kb.date = _FrozenDate
+    try:
+        instructions = kb._build_instructions(kb._load_raw().get("instructions") or {})
+    finally:
+        kb.date = previous
+    step = next(step for step in instructions["tbc_georgia"]["steps"] if step["text"].startswith("Поставить приложение-переводчик"))
     assert step["volatility_class"] == "bank_procedure"
     assert step["zone"] == CONFIG["upgrade"]["yellow_zone"]

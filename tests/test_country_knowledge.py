@@ -1,5 +1,7 @@
 """Schema v2 country guides: trust zones, gaps, forum isolation."""
 
+from datetime import date
+
 from database.knowledge_base import (
     ALLOWED_FACT_STATUSES,
     CHINA_DATA,
@@ -246,18 +248,34 @@ def test_unverified_button_and_eight_section_hub():
     assert _parse_instruction_callback("cipg_tbc_georgia_georgia_1") == ("tbc_georgia", "georgia", False)
     assert _parse_instruction_callback("cipu_wechat_pay_china_2") == ("wechat_pay", "china", True)
 
-    guide = render_instruction("tbc_georgia", show_unverified=False)
-    hidden_guide = render_instruction("tbc_georgia", show_unverified=True)
-    assert "Поставить приложение-переводчик" in guide
-    assert "Поставить приложение-переводчик" in hidden_guide
-    assert "Добавить карту в Apple Pay" not in guide
-    assert "Добавить карту в Apple Pay" in hidden_guide
-    assert "verified_by_us" not in guide and "verified_by_us" not in hidden_guide
-    pages = instruction_html_pages("tbc_georgia", show_unverified=True)
-    assert pages
-    assert all(len(page) <= 4096 for page in pages)
-    assert any("В России: включить роуминг данных в MyMagti." in page for page in pages)
-    assert all("…" not in page for page in pages)
+    import database.knowledge_base as kb
+
+    # 2026-10-18 is inside the bank_procedure window. Do not follow the wall clock.
+    class _FrozenDate(date):
+        @classmethod
+        def today(cls):
+            return date(2026, 10, 18)
+
+    previous_date = kb.date
+    previous_instructions = kb.INSTRUCTIONS
+    kb.date = _FrozenDate
+    try:
+        kb.INSTRUCTIONS = kb._build_instructions(kb._load_raw().get("instructions") or {})
+        guide = render_instruction("tbc_georgia", show_unverified=False)
+        hidden_guide = render_instruction("tbc_georgia", show_unverified=True)
+        assert "Поставить приложение-переводчик" in guide
+        assert "Поставить приложение-переводчик" in hidden_guide
+        assert "Добавить карту в Apple Pay" not in guide
+        assert "Добавить карту в Apple Pay" in hidden_guide
+        assert "verified_by_us" not in guide and "verified_by_us" not in hidden_guide
+        pages = instruction_html_pages("tbc_georgia", show_unverified=True)
+        assert pages
+        assert all(len(page) <= 4096 for page in pages)
+        assert any("В России: включить роуминг данных в MyMagti." in page for page in pages)
+        assert all("…" not in page for page in pages)
+    finally:
+        kb.date = previous_date
+        kb.INSTRUCTIONS = previous_instructions
     georgia_default = render_user_facing(GEORGIA_DATA)
     assert "Российские карты в Грузии не работают совсем" in georgia_default
     assert "Курсы обменников Тбилиси — не собраны." in georgia_default
