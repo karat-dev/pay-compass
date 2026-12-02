@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+from datetime import date
 
 from database.knowledge_base import COUNTRIES_KNOWLEDGE_BASE, load_trust_config
 from database.miniapp_catalog import derive_short_label, get_catalog, public_short_label
@@ -357,7 +358,28 @@ def _group_named(html, title):
 
 
 def test_georgia_tbc_and_bkk_dmk_grab_use_collapsed_groups():
-    painted = _fresh(get_catalog())
+    # 2026-10-18 is inside the bank_procedure window. Do not follow the wall clock.
+    import database.knowledge_base as kb
+    import database.miniapp_catalog as catalog
+
+    class _FrozenDate(date):
+        @classmethod
+        def today(cls):
+            return date(2026, 10, 18)
+
+    previous_date = kb.date
+    previous_countries = catalog.COUNTRIES_KNOWLEDGE_BASE
+    previous_instructions = catalog.INSTRUCTIONS
+    kb.date = _FrozenDate
+    try:
+        _raw, countries, instructions = kb._assemble()
+        catalog.COUNTRIES_KNOWLEDGE_BASE = countries
+        catalog.INSTRUCTIONS = instructions
+        painted = _fresh(catalog.build_catalog())
+    finally:
+        kb.date = previous_date
+        catalog.COUNTRIES_KNOWLEDGE_BASE = previous_countries
+        catalog.INSTRUCTIONS = previous_instructions
     assert painted["tbcTitle"] == "Местная карта или счёт"
     assert "Риск" in painted["georgiaTitles"]
     tbc = _group_named(painted["georgiaCollapsed"], "Местная карта или счёт")

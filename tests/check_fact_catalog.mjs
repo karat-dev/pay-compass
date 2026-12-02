@@ -8,9 +8,12 @@ import assert from "node:assert/strict";
 import { PAYMENT_CATALOG } from "../miniapp/js/payment_catalog.js";
 import { TRANSPORT_CATALOG } from "../miniapp/js/transport_catalog.js";
 
-/** Same sets as fact_stamp.js: official, measured, traveller reviews. */
+/** fact_stamp.js sets, plus media.
+ *  media is not official: a public URL stamps the date only, the same as any other public source.
+ */
 const KNOWN_KINDS = new Set([
   "official",
+  "media",
   "traveler",
   "forum",
   "telegram",
@@ -38,20 +41,8 @@ const EXCEPTIONS = [
     reason: "нужна ссылка, сверка владельцем",
   },
   {
-    id: "china-metro",
-    reason: "sourceKind «media» не из известного набора",
-  },
-  {
     id: "ride:Uber|CN|Beijing/Shanghai",
     reason: "sourceKind пустой, не из известного набора",
-  },
-  {
-    id: "pay:2_pay_on_site:509f4381",
-    reason: "sourceKind «media» не из известного набора",
-  },
-  {
-    id: "pay:4_cash_exchange:f3dc9c17",
-    reason: "sourceKind «media» не из известного набора",
   },
 ];
 
@@ -150,7 +141,8 @@ const dated = {
 expectProblem({ ...dated, id: "blank", text: "  " }, false, "пустой text");
 expectProblem({ ...dated, id: "nodate", checked: "" }, false, "нет даты");
 assert.deepEqual(problemsOf({ ...dated, id: "red", checked: "", zone: "red" }, false), []);
-expectProblem({ ...dated, id: "media", sourceKind: "media" }, false, "не из известного набора");
+assert.deepEqual(problemsOf({ ...dated, id: "media", sourceKind: "media" }, false), []);
+expectProblem({ ...dated, id: "media-nodate", sourceKind: "media", checked: "" }, false, "нет даты");
 expectProblem({ ...dated, id: "nourl", sourceUrl: "" }, false, "sourceUrl");
 expectProblem({ ...dated, id: "noscope", country: "china" }, true, "scope");
 expectProblem({ ...dated, id: "noregion", country: "china", scope: "region" }, true, "region");
