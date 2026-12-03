@@ -213,7 +213,7 @@ export const CHINA_LINES = [
     checked_at: "2026-12-03",
     source_date: "2024-02-22",
     sourceKind: "media",
-    sourceUrl: "",
+    sourceUrl: "https://www.rshb.ru/business/business-cards/debit-unionpay",
     zone: "yellow",
     block: "cash",
   },
@@ -239,7 +239,7 @@ const BANK_TOKENS = [
   "Газ" + "пром",
   "Bank of " + "China",
 ];
-const BANK_HOSTS = ["vtb.ru", "rshb.ru", "atb.su", "sberbank", "sber.ru", "tbank.ru", "tinkoff.ru", "alfabank.ru", "mts.ru", "icbc.com", "gazprombank.ru"];
+const BANK_HOSTS = ["vtb.ru", "atb.su", "sberbank", "sber.ru", "tbank.ru", "tinkoff.ru", "alfabank.ru", "mts.ru", "icbc.com", "gazprombank.ru"];
 const PRIVATE_MARKERS = ["t.me/", "telegram.me/", "telegram.org/", "forum.awd.ru", "/forum"];
 
 export function countryFlag(iso) {
