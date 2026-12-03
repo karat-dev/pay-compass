@@ -17,4 +17,6 @@ def test_fact_catalog_guard_passes_and_lists_exceptions():
     combined = result.stdout + result.stderr
     assert result.returncode == 0, combined
     assert "fact catalog exceptions" in result.stdout
-    assert "нужна ссылка, сверка владельцем" in result.stdout
+    # Both legacy exceptions (UnionPay limit and Uber CN) were fixed on 2026-12-03.
+    assert "нужна ссылка, сверка владельцем" not in result.stdout
+    assert "sourceKind пустой" not in result.stdout

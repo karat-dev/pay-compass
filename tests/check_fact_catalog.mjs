@@ -35,16 +35,7 @@ const DATE_FIELDS = ["checked", "checked_at", "date_verified", "source_date"];
  * Violations left in the catalogs on purpose.
  * A listed id must still fail; an unlisted failure fails the test.
  */
-const EXCEPTIONS = [
-  {
-    id: "pay:5_atms:e8e0b939",
-    reason: "нужна ссылка, сверка владельцем",
-  },
-  {
-    id: "ride:Uber|CN|Beijing/Shanghai",
-    reason: "sourceKind пустой, не из известного набора",
-  },
-];
+const EXCEPTIONS = [];
 
 function isFact(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;

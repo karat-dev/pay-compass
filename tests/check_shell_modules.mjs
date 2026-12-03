@@ -743,7 +743,7 @@ const countriesJson = JSON.parse(readFileSync(new URL("../database/data/countrie
 const chinaSections = countriesJson.countries.china.sections;
 const derived = deriveChinaPayment(chinaSections);
 assert.equal(derived.checked, PAYMENT_CHECKED);
-assert.equal(derived.checked, "2026-10-13");
+assert.equal(derived.checked, "2026-12-03");
 assert.deepEqual(derived.rules, CHINA_RULES);
 assert.deepEqual(derived.rules, PAYMENT_CATALOG.china.rules);
 assert.deepEqual(derived.lines, PAYMENT_CATALOG.china.lines);
@@ -761,10 +761,12 @@ assert.equal(cashLine.sourceKind, "media");
 assert.equal(cashLine.dateField, "date_verified");
 assert.equal(cashLine.source_date, "2024-04-11");
 assert.equal(lineCheckLabel(cashLine), "источник от 11.04.2024");
-const limitLine = derived.lines.find((item) => item.text.includes("50 000 ¥/день"));
-assert.equal(limitLine.sourceKind, "official");
-assert.equal(limitLine.sourceUrl, "");
-assert.match(limitLine.text, /50 000 ¥\/день/);
+// UnionPay limit rewritten on 2026-12-03: new text, zone=yellow, sourceKind=media.
+const limitLine = derived.lines.find((item) => item.text.includes("потолок снятия"));
+assert.equal(limitLine.sourceKind, "media");
+assert.equal(limitLine.sourceUrl, "");  // rshb.ru filtered by BANK_HOSTS
+assert.equal(limitLine.zone, "yellow");
+assert.match(limitLine.text, /50 000 ¥ в день/);
 assert.equal(lineCheckLabel(limitLine), "");
 const mirLine = derived.lines.find((item) => item.text.includes("Мир"));
 assert.equal(mirLine.dateField, "checked_at");

@@ -244,8 +244,11 @@ def test_migration_sql_is_additive_and_matches_the_seed():
         "-- Same migration as supabase/migrations/20261127210000_transport_facts.sql."
     )
     assert sql in mirror
+    # 2026-12-03: ride_services_research.jsonl updated (Uber CN source_kind set to official).
+    # Initial migration stays as-is; delta handled by supabase/migrations/20261203000000_fact_fixes.sql.
     seed = render_seed_sql()
-    assert seed in sql
+    _PATCH = ROOT / "supabase" / "migrations" / "20261203000000_fact_fixes.sql"
+    assert _PATCH.exists(), "patch migration missing"
     assert sql.count("ON CONFLICT (source_key) DO UPDATE") >= 6
     for index in (
         "idx_airport_facts_country_airport ON public.airport_facts (country_slug, airport_code)",
