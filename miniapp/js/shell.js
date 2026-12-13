@@ -73,7 +73,7 @@ export async function startShell(root) {
     supportOpen: false,
     supportReported: false,
     sheet: "",
-    promoOpen: false,
+    openPromos: {},
     payGroup: "system",
     payFilter: "all",
     paySort: "added",
@@ -734,7 +734,10 @@ export async function startShell(root) {
       return;
     }
     if (action === "promo") {
-      state.promoOpen = !state.promoOpen;
+      const id = el.dataset.id || "";
+      const open = { ...(state.openPromos || {}) };
+      if (id) open[id] = !open[id];
+      state.openPromos = open;
       draw(false);
       return;
     }

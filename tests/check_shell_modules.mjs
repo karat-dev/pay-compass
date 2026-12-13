@@ -45,6 +45,9 @@ import {
   readPassport,
   revokedPersonal,
 } from "../miniapp/js/profile_flow.js";
+import { GATHERING_COUNTRY_TEXT } from "../miniapp/js/gathering.js";
+import { filterPromos, promoIsCurrent, promoStamp, PROMOS } from "../miniapp/js/promo_catalog.js";
+import { countryHasFacts, hubTiles, sectionStamp } from "../miniapp/js/country_hub.js";
 import { parseShellRoute, backTarget, readTripForm, readTripEdit } from "../miniapp/js/shell_router.js";
 import { renderShell, shellState, formatStay, DEMO_TRIP } from "../miniapp/js/shell_screens.js";
 import { renderTransportCard } from "../miniapp/js/transport_screens.js";
@@ -1518,10 +1521,14 @@ const promoScreen = renderShell(shellState({
   promoKind: "all",
 }));
 assert.match(promoScreen, /Яндекс Путешествия/);
-assert.match(promoScreen, /30\.11\.2026/);
-assert.match(promoScreen, /31\.12\.2026/);
-assert.match(promoScreen, /Пример, не сверено/);
-assert.match(promoScreen, /Оплаты здесь нет/);
+assert.match(promoScreen, /31\.03\.2027/);
+assert.match(promoScreen, /30\.06\.2027/);
+assert.match(promoScreen, /Пример, не сверено\. Оплаты здесь нет\./);
+assert.equal(promoScreen.includes("Новый пользователь"), false);
+assert.equal(promoScreen.includes("вы: новый"), false);
+assert.match(promoScreen, /только новым/);
+assert.match(promoScreen, /Показать промокод/);
+assert.equal((promoScreen.match(/Показать промокод/g) || []).length, 1);
 const esim = renderShell(shellState({
   route: parseShellRoute("#/promo"),
   promoKind: "esim",
@@ -1599,5 +1606,161 @@ const sendSource = readFileSync(new URL("../miniapp/js/memo_send.js", import.met
 assert.match(sendSource, /\/api\/miniapp\/memo/);
 assert.equal(sendSource.includes("passport"), false);
 assert.equal(sendSource.includes("supabase"), false);
+
+assert.equal(promoIsCurrent({ until: "2026-11-30" }, "2026-12-14"), false);
+assert.equal(promoIsCurrent({ until: "2026-12-14" }, "2026-12-14"), true);
+assert.equal(promoIsCurrent({ until: "2027-03-31" }, "2026-12-14"), true);
+const expiredPromos = filterPromos(
+  [{ id: "old", service: "Старый", line: "Жильё", kind: "stay", until: "2026-11-30", places: [] }],
+  "all",
+  "",
+  null,
+  "2026-12-14",
+);
+assert.equal(expiredPromos.length, 0);
+assert.equal(filterPromos(PROMOS, "esim", "", null, "2026-12-14").length, 0);
+assert.equal(promoStamp({ zone: "yellow", checked: "" }).label, "не сверено");
+assert.equal(promoStamp({ zone: "green", checked: "2026-11-02" }).label, "сверено 02.11.2026");
+assert.equal(promoStamp({ zone: "green", checked: "" }).label, "не сверено");
+
+const homeBanner = renderShell(shellState({ route: parseShellRoute("#/home"), trips: [DEMO_TRIP] }));
+assert.match(homeBanner, /до 31\.03\.2027/);
+assert.match(homeBanner, /не сверено/);
+assert.equal(homeBanner.includes("сверено 01.11.2026"), false);
+assert.equal(homeBanner.includes("до 30 ноября 2026"), false);
+const homeCode = renderShell(shellState({
+  route: parseShellRoute("#/home"),
+  openPromos: { yandex: true },
+}));
+assert.match(homeCode, /Пример промокода: SHARJAH26/);
+assert.match(homeCode, /Скрыть промокод/);
+
+const chinaHub = renderShell(shellState({ route: parseShellRoute("#/guide/china") }));
+assert.match(chinaHub, /Материковый Китай\. Гонконг — отдельная страница\./);
+assert.match(chinaHub, /Восточная Азия · часть разделов не сверена/);
+assert.equal(chinaHub.includes("пример"), false);
+assert.equal(chinaHub.includes("Здесь появятся"), false);
+assert.equal(chinaHub.includes("data-shell-field=\"search\""), false);
+assert.match(chinaHub, /Подойдут ли ваши способы оплаты\?/);
+assert.match(chinaHub, /Сопоставьте сохранённые способы с выбранной страной\./);
+assert.match(chinaHub, /Сверить с моими способами/);
+assert.match(chinaHub, /data-path="\/guide\/china\/pay"/);
+assert.match(chinaHub, /официальный источник/);
+assert.match(chinaHub, /Безвиз 30 дней, паспорт от 6 мес\./);
+assert.match(chinaHub, /сверено 08\.12\.2026/);
+assert.match(chinaHub, /официальные источники и наши замеры/);
+assert.match(chinaHub, /нужна проверка/);
+assert.match(chinaHub, /data-path="\/guide\/china\/entry"/);
+assert.match(chinaHub, /data-path="\/guide\/china\/link"/);
+assert.match(chinaHub, /data-path="\/guide\/china\/insurance"/);
+assert.match(chinaHub, /data-path="\/guide\/china\/tax-free"/);
+assert.match(chinaHub, /data-path="\/guide\/airlines"/);
+assert.match(chinaHub, /🔖 Сохранить страну/);
+assert.match(chinaHub, /data-shell="save-open" data-section="hub"/);
+assert.equal(chinaHub.includes("срок сверки истёк"), false);
+assert.equal(chinaHub.includes("Сообщить, если изменилось"), false);
+assert.equal((chinaHub.match(/class="ut-tile"/g) || []).length, 7);
+const chinaTiles = hubTiles("china");
+assert.equal(chinaTiles.find((tile) => tile.id === "entry").zone, "green");
+assert.equal(chinaTiles.find((tile) => tile.id === "pay").zone, "red");
+assert.equal(chinaTiles.find((tile) => tile.id === "pay").label, "риск");
+assert.equal(chinaTiles.find((tile) => tile.id === "link").label, "нужна проверка");
+assert.equal(chinaTiles.find((tile) => tile.id === "transport").label, "официальные источники и наши замеры");
+assert.equal(sectionStamp([]).label, "нужна проверка");
+assert.equal(sectionStamp([{
+  text: "Риск",
+  zone: "red",
+  sourceKind: "media",
+  checked: "2026-10-13",
+}]).zone, "red");
+const stale = sectionStamp([{
+  text: "Правило",
+  zone: "green",
+  sourceKind: "official",
+  sourceUrl: "https://example.com/rule",
+  checked: "2026-01-02",
+  stale: true,
+}]);
+assert.equal(stale.stale, true);
+assert.match(stale.label, /срок сверки истёк · последняя сверка 02\.01\.2026/);
+
+const entryScreen = renderShell(shellState({ route: parseShellRoute("#/guide/china/entry") }));
+assert.match(entryScreen, /Безвиз для паспорта РФ до 30 дней/);
+assert.match(entryScreen, /сверено 08\.12\.2026/);
+assert.equal(entryScreen.includes(GATHERING_COUNTRY_TEXT), false);
+assert.equal(backTarget(parseShellRoute("#/guide/china/entry")), "/guide/china");
+assert.equal(parseShellRoute("#/guide/china/tax-free").section, "tax-free");
+assert.equal(parseShellRoute("#/guide/china/pay").name, "country-pay");
+const linkScreen = renderShell(shellState({ route: parseShellRoute("#/guide/thailand/link") }));
+assert.match(linkScreen, new RegExp(GATHERING_COUNTRY_TEXT.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+assert.equal(linkScreen.includes("по этому городу"), false);
+
+assert.equal(countryHasFacts("hong_kong"), false);
+const hongKong = renderShell(shellState({ route: parseShellRoute("#/guide/hong_kong") }));
+assert.match(hongKong, new RegExp(GATHERING_COUNTRY_TEXT.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+assert.equal(hongKong.includes("Материковый Китай"), false);
+assert.equal(hongKong.includes("Безвиз"), false);
+assert.equal(hongKong.includes("class=\"ut-tile\""), false);
+assert.equal(hongKong.includes("по этому городу"), false);
+const georgia = renderShell(shellState({ route: parseShellRoute("#/guide/georgia") }));
+assert.match(georgia, /Собираем данные по этой стране/);
+assert.equal(georgia.includes("class=\"ut-tile\""), false);
+assert.equal(backTarget(parseShellRoute("#/save/hub/guide/china")), "/guide/china");
+
+const emptyProfile = renderShell(shellState({ route: parseShellRoute("#/profile"), trips: [] }));
+assert.match(emptyProfile, /Часть наград пока недоступна без данных профиля/);
+assert.match(emptyProfile, /Пока нет поездок/);
+assert.match(emptyProfile, /Памятки поездки появятся здесь/);
+const payOnly = renderShell(shellState({
+  route: parseShellRoute("#/profile"),
+  payments: [{ title: "Alipay", kind: "app", system: "alipay" }],
+}));
+assert.equal(payOnly.includes("Часть наград пока недоступна"), false);
+assert.match(payOnly, /Отзывы и находки — когда захотите/);
+const tripNoMemo = renderShell(shellState({
+  route: parseShellRoute("#/profile"),
+  trips: [DEMO_TRIP],
+}));
+assert.equal(tripNoMemo.includes("Оставить отзыв о памятке"), false);
+assert.equal(tripNoMemo.includes("Пока нет поездок"), false);
+const memoProfile = renderShell(shellState({
+  route: parseShellRoute("#/profile"),
+  trips: [{ ...DEMO_TRIP, memos: [{ title: "Китай", created: "2026-11-01", sections: ["entry"] }] }],
+}));
+assert.match(memoProfile, /Китай · 01\.11\.2026 · прислать свежую версию/);
+assert.match(memoProfile, /Оставить отзыв о памятке/);
+const memoSettings = renderShell(shellState({
+  route: parseShellRoute("#/settings"),
+  trips: [{ ...DEMO_TRIP, memos: [{ title: "Китай", created: "01.11.2026", sections: ["entry"] }] }],
+}));
+assert.match(memoSettings, /Китай · 01\.11\.2026 · прислать свежую версию/);
+
+const walletWarn = renderShell(shellState({
+  route: parseShellRoute("#/loyalty"),
+  loyalty: [{ id: "c1", programId: "turkish-airlines", program: "Miles&Smiles", number: "12", allianceId: "star", title: "Card" }],
+  loyaltyOpenId: "c1",
+}));
+assert.match(walletWarn, /Проверьте номер: обычно в нём от 8 до 16 цифр/);
+assert.match(walletWarn, /Изменить/);
+assert.equal(walletWarn.includes("Номер не похож"), false);
+const loyaltyNamed = renderShell(shellState({
+  route: parseShellRoute("#/loyalty/add"),
+  passport: { given: "IVAN", surname: "IVANOV" },
+}));
+assert.match(loyaltyNamed, /Подставлено из паспорта/);
+const loyaltyBlank = renderShell(shellState({ route: parseShellRoute("#/loyalty/add") }));
+assert.equal(loyaltyBlank.includes("Подставлено из паспорта"), false);
+
+for (const index of [0, 1, 2, 3, 5]) {
+  const story = renderStories({ stories: index, storyConsent: false });
+  assert.equal(story.includes("проверено"), false, `story ${index}`);
+  assert.equal(story.includes("дата проверки"), false, `story ${index}`);
+}
+assert.match(renderStories({ stories: 0, storyConsent: false }), /Сверенные сведения для поездки/);
+assert.match(renderStories({ stories: 1, storyConsent: false }), /Пример карточки: не сверено/);
+assert.match(renderStories({ stories: 2, storyConsent: false }), /Пример сравнения: не сверено/);
+assert.match(renderStories({ stories: 3, storyConsent: false }), /Дата сверки в примере: 02\.11\.2026/);
+assert.match(renderStories({ stories: 3, storyConsent: false }), /Видно, когда проверяли данные/);
+assert.match(renderStories({ stories: 5, storyConsent: false }), /Источники и даты сверки/);
 
 console.log("shell modules ok");

@@ -380,12 +380,49 @@ body.ut-shell {
 .ut-seg .ut-gather,
 .ut-tr-summary .ut-gather { margin-left: 0; margin-right: 0; }
 
+.ut-cover {
+  margin: 4px 16px 0;
+  color: var(--ut-faint);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.ut-hub-card {
+  margin: 10px 16px 12px;
+  padding: 14px 14px 16px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+}
+.ut-hub-card .ut-sub { margin: 6px 0 0; }
 .ut-tiles {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   padding: 0 16px;
 }
+.ut-hub-tiles .ut-tile {
+  background: rgba(255, 255, 255, 0.86);
+  min-height: 138px;
+  padding-bottom: 46px;
+}
+.ut-hub-tiles .ut-checked {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  line-height: 1.3;
+}
+.ut-tile-stale {
+  grid-column: 1 / -1;
+  min-height: 0;
+  padding-bottom: 16px;
+}
+.ut-tile-stale .ut-checked { position: static; margin-top: 10px; }
+.ut-stale-copy, .ut-stale-foot {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ut-muted);
+}
+.ut-stale-btn { margin-top: 10px; }
 .ut-tile {
   position: relative;
   min-width: 0;

@@ -47,10 +47,18 @@ import {
   passportFit,
 } from "./profile_flow.js";
 import { lineCheckLabel, shouldShowFact } from "./fact_stamp.js";
-import { gatheringCard } from "./gathering.js";
+import { gatheringCard, gatheringCountryCard } from "./gathering.js";
 import { esc } from "./ui.js";
 import { renderStories, STORY_DOCS } from "./onboarding_stories.js";
-import { renderPromo } from "./promo_catalog.js";
+import { renderHomePromo, renderPromo } from "./promo_catalog.js";
+import {
+  countryCover,
+  countryHasFacts,
+  hubIntro,
+  hubTiles,
+  sectionKey,
+  visibleSectionFacts,
+} from "./country_hub.js";
 import { renderSave } from "./save_screen.js";
 import { renderTransport } from "./transport_screens.js";
 import {
@@ -203,7 +211,7 @@ export function shellState(extra = {}) {
     supportOpen: false,
     supportReported: false,
     sheet: "",
-    promoOpen: false,
+    openPromos: {},
     payGroup: "system",
     payFilter: "all",
     paySort: "added",
@@ -329,19 +337,9 @@ function renderHome(state) {
       <p>Добавьте направление — подскажем въезд, оплату, связь и транспорт</p>
       <button type="button" class="ut-primary" data-shell="route" data-path="/trip">Добавить поездку</button>
     </section>`;
-  const promoCode = state.promoOpen
-    ? `<p class="ut-code">Пример промокода: SHARJAH26</p><button type="button" class="ut-promo-btn" data-shell="promo">Скрыть промокод</button>`
-    : `<button type="button" class="ut-promo-btn" data-shell="promo">Показать промокод</button>`;
   return `${headerHome(state)}
     ${searchField("Страна, город или тема: Alipay, eSIM…", query)}
-    <section class="ut-promo" data-slot="home-promo">
-      <div class="ut-promo-top"><span class="ut-partner">Партнёр</span><button type="button" class="ut-linkish" data-shell="route" data-path="/promo">Все промокоды ›</button></div>
-      <div class="ut-promo-brand"><span>Я</span><span><b>Яндекс Путешествия</b><small>до 30 ноября 2026</small></span></div>
-      <p class="ut-promo-value">−25%</p>
-      <p class="ut-promo-line">На жильё в эмирате Шарджа</p>
-      ${promoCode}
-      <p class="ut-fine">Скидка до 3 000 ₽ · только первые 350 · сверено 01.11.2026<br>Шаблон баннера · тема «Обычная»</p>
-    </section>
+    ${renderHomePromo(state)}
     <div data-slot="home-trip">${tripHtml}</div>
     <div class="ut-section-head"><b>Популярные страны и территории</b><button type="button" class="ut-linkish" data-shell="route" data-path="/guide">Все ›</button></div>
     <div class="ut-countries" data-slot="home-countries">${countryHtml || `<p class="ut-muted ut-pad">Ничего не нашли. Попробуйте другую страну или тему.</p>`}</div>
@@ -686,18 +684,92 @@ function renderGuide(state) {
     <div data-slot="guide">${airlines}${regions}${empty}</div>`;
 }
 
+function guideRegionTitle(slug) {
+  for (const region of GUIDE_REGIONS) {
+    if ((region.items || []).some((item) => item.slug === slug)) {
+      return String(region.title || "").split(" · ")[0];
+    }
+  }
+  return "";
+}
+
+function sectionFactLines(facts) {
+  return facts.filter(shouldShowFact).map((fact) => {
+    const zone = fact.zone === "red" || fact.zone === "green" ? fact.zone : "yellow";
+    const label = lineCheckLabel(fact);
+    const caption = label ? `<span>${esc(label)}</span>` : "";
+    return `<p class="ut-tr-fact"><span>${esc(fact.text)}</span> <span class="ut-factdot"><i class="ut-dot ut-dot-${zone}" aria-hidden="true"></i>${caption}</span></p>`;
+  }).join("");
+}
+
+function hubTileHtml(tile) {
+  const desc = tile.description ? `<p>${esc(tile.description)}</p>` : "";
+  if (tile.stale) {
+    return `<article class="ut-tile ut-tile-stale">
+      <span class="ut-tile-icon" aria-hidden="true">${tile.icon}</span>
+      <b>${esc(tile.title)}</b>
+      ${desc}
+      <span class="ut-checked"><i class="ut-dot ut-dot-yellow"></i>${esc(tile.label)}</span>
+      <p class="ut-stale-copy">Мы перепроверим сведения. Это не значит, что правило уже изменилось.</p>
+      <button type="button" class="ut-secondary ut-stale-btn">Сообщить, если изменилось</button>
+      <p class="ut-stale-foot">Когда сверка будет готова, обновлённую памятку пришлём в чат.</p>
+    </article>`;
+  }
+  return `<button type="button" class="ut-tile" data-shell="route" data-path="${esc(tile.href)}">
+    <span class="ut-tile-icon" aria-hidden="true">${tile.icon}</span>
+    <b>${esc(tile.title)}</b>
+    ${desc}
+    <span class="ut-checked"><i class="ut-dot ut-dot-${tile.zone}"></i>${esc(tile.label)}</span>
+  </button>`;
+}
+
+const SECTION_TITLES = {
+  entry: "Въезд",
+  link: "Связь",
+  insurance: "Страховка",
+  taxfree: "Tax free",
+};
+
 function renderCountry(state) {
   const slug = safeSlug(state.route.slug);
   const title = COUNTRY_TITLES[slug] || "Страна";
-  const matchPath = slug ? `/guide/${slug}/pay` : "/pay";
+  if (!countryHasFacts(slug)) {
+    return `${headerBar(title, true)}
+      <section class="ut-slot" data-slot="country" data-slug="${esc(slug)}">
+        ${gatheringCountryCard()}
+      </section>`;
+  }
+  const tiles = hubTiles(slug);
+  const cover = countryCover(slug);
+  const intro = hubIntro(guideRegionTitle(slug), tiles);
+  const coverHtml = cover ? `<p class="ut-cover">${esc(cover)}</p>` : "";
+  const introHtml = intro ? `<p class="ut-lead">${esc(intro)}</p>` : "";
+  const grid = tiles.map(hubTileHtml).join("");
   return `${headerBar(title, true)}
-    <section class="ut-slot" data-slot="country" data-slug="${esc(slug)}">
+    <section data-slot="country" data-slug="${esc(slug)}">
+      ${coverHtml}
+      ${introHtml}
+      <section class="ut-hub-card">
+        <h2 class="ut-block-title">Подойдут ли ваши способы оплаты?</h2>
+        <p class="ut-sub">Сопоставьте сохранённые способы с выбранной страной.</p>
+        <button type="button" class="ut-primary ut-inline-btn" data-shell="route" data-path="${esc(`/guide/${slug}/pay`)}">Сверить с моими способами</button>
+      </section>
       ${legend()}
-      <p class="ut-lead">Здесь появятся въезд, оплата, связь и транспорт. Сведения покажем с датой и годом.</p>
-      <h2 class="ut-block-title">Подойдут ли ваши способы оплаты?</h2>
-      <p class="ut-sub">Сопоставьте сохранённые способы с выбранной страной.</p>
-      <button type="button" class="ut-primary ut-inline-btn" data-shell="route" data-path="${esc(matchPath)}">Сверить с моими способами</button>
-      <button type="button" class="ut-secondary ut-inline-btn" data-shell="route" data-path="${esc(slug ? `/guide/${slug}/transport` : "/guide")}">Транспорт</button>
+      <div class="ut-tiles ut-hub-tiles" data-slot="country-tiles">${grid}</div>
+      <button type="button" class="ut-primary ut-save" data-shell="save-open" data-section="hub">🔖 Сохранить страну</button>
+      <p class="ut-caption">Выберите разделы и поездку</p>
+    </section>`;
+}
+
+function renderCountrySection(state) {
+  const slug = safeSlug(state.route.slug);
+  const key = sectionKey(state.route.section);
+  const title = SECTION_TITLES[key] || "Раздел";
+  const facts = visibleSectionFacts(slug, key);
+  const body = facts.length ? sectionFactLines(facts) : gatheringCountryCard();
+  return `${headerBar(title, true)}
+    <section class="ut-slot" data-slot="country-section" data-section="${esc(key)}" data-slug="${esc(slug)}">
+      ${body}
     </section>`;
 }
 
@@ -917,11 +989,28 @@ function latestMemo(state) {
   return null;
 }
 
+function memoDate(value) {
+  const iso = formatDotDate(value);
+  if (iso) return iso;
+  const text = String(value || "").trim();
+  if (/^\d{2}\.\d{2}\.\d{4}$/.test(text)) return text;
+  return "";
+}
+
 function chatDetail(state) {
   const memo = latestMemo(state);
   if (!memo) return "Памятки поездки появятся здесь";
-  const when = memo.created || memo.stay || "";
-  return `${esc(memo.title || "Памятка")} · ${esc(when)}`;
+  const when = memoDate(memo.created || "");
+  const title = esc(memo.title || "Памятка");
+  const dated = when ? `${title} · ${esc(when)}` : title;
+  return `${dated} · прислать свежую версию`;
+}
+
+function tripsDetail(state) {
+  const trips = state.trips || [];
+  if (!trips.length) return "Пока нет поездок";
+  if (latestMemo(state)) return "Оставить отзыв о памятке";
+  return "";
 }
 
 function renderProfile(state) {
@@ -943,11 +1032,11 @@ function renderProfile(state) {
       ${passportRow}
       ${payRow}
       ${row("📄 Отправлено в чат", chatDetail(state), "/chat")}
-      ${row("🧳 Мои поездки", "Оставить отзыв о памятке", "/trips", "ut-linkish-text")}
+      ${row("🧳 Мои поездки", tripsDetail(state), "/trips", tripsDetail(state) === "Оставить отзыв о памятке" ? "ut-linkish-text" : "")}
       ${loyaltyRow}
-      ${passport
-        ? row("🏆 Достижения", "Отзывы и находки — когда захотите", "/achievements")
-        : row("🏆 Достижения", "Отзывы и находки — когда захотите. Часть наград пока недоступна без данных профиля", "/achievements", "ut-hint")}
+      ${(!passport && !payments.length && !loyalty.length)
+        ? row("🏆 Достижения", "Отзывы и находки — когда захотите. Часть наград пока недоступна без данных профиля", "/achievements", "ut-hint")
+        : row("🏆 Достижения", "Отзывы и находки — когда захотите", "/achievements")}
       ${row("⚙️ Настройки", "Язык, валюта, уведомления", "/settings")}
     </div>`;
 }
@@ -1162,7 +1251,7 @@ function walletCard(state, card, open) {
     : "";
   const warn = cardLooksTypical(card.number)
     ? ""
-    : `<div class="ut-warnbox">Номер не похож на типовой для этой программы — проверьте. <button type="button" class="ut-inline-link" data-shell="loyalty-edit" data-id="${esc(card.id)}">Изменить</button></div>`;
+    : `<div class="ut-warnbox">Проверьте номер: обычно в нём от 8 до 16 цифр <button type="button" class="ut-inline-link" data-shell="loyalty-edit" data-id="${esc(card.id)}">Изменить</button></div>`;
   const note = card.note ? `<p class="ut-card-note">${esc(card.note)}</p>` : "";
   const body = open
     ? `<div class="ut-wcard-body">
@@ -1300,6 +1389,7 @@ function renderScreen(state) {
   if (name === "pay-add") return renderPayAdd(state);
   if (name === "pay-experience") return renderPayExperience(state);
   if (name === "country-pay") return renderCountryPay(state);
+  if (name === "country-section") return renderCountrySection(state);
   if (name === "guide") return renderGuide(state);
   if (name === "country") return renderCountry(state);
   if (name === "profile") return renderProfile(state);
