@@ -226,7 +226,11 @@ def test_route_model_rows_follow_the_json():
     measurements = build_measurement_rows()
     visa = next(row for row in measurements if row["source_key"] == "china_visa_free_days")
     assert visa["value_num"] == 30
-    assert visa["source_url"].startswith("https://www.mfa.gov.cn/")
+    notice = "https://cs.mfa.gov.cn/zyxx/202612/t20261201_12070696.html"
+    assert visa["source_url"] == notice
+    until = next(row for row in measurements if row["source_key"] == "china_visa_free_until")
+    assert until["value_text"] == "2028-12-31"
+    assert until["source_url"] == notice
     gap = next(row for row in measurements if row["source_key"] == "pek_pkx_transfer_minutes")
     assert gap["gap"] is True
     assert gap["statement"].startswith("Сколько минут")

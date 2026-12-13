@@ -102,20 +102,23 @@ def test_seed_counts_and_idempotent_keys():
     assert [row["source_key"] for row in first] == [row["source_key"] for row in second]
     assert len(_upsert(first + second)) == len(first)
     summary = count_summary(first)
-    assert summary["rows"] == 285  # -2: translator facts removed (2026-12-03)
+    assert summary["rows"] == 287  # +2: China registration, UAE insurance (2026-12-13)
     assert summary["steps"] == 67  # -1: step:tbc_georgia:2 removed
     assert summary["box"] == 8
     assert summary["by_country"] == {
-        "china": 86,
+        "china": 87,  # +1 registration fact
         "georgia": 87,  # -2 translator facts
         "hong_kong": 19,
         "thailand": 24,
         "turkey": 44,
-        "uae": 25,
+        "uae": 26,  # +1 insurance fact
     }
-    assert summary["by_zone"] == {"green": 93, "red": 23, "yellow": 169}  # UnionPay: 5 green→yellow; -2 yellow translator
-    assert summary["by_status"] == {"active": 253, "gap": 13, "outdated": 17, "refuted": 2}  # -2 translator
-    assert summary["rows"] == 210 + 67 + 8
+    # +1 green (China registration). +1 yellow (UAE insurance).
+    # Georgia timing rows stay yellow in the DB: owner check, not an official source.
+    assert summary["by_zone"] == {"green": 94, "red": 23, "yellow": 170}
+    # Thailand local account: active → gap. Georgia checklist plan: outdated → active. +2 new active.
+    assert summary["by_status"] == {"active": 255, "gap": 14, "outdated": 16, "refuted": 2}
+    assert summary["rows"] == 212 + 67 + 8
 
 
 def test_zone_rule_not_point_score():

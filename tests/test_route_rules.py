@@ -54,7 +54,9 @@ def test_route_score_uses_the_guide_formula():
         "reports": fact.get("reports") or 0,
     }
     resolved = resolve_zone(probed, config=TRUST_CONFIG, as_of=AS_OF, forecast=False)
-    assert resolved["age_days"] == (AS_OF - date(2026, 5, 20)).days
+    # The 30-day rule now cites the 01.12.2026 notice. This suite's as_of is
+    # 18.10.2026, so the notice date is in the future and freshness stays at 0.
+    assert resolved["age_days"] == (AS_OF - date(2026, 12, 1)).days
     assert resolved["score_breakdown"] == {"source": 50, "freshness": 0, "agreement": 20}
     assert fact["score_breakdown"] == resolved["score_breakdown"]
     assert fact["zone"] == resolved["zone"] == "yellow"
