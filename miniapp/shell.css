@@ -1595,4 +1595,11 @@ button.ut-tile {
   line-height: 1.4;
 }
 .ut-offer-any { margin: 4px 0 0; font-size: 12px; font-weight: 700; color: #5b6475; }
+.ut-offer-card .ut-offer-ad {
+  margin: 6px 0 0;
+  color: #8a8494;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+}
 .ut-offer-details { margin: 6px 0 0; color: #5b6475; font-size: 12px; line-height: 1.45; }

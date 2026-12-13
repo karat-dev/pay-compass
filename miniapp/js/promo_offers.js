@@ -18,6 +18,25 @@ export const OFFER_TYPES = [
 
 export const OFFER_TYPE_IDS = new Set(OFFER_TYPES.map((item) => item.id));
 
+/** Официальная пометка рекламодателя из кабинета Travelpayouts. Ключ — brand. */
+export const ADVERTISERS = {
+  "Яндекс Путешествия": "Реклама. ООО «Яндекс Вертикали». ИНН 7736207543",
+  "Avito Путешествия": "Реклама. ООО «КЕХ еКоммерц». ИНН 7710668349",
+  "Level.Travel": "Реклама. ООО «АКАДЕМИЯ СЕРВИСА». ИНН 3702175896",
+  "Туту": "Реклама. ООО «Новые Туристические Технологии». ИНН 7724929270",
+  "Отелло": "Реклама. Общество с ограниченной ответственностью \"ДубльГИС\". ИНН 5405276278",
+  "Kiwitaxi": "Реклама. IT Travel LP. ИНН SL024264",
+  "AirHelp": "Реклама. AirHelp Germany GmbH. ИНН DE320095320",
+  "Aviasales": "Реклама. Go Travel Un Limited. ИНН 9909520797",
+};
+
+export function advertiserLabel(brand, erid) {
+  const known = ADVERTISERS[String(brand || "")];
+  const head = known || `Реклама · ${brand || ""}`;
+  const id = String(erid || "");
+  return id ? `${head} · erid: ${id}` : head;
+}
+
 const COUNTRY_LABEL = {
   AE: "ОАЭ",
   EG: "Египет",
@@ -344,7 +363,7 @@ export function renderOffersBody(state) {
         <span class="ut-offer-copy">${esc(item.line)}</span>
       </button>
       ${broad}
-      <p class="ut-fine">Реклама · ${esc(item.brand)} · erid: ${esc(item.erid)}</p>
+      <p class="ut-offer-ad">${esc(advertiserLabel(item.brand, item.erid))}</p>
       ${details}
       ${go}
     </article>`;

@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { backTarget, parseShellRoute } from "../miniapp/js/shell_router.js";
 import { DEMO_TRIP, renderShell, shellState } from "../miniapp/js/shell_screens.js";
 import {
+  ADVERTISERS,
   OFFERS,
   activeOffers,
+  advertiserLabel,
   countryChoices,
   countryOffersLine,
   offersCountPhrase,
@@ -110,7 +112,34 @@ assert.equal(countryOffersLine("china", "2027-04-01"), null);
 const all = screen("#/offers");
 assert.equal(offerIds(all)[0], "05");
 assert.equal(all.includes(">Авиа<"), false);
-assert.match(all, /Реклама · Яндекс Путешествия · erid: 2VtzqvpLetW/);
+assert.match(all, /Реклама\. ООО «Яндекс Вертикали»\. ИНН 7736207543 · erid: 2VtzqvpLetW/);
+const brands = new Set(OFFERS.map((item) => item.brand));
+for (const brand of brands) {
+  assert.equal(typeof ADVERTISERS[brand], "string", brand);
+  assert.match(ADVERTISERS[brand], /^Реклама\./, brand);
+}
+assert.equal(ADVERTISERS.Aviasales, "Реклама. Go Travel Un Limited. ИНН 9909520797");
+assert.equal(advertiserLabel("Чужой бренд", "XYZ"), "Реклама · Чужой бренд · erid: XYZ");
+assert.equal(
+  advertiserLabel("Отелло", "2VtzqwfGFBt"),
+  "Реклама. Общество с ограниченной ответственностью \"ДубльГИС\". ИНН 5405276278 · erid: 2VtzqwfGFBt",
+);
+const fallback = screen("#/offers", {
+  offers: [{
+    id: "zz",
+    brand: "Чужой бренд",
+    value: "−1 ₽",
+    line: "тест",
+    details: "тест",
+    type: "hotel",
+    countries: [],
+    validFrom: "2026-01-01",
+    until: "2026-12-31",
+    url: "https://example.com/x?erid=XYZ",
+    erid: "XYZ",
+  }],
+});
+assert.match(fallback, /Реклама · Чужой бренд · erid: XYZ/);
 assert.match(all, /data-shell="offer-link"/);
 assert.match(all, /https:\/\/yandex\.tpk\.lv\/EDalCAu1\?erid=2VtzqvpLetW/);
 
