@@ -42,11 +42,12 @@ WHERE source_key IN (
 );
 
 -- Items 8 and 9: owner check 25.10.2026, «на следующий рабочий день».
--- The row is active. DB zone stays yellow: the check is the owner's own,
--- not an official source. verified_by records the owner.
+-- Owner decision 14.12.2026: zone is green, same as the fact-check report.
+-- verified_by and checked_at stay the owner's check. Source kind is unchanged,
+-- so the public stamp stays the date, not «сверено».
 UPDATE public.guide_facts
 SET status = 'active',
-    zone = 'yellow',
+    zone = 'green',
     checked_at = '2026-10-25'::date,
     verified_by = 'owner',
     decision_needed = NULL,

@@ -114,8 +114,8 @@ def test_seed_counts_and_idempotent_keys():
         "uae": 26,  # +1 insurance fact
     }
     # +1 green (China registration). +1 yellow (UAE insurance).
-    # Georgia timing rows stay yellow in the DB: owner check, not an official source.
-    assert summary["by_zone"] == {"green": 94, "red": 23, "yellow": 170}
+    # Georgia timing rows (checklist facts[1], local_card[0]) are green: owner decision 14.12.2026.
+    assert summary["by_zone"] == {"green": 96, "red": 23, "yellow": 168}
     # Thailand local account: active → gap. Georgia checklist plan: outdated → active. +2 new active.
     assert summary["by_status"] == {"active": 255, "gap": 14, "outdated": 16, "refuted": 2}
     assert summary["rows"] == 212 + 67 + 8
