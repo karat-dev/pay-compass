@@ -2,6 +2,15 @@
   "marker": "765617",
   "project_id": "PLACEHOLDER_TRAVELPAYOUTS_PROJECT_ID",
   "disclosure": "партнёрская ссылка",
+  "aviasales": {
+    "base": "https://tp.media/r",
+    "campaign_id": "100",
+    "erid": "2VtzqvzaupR",
+    "p": "4114",
+    "trs": "563800",
+    "search": "https://www.aviasales.ru/search/{origin}{date}{destination}1",
+    "note": "Проект Telegram в Travelpayouts. Обёртка Links API (trs 563800). Внутренний URL Aviasales без своего marker."
+  },
   "partners": {
     "kiwitaxi": {
       "label": "KiwiTaxi",

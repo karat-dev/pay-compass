@@ -31,7 +31,7 @@ from database.knowledge_base import (
     public_source_url,
     user_visible_fact,
 )
-from database.partners import disclosure, public_offers
+from database.partners import aviasales_partner_url, aviasales_public, aviasales_target, disclosure, public_offers
 from database.routes import AVIASALES_MARKER, ROUTES, get_route, lead_lines, section_buttons, tickets_url
 from texts.privacy_policy import PRIVACY_POLICY_TEXT
 
@@ -364,6 +364,15 @@ def _public_instructions() -> Dict[str, Any]:
     return public
 
 
+def _miniapp_ticket_url(url: Optional[str]) -> Optional[str]:
+    if not url:
+        return url
+    target = aviasales_target(url)
+    if not target:
+        return url
+    return aviasales_partner_url(target, sub_id="miniapp_route")
+
+
 def _public_route(route_id: str = "mow_hkg_via_pek") -> Dict[str, Any]:
     route = get_route(route_id)
     partner_urls = {offer["url"] for offer in public_offers()}
@@ -435,8 +444,11 @@ def _public_route(route_id: str = "mow_hkg_via_pek") -> Dict[str, Any]:
         "airlines": route.get("airlines") if "airlines" in route else airlines,
         "airline_gap": route.get("airline_gap") or "",
         "lead_facts": lead_facts,
-        "tickets_url": tickets_url(route),
-        "ticket_links": list(route.get("ticket_links") or []),
+        "tickets_url": _miniapp_ticket_url(tickets_url(route)),
+        "ticket_links": [
+            {**link, "url": _miniapp_ticket_url(link["url"])}
+            for link in (route.get("ticket_links") or [])
+        ],
         "marker": AVIASALES_MARKER,
         "departure_city_id": route.get("departure_city_id") or "",
         "destination_slug": route.get("destination_slug") or "",
@@ -540,6 +552,7 @@ def build_catalog() -> Dict[str, Any]:
         "instructions": instructions,
         "routes": [_public_route(route_id) for route_id in ROUTES],
         "tickets_marker": AVIASALES_MARKER,
+        "aviasales": aviasales_public(),
         "section_keys": list(SECTION_KEYS),
         "partner_note": disclosure(),
         "offers": public_offers(),

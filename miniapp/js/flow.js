@@ -37,15 +37,34 @@ export function routeForTrip(routes, trip) {
   )) || null;
 }
 
-export function searchTicketsUrl({ origin, destination, depart, marker }) {
+export function searchTicketsUrl({ origin, destination, depart, partner, subId }) {
   if (!/^[A-Z]{3}$/.test(origin || "") || !/^[A-Z]{3}$/.test(destination || "")) return "";
-  if (!/^\d+$/.test(String(marker || ""))) return "";
+  const link = partner || {};
+  const marker = String(link.marker || "");
+  const sub = String(subId || "");
+  if (!/^\d+$/.test(marker) || !/^[a-z0-9_]+$/.test(sub)) return "";
+  const fields = ["base", "campaign_id", "erid", "p", "trs", "search"];
+  if (fields.some((key) => typeof link[key] !== "string" || link[key] === "")) return "";
+  const template = link.search;
+  if (template.includes("{marker}") || template.includes("marker=")) return "";
+  if (!template.includes("{origin}") || !template.includes("{date}") || !template.includes("{destination}")) return "";
   let date = "";
   if (depart && /^\d{4}-\d{2}-\d{2}$/.test(depart)) {
     const [, month, day] = depart.split("-");
     date = `${day}${month}`;
   }
-  return `https://www.aviasales.ru/search/${origin}${date}${destination}1?marker=${marker}`;
+  const search = template.replace("{origin}", origin).replace("{date}", date).replace("{destination}", destination);
+  const pairs = [
+    ["campaign_id", link.campaign_id],
+    ["erid", link.erid],
+    ["marker", marker],
+    ["p", link.p],
+    ["sub_id", sub],
+    ["trs", link.trs],
+    ["u", search],
+  ];
+  const query = pairs.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join("&");
+  return `${link.base}?${query}`;
 }
 
 export function beginIntroReplay(state) {

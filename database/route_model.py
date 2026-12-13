@@ -14,7 +14,7 @@ from database.knowledge_base import (
     is_gap,
     normalize_fact,
 )
-from database.partners import marker
+from database.partners import aviasales_partner_url
 from database.trust_zones import fact_moment, lowest_zone, zone_rank
 
 MODEL_DIR = Path(__file__).with_name("data") / "route_model"
@@ -566,7 +566,6 @@ def build_routes(
     measurements = measurements if measurements is not None else _load("measurements.json")
     definitions = definitions if definitions is not None else _load("routes.json")
     as_of = _as_of(rules)
-    travel_marker = marker()
     cards = []
     for route in definitions:
         built: Dict[str, Dict[str, Any]] = {}
@@ -583,14 +582,14 @@ def build_routes(
         airline = _resolve(route["airline_fact"], measurements, built, rules, as_of)
         ticket_links = []
         for ticket in route["tickets"]:
+            search = rules["ticket_url"].format(
+                origin=route["origin_iata"],
+                date="{DDMM}",
+                destination=ticket["destination"],
+            )
             ticket_links.append({
                 "label": ticket["label"],
-                "url": rules["ticket_url"].format(
-                    origin=route["origin_iata"],
-                    date="{DDMM}",
-                    destination=ticket["destination"],
-                    marker=travel_marker,
-                ),
+                "url": aviasales_partner_url(search, sub_id="bot_route"),
             })
         keyboard = []
         for link in ticket_links:
