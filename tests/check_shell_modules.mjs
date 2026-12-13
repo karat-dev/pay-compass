@@ -46,7 +46,7 @@ import {
   revokedPersonal,
 } from "../miniapp/js/profile_flow.js";
 import { GATHERING_COUNTRY_TEXT } from "../miniapp/js/gathering.js";
-import { filterPromos, promoIsCurrent, promoStamp, PROMOS } from "../miniapp/js/promo_catalog.js";
+import { filterPromos, promoIsCurrent, promoStamp, renderHomePromo, PROMOS } from "../miniapp/js/promo_catalog.js";
 import { countryHasFacts, hubTiles, sectionStamp } from "../miniapp/js/country_hub.js";
 import { parseShellRoute, backTarget, readTripForm, readTripEdit } from "../miniapp/js/shell_router.js";
 import { renderShell, shellState, formatStay, DEMO_TRIP } from "../miniapp/js/shell_screens.js";
@@ -1520,15 +1520,15 @@ const promoScreen = renderShell(shellState({
   trips: [DEMO_TRIP],
   promoKind: "all",
 }));
-assert.match(promoScreen, /Яндекс Путешествия/);
-assert.match(promoScreen, /31\.03\.2027/);
+assert.equal(promoScreen.includes("Яндекс Путешествия"), false);
+assert.equal(promoScreen.includes("SHARJAH26"), false);
+assert.equal(promoScreen.includes("31.03.2027"), false);
 assert.match(promoScreen, /30\.06\.2027/);
 assert.match(promoScreen, /Пример, не сверено\. Оплаты здесь нет\./);
 assert.equal(promoScreen.includes("Новый пользователь"), false);
 assert.equal(promoScreen.includes("вы: новый"), false);
 assert.match(promoScreen, /только новым/);
-assert.match(promoScreen, /Показать промокод/);
-assert.equal((promoScreen.match(/Показать промокод/g) || []).length, 1);
+assert.equal(promoScreen.includes("Показать промокод"), false);
 const esim = renderShell(shellState({
   route: parseShellRoute("#/promo"),
   promoKind: "esim",
@@ -1624,16 +1624,22 @@ assert.equal(promoStamp({ zone: "green", checked: "2026-11-02" }).label, "све
 assert.equal(promoStamp({ zone: "green", checked: "" }).label, "не сверено");
 
 const homeBanner = renderShell(shellState({ route: parseShellRoute("#/home"), trips: [DEMO_TRIP] }));
-assert.match(homeBanner, /до 31\.03\.2027/);
+assert.match(homeBanner, /до 30\.06\.2027/);
 assert.match(homeBanner, /не сверено/);
+assert.equal(homeBanner.includes("SHARJAH26"), false);
+assert.equal(homeBanner.includes("Яндекс Путешествия"), false);
 assert.equal(homeBanner.includes("сверено 01.11.2026"), false);
 assert.equal(homeBanner.includes("до 30 ноября 2026"), false);
 const homeCode = renderShell(shellState({
   route: parseShellRoute("#/home"),
   openPromos: { yandex: true },
 }));
-assert.match(homeCode, /Пример промокода: SHARJAH26/);
-assert.match(homeCode, /Скрыть промокод/);
+assert.equal(homeCode.includes("SHARJAH26"), false);
+assert.equal(homeCode.includes("Пример промокода"), false);
+const homeEmpty = renderHomePromo(shellState({ route: parseShellRoute("#/home") }), []);
+assert.equal(homeEmpty, "");
+assert.equal(homeEmpty.includes("ut-promo"), false);
+assert.equal(homeEmpty.includes("Партнёр"), false);
 
 const chinaHub = renderShell(shellState({ route: parseShellRoute("#/guide/china") }));
 assert.match(chinaHub, /Материковый Китай\. Гонконг — отдельная страница\./);

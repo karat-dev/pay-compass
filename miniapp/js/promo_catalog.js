@@ -15,23 +15,6 @@ export const PROMO_FOOT = "Пример, не сверено. Оплаты зд�
 
 export const PROMOS = [
   {
-    id: "yandex",
-    service: "Яндекс Путешествия",
-    value: "25%",
-    kind: "stay",
-    line: "Жильё в Шардже",
-    until: "2027-03-31",
-    audience: "для всех",
-    places: ["шардж", "оаэ"],
-    code: "SHARJAH26",
-    zone: "yellow",
-    checked: "",
-    mark: "Я",
-    bannerLine: "На жильё в эмирате Шарджа",
-    bannerValue: "−25%",
-    limitNote: "Скидка до 3 000 ₽ · только первые 350",
-  },
-  {
     id: "avito",
     service: "Avito Путешествия",
     value: "1 500 ₽",
@@ -137,8 +120,8 @@ function promoOpen(state, id) {
   return Boolean(map && map[id]);
 }
 
-export function renderHomePromo(state) {
-  const promo = bannerPromo(PROMOS);
+export function renderHomePromo(state, promos = PROMOS) {
+  const promo = bannerPromo(promos);
   if (!promo) return "";
   const stamp = promoStamp(promo);
   const until = dotDate(promo.until);
