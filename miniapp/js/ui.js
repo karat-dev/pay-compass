@@ -64,10 +64,10 @@ export function factMeta(fact) {
   const estimate = fact.date_estimated ? " (дата ориентировочная)" : "";
   const volatility = volatilitySuffix(fact);
   if (fact.hidden) {
-    return fact.date ? `Непроверено, проверено ${fact.date}${volatility}` : `Непроверено${volatility}`;
+    return fact.date ? `Непроверено, сверено ${fact.date}${volatility}` : `Непроверено${volatility}`;
   }
-  if (fact.date) return `Проверено: ${fact.date}${estimate}${volatility}`;
-  return `Даты проверки нет${volatility}`;
+  if (fact.date) return `Сверено ${fact.date}${estimate}${volatility}`;
+  return `Даты сверки нет${volatility}`;
 }
 
 export function countryBySlug(catalog, slug) {
