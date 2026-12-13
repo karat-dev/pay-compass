@@ -34,6 +34,9 @@ export function parseShellRoute(hash) {
   if (head === "guide" && parts[1] && parts[2] === "transport") {
     return transportRoute("guide", parts[1], parts.slice(3));
   }
+  if (head === "guide" && parts[1] && COUNTRY_SECTIONS.has(parts[2]) && !parts[3]) {
+    return { name: "country-section", tab: "guide", inner: true, slug: parts[1], section: parts[2] };
+  }
   if (head === "guide" && parts[1]) {
     return { name: "country", tab: "guide", inner: true, slug: parts[1] };
   }
@@ -68,6 +71,7 @@ export function parseShellRoute(hash) {
   return { name: "home", tab: "home", inner: false, slug: "" };
 }
 
+const COUNTRY_SECTIONS = new Set(["entry", "link", "insurance", "tax-free"]);
 const TRANSPORT_SECTIONS = new Set(["taxi", "metro", "buses", "card", "rental", "transfers"]);
 
 function transportRoute(tab, slug, rest) {
@@ -94,7 +98,7 @@ export function backTarget(route) {
   if (route.name === "trip-transport") return "/trip";
   if (route.name === "trip-transport-section" || route.name === "trip-transport-transfer") return "/trip/transport";
   if (route.name === "country" || route.name === "loyalty-ref") return "/guide";
-  if (route.name === "country-pay") return `/guide/${route.slug || ""}`;
+  if (route.name === "country-pay" || route.name === "country-section") return `/guide/${route.slug || ""}`;
   if (route.name === "loyalty-add") return "/loyalty";
   if (route.name === "pay-add" || route.name === "pay-experience") return "/pay";
   if (route.name === "promo") return "/home";
@@ -102,6 +106,7 @@ export function backTarget(route) {
     if (route.section === "transport" && route.tab === "guide" && route.slug) return `/guide/${route.slug}/transport`;
     if (route.section === "transport") return "/trip/transport";
     if (route.section === "pay") return "/trip/pay";
+    if (route.tab === "guide" && route.slug) return `/guide/${route.slug}`;
     return "/trip";
   }
   if (route.inner && route.tab === "profile") return "/profile";

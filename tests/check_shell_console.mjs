@@ -583,7 +583,7 @@ async function exerciseMemo(client) {
   await evaluate(client, `document.querySelector(".ut-nav [data-path='/home']").click()`);
   await waitFor(client, `document.querySelector("[data-path='/promo']") ? "promo" : ""`);
   await evaluate(client, `document.querySelector("[data-path='/promo']").click()`);
-  await waitFor(client, `document.body.innerText.includes("Яндекс Путешествия") && document.body.innerText.includes("30.11.2026") ? "cards" : ""`);
+  await waitFor(client, `document.body.innerText.includes("Яндекс Путешествия") && document.body.innerText.includes("31.03.2027") ? "cards" : ""`);
   await assertNoOverflow(client, "promo");
   await evaluate(client, `document.querySelector("[data-shell='promo-kind'][data-id='esim']").click()`);
   await waitFor(client, `document.body.innerText.includes("нет промокодов eSIM") ? "empty" : ""`);
