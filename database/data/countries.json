@@ -670,11 +670,11 @@
               "status_derived_from": "zone"
             },
             {
-              "text": "UnionPay для карт РФ: лимит снятия 50 000 ¥/день, 500 000 ¥/год.",
-              "status": "confirmed",
-              "checked_at": "2026-10-13",
-              "source": "https://www.rshb.ru/ (PDF «Информация о доступности сети приёма карт UnionPay в мире»)",
-              "source_type": "official",
+              "text": "У UnionPay для карт российских банков за рубежом потолок снятия — 50 000 ¥ в день и 500 000 ¥ в год (с 21.12.2022). Ваш банк или банкомат может разрешить меньше.",
+              "status": "unconfirmed",
+              "checked_at": "2026-12-03",
+              "source": "https://www.rshb.ru/business/business-cards/debit-unionpay",
+              "source_type": "media",
               "needs_owner_check": false,
               "decision_needed": null,
               "unknown_zone": null,
@@ -682,21 +682,20 @@
               "refuted": false,
               "agreement": "agree",
               "fact_type": "fact",
-              "source_kind": "official",
+              "source_kind": "media",
               "reports": 0,
-              "source_date": "2026-10-13",
-              "date_estimated": true,
-              "date_basis": "наш снимок PDF; дата документа не указана",
+              "source_date": "2024-02-22",
+              "date_estimated": false,
               "source_user_facing": true,
-              "score": 100,
-              "zone": "green",
+              "score": 65,
+              "zone": "yellow",
               "score_breakdown": {
-                "source": 50,
+                "source": 15,
                 "freshness": 30,
                 "agreement": 20
               },
-              "date_verified": "2026-10-13",
-              "reason": "источник official=50; свежесть 1 дн. (дата оценочная)=30; согласованность ок=20. Дата: наш снимок PDF; дата документа не указана",
+              "date_verified": "2026-12-03",
+              "reason": "источник media=15; свежесть 1 дн.=30; согласованность ок=20. Дата: страница банка; дата документа 22.02.2024.",
               "status_derived_from": "zone"
             },
             {
@@ -1311,16 +1310,16 @@
                   "score": 50
                 },
                 {
-                  "text": "UnionPay для карт РФ: лимит снятия 50 000 ¥/день, 500 000 ¥/год.",
-                  "zone": "green",
-                  "score": 100
+                  "text": "У UnionPay для карт российских банков за рубежом потолок снятия — 50 000 ¥ в день и 500 000 ¥ в год (с 21.12.2022). Ваш банк или банкомат может разрешить меньше.",
+                  "zone": "yellow",
+                  "score": 65
                 }
               ],
               "zone": "yellow",
               "score": null,
               "score_breakdown": null,
               "date_verified": "2026-10-13",
-              "reason": "совет; зона = наихудшая из опор: yellow(50), green(100)",
+              "reason": "совет; зона = наихудшая из опор: yellow(50), yellow(65)",
               "status_derived_from": "advice_supports",
               "source_user_facing": false
             }
@@ -1582,11 +1581,11 @@
               "status_derived_from": "zone"
             },
             {
-              "text": "UnionPay для карт РФ: лимит снятия 50 000 ¥/день, 500 000 ¥/год.",
-              "status": "confirmed",
-              "checked_at": "2026-10-13",
-              "source": "https://www.rshb.ru/ (PDF «Информация о доступности сети приёма карт UnionPay в мире»)",
-              "source_type": "official",
+              "text": "У UnionPay для карт российских банков за рубежом потолок снятия — 50 000 ¥ в день и 500 000 ¥ в год (с 21.12.2022). Ваш банк или банкомат может разрешить меньше.",
+              "status": "unconfirmed",
+              "checked_at": "2026-12-03",
+              "source": "https://www.rshb.ru/business/business-cards/debit-unionpay",
+              "source_type": "media",
               "needs_owner_check": false,
               "decision_needed": null,
               "unknown_zone": null,
@@ -1594,21 +1593,20 @@
               "refuted": false,
               "agreement": "agree",
               "fact_type": "fact",
-              "source_kind": "official",
+              "source_kind": "media",
               "reports": 0,
-              "source_date": "2026-10-13",
-              "date_estimated": true,
-              "date_basis": "наш снимок PDF; дата документа не указана",
+              "source_date": "2024-02-22",
+              "date_estimated": false,
               "source_user_facing": true,
-              "score": 100,
-              "zone": "green",
+              "score": 65,
+              "zone": "yellow",
               "score_breakdown": {
-                "source": 50,
+                "source": 15,
                 "freshness": 30,
                 "agreement": 20
               },
-              "date_verified": "2026-10-13",
-              "reason": "источник official=50; свежесть 1 дн. (дата оценочная)=30; согласованность ок=20. Дата: наш снимок PDF; дата документа не указана",
+              "date_verified": "2026-12-03",
+              "reason": "источник media=15; свежесть 1 дн.=30; согласованность ок=20. Дата: страница банка; дата документа 22.02.2024.",
               "status_derived_from": "zone"
             },
             {
@@ -2195,11 +2193,11 @@
               "status_derived_from": "zone"
             },
             {
-              "text": "UnionPay для карт РФ: лимит снятия 50 000 ¥/день, 500 000 ¥/год.",
-              "status": "confirmed",
-              "checked_at": "2026-10-13",
-              "source": "https://www.rshb.ru/ (PDF «Информация о доступности сети приёма карт UnionPay в мире»)",
-              "source_type": "official",
+              "text": "У UnionPay для карт российских банков за рубежом потолок снятия — 50 000 ¥ в день и 500 000 ¥ в год (с 21.12.2022). Ваш банк или банкомат может разрешить меньше.",
+              "status": "unconfirmed",
+              "checked_at": "2026-12-03",
+              "source": "https://www.rshb.ru/business/business-cards/debit-unionpay",
+              "source_type": "media",
               "needs_owner_check": false,
               "decision_needed": null,
               "unknown_zone": null,
@@ -2207,21 +2205,20 @@
               "refuted": false,
               "agreement": "agree",
               "fact_type": "fact",
-              "source_kind": "official",
+              "source_kind": "media",
               "reports": 0,
-              "source_date": "2026-10-13",
-              "date_estimated": true,
-              "date_basis": "наш снимок PDF; дата документа не указана",
+              "source_date": "2024-02-22",
+              "date_estimated": false,
               "source_user_facing": true,
-              "score": 100,
-              "zone": "green",
+              "score": 65,
+              "zone": "yellow",
               "score_breakdown": {
-                "source": 50,
+                "source": 15,
                 "freshness": 30,
                 "agreement": 20
               },
-              "date_verified": "2026-10-13",
-              "reason": "источник official=50; свежесть 1 дн. (дата оценочная)=30; согласованность ок=20. Дата: наш снимок PDF; дата документа не указана",
+              "date_verified": "2026-12-03",
+              "reason": "источник media=15; свежесть 1 дн.=30; согласованность ок=20. Дата: страница банка; дата документа 22.02.2024.",
               "status_derived_from": "zone"
             },
             {
@@ -2878,11 +2875,11 @@
               "status_derived_from": "zone"
             },
             {
-              "text": "UnionPay для карт РФ: лимит снятия 50 000 ¥/день, 500 000 ¥/год.",
-              "status": "confirmed",
-              "checked_at": "2026-10-13",
-              "source": "https://www.rshb.ru/ (PDF «Информация о доступности сети приёма карт UnionPay в мире»)",
-              "source_type": "official",
+              "text": "У UnionPay для карт российских банков за рубежом потолок снятия — 50 000 ¥ в день и 500 000 ¥ в год (с 21.12.2022). Ваш банк или банкомат может разрешить меньше.",
+              "status": "unconfirmed",
+              "checked_at": "2026-12-03",
+              "source": "https://www.rshb.ru/business/business-cards/debit-unionpay",
+              "source_type": "media",
               "needs_owner_check": false,
               "decision_needed": null,
               "unknown_zone": null,
@@ -2890,21 +2887,20 @@
               "refuted": false,
               "agreement": "agree",
               "fact_type": "fact",
-              "source_kind": "official",
+              "source_kind": "media",
               "reports": 0,
-              "source_date": "2026-10-13",
-              "date_estimated": true,
-              "date_basis": "наш снимок PDF; дата документа не указана",
+              "source_date": "2024-02-22",
+              "date_estimated": false,
               "source_user_facing": true,
-              "score": 100,
-              "zone": "green",
+              "score": 65,
+              "zone": "yellow",
               "score_breakdown": {
-                "source": 50,
+                "source": 15,
                 "freshness": 30,
                 "agreement": 20
               },
-              "date_verified": "2026-10-13",
-              "reason": "источник official=50; свежесть 1 дн. (дата оценочная)=30; согласованность ок=20. Дата: наш снимок PDF; дата документа не указана",
+              "date_verified": "2026-12-03",
+              "reason": "источник media=15; свежесть 1 дн.=30; согласованность ок=20. Дата: страница банка; дата документа 22.02.2024.",
               "status_derived_from": "zone"
             },
             {
@@ -3947,11 +3943,11 @@
               "status_derived_from": "zone"
             },
             {
-              "text": "UnionPay для карт РФ: лимит снятия 50 000 ¥/день, 500 000 ¥/год.",
-              "status": "confirmed",
-              "checked_at": "2026-10-13",
-              "source": "https://www.rshb.ru/ (PDF «Информация о доступности сети приёма карт UnionPay в мире»)",
-              "source_type": "official",
+              "text": "У UnionPay для карт российских банков за рубежом потолок снятия — 50 000 ¥ в день и 500 000 ¥ в год (с 21.12.2022). Ваш банк или банкомат может разрешить меньше.",
+              "status": "unconfirmed",
+              "checked_at": "2026-12-03",
+              "source": "https://www.rshb.ru/business/business-cards/debit-unionpay",
+              "source_type": "media",
               "needs_owner_check": false,
               "decision_needed": null,
               "unknown_zone": null,
@@ -3959,21 +3955,20 @@
               "refuted": false,
               "agreement": "agree",
               "fact_type": "fact",
-              "source_kind": "official",
+              "source_kind": "media",
               "reports": 0,
-              "source_date": "2026-10-13",
-              "date_estimated": true,
-              "date_basis": "наш снимок PDF; дата документа не указана",
+              "source_date": "2024-02-22",
+              "date_estimated": false,
               "source_user_facing": true,
-              "score": 100,
-              "zone": "green",
+              "score": 65,
+              "zone": "yellow",
               "score_breakdown": {
-                "source": 50,
+                "source": 15,
                 "freshness": 30,
                 "agreement": 20
               },
-              "date_verified": "2026-10-13",
-              "reason": "источник official=50; свежесть 1 дн. (дата оценочная)=30; согласованность ок=20. Дата: наш снимок PDF; дата документа не указана",
+              "date_verified": "2026-12-03",
+              "reason": "источник media=15; свежесть 1 дн.=30; согласованность ок=20. Дата: страница банка; дата документа 22.02.2024.",
               "status_derived_from": "zone"
             },
             {
@@ -4743,95 +4738,6 @@
               "reason": "совет; зона = наихудшая из опор: green(100)",
               "status_derived_from": "advice_supports",
               "source_user_facing": false
-            },
-            {
-              "text": "Обычно говорят по-грузински и по-английски; по-русски — не везде, держите переводчик.",
-              "status": "unconfirmed",
-              "checked_at": "2026-10-18",
-              "source": "https://yandex.com.ge/maps/org/tbc_bank/62876197993/reviews/",
-              "source_type": "наш опыт (владелец + сестра, 14–16.07.2026)",
-              "needs_owner_check": false,
-              "decision_needed": null,
-              "unknown_zone": null,
-              "verified_by_us": false,
-              "own_date": "2026-07-16",
-              "refuted": false,
-              "agreement": "agree",
-              "fact_type": "fact",
-              "volatility_class": "bank_procedure",
-              "source_kind": "traveler",
-              "reports": 1,
-              "source_date": "2026-09-29",
-              "date_estimated": true,
-              "date_basis": "Личный опыт владельца 14–16.07.2026. Дата карточки — дата внешнего подтверждения, сверенного 2026-10-18.",
-              "source_user_facing": true,
-              "score": 65,
-              "zone": "yellow",
-              "score_breakdown": {
-                "source": 15,
-                "freshness": 30,
-                "agreement": 20
-              },
-              "date_verified": "2026-09-29",
-              "reason": "источник traveler=15; свежесть 19 дн.=30; согласованность ок=20. Класс bank_procedure. Личный опыт 14–16.07.2026; внешние источники сверены 2026-10-18.",
-              "status_derived_from": "zone",
-              "confirmations": [
-                {
-                  "url": "https://assets.eu.ctfassets.net/psnuheg7hu1m/2uqQVC1c5zrUQiKUaVbaDT/8e41569996a1a31ec2e9b1aa289e29d4/Agreement_on_Carrying_out_Banking_Operations_for_Individuals_ENG.pdf",
-                  "date": null,
-                  "type": "official",
-                  "verdict": "partial",
-                  "outlet": "assets.eu.ctfassets.net",
-                  "note": "Договор: общение на английском, если не договорились иначе."
-                },
-                {
-                  "url": "https://yandex.com.ge/maps/org/tbc_bank/62876197993/reviews/",
-                  "date": "2026-08-20",
-                  "type": "independent",
-                  "verdict": "confirms",
-                  "outlet": "yandex.com.ge",
-                  "note": "Общение только на грузинском или английском (20.08).",
-                  "person": "R K",
-                  "date_estimated": true
-                },
-                {
-                  "url": "https://yandex.com.ge/maps/org/tbc_bank/62876197993/reviews/",
-                  "date": "2026-09-29",
-                  "type": "independent",
-                  "verdict": "confirms",
-                  "outlet": "yandex.com.ge",
-                  "note": "Говорят по-английски (29.09).",
-                  "person": "Али Кит",
-                  "date_estimated": true
-                },
-                {
-                  "url": "https://yandex.com.ge/maps/org/tbc_bank/29971463970/reviews/",
-                  "date": "2026-09-07",
-                  "type": "independent",
-                  "verdict": "confirms",
-                  "outlet": "yandex.com.ge",
-                  "note": "Общались на английском (07.09).",
-                  "person": "Анастасия Д.",
-                  "date_estimated": true
-                },
-                {
-                  "url": "https://madloba.info/en/tbilisi/banks/tbc-bank/",
-                  "date": "2026-09-24",
-                  "type": "independent",
-                  "verdict": "partial",
-                  "outlet": "madloba.info",
-                  "note": "В отделении Чавчавадзе 33 указан русский язык; отзыв 22.05 — английский. Это совпадает с «по-русски — не везде» и не подтверждает фразу целиком."
-                },
-                {
-                  "url": "https://t-j.ru/georgia-card/",
-                  "date": "2026-05-18",
-                  "type": "independent",
-                  "verdict": "partial",
-                  "outlet": "t-j.ru",
-                  "note": "Если сотрудник знает русский, может перейти на него. Это частный случай «по-русски — не везде», не подтверждение фразы целиком."
-                }
-              ],
-              "official_confirmed": false
             },
             {
               "text": "Совет: для анкеты банка указывать не российский e-mail — на российские адреса уведомления могут не доходить (выбор владельца, не требование банка).",
@@ -8727,97 +8633,6 @@
           "date_verified": null,
           "reason": "источник internal=0; свежесть ? (дата оценочная)=0; согласованность ок=20. Дата: нет источника",
           "status_derived_from": "zone"
-        },
-        {
-          "stage": "0. До поездки",
-          "text": "Поставить приложение-переводчик. Обычно говорят по-грузински и по-английски; по-русски — не везде, держите переводчик.",
-          "status": "unconfirmed",
-          "source": "https://yandex.com.ge/maps/org/tbc_bank/62876197993/reviews/",
-          "source_type": "наш опыт (07–10.2026)",
-          "checked_at": "2026-10-18",
-          "needs_owner_check": false,
-          "decision_needed": null,
-          "unknown_zone": null,
-          "verified_by_us": false,
-          "own_date": "2026-07-16",
-          "n": 2,
-          "refuted": false,
-          "agreement": "agree",
-          "fact_type": "fact",
-          "volatility_class": "bank_procedure",
-          "source_kind": "traveler",
-          "reports": 1,
-          "source_date": "2026-09-29",
-          "date_estimated": true,
-          "date_basis": "Личный опыт владельца 14–16.07.2026. Дата карточки — дата внешнего подтверждения, сверенного 2026-10-18.",
-          "source_user_facing": true,
-          "score": 65,
-          "zone": "yellow",
-          "score_breakdown": {
-            "source": 15,
-            "freshness": 30,
-            "agreement": 20
-          },
-          "date_verified": "2026-09-29",
-          "reason": "источник traveler=15; свежесть 19 дн.=30; согласованность ок=20. Класс bank_procedure. Личный опыт 14–16.07.2026; внешние источники сверены 2026-10-18.",
-          "status_derived_from": "zone",
-          "confirmations": [
-            {
-              "url": "https://yandex.com.ge/maps/org/tbc_bank/62876197993/reviews/",
-              "date": "2026-08-20",
-              "type": "independent",
-              "verdict": "confirms",
-              "outlet": "yandex.com.ge",
-              "note": "Грузинский/английский (20.08).",
-              "person": "R K",
-              "date_estimated": true
-            },
-            {
-              "url": "https://yandex.com.ge/maps/org/tbc_bank/62876197993/reviews/",
-              "date": "2026-09-29",
-              "type": "independent",
-              "verdict": "confirms",
-              "outlet": "yandex.com.ge",
-              "note": "Английский (29.09).",
-              "person": "Али Кит",
-              "date_estimated": true
-            },
-            {
-              "url": "https://yandex.com.ge/maps/org/tbc_bank/29971463970/reviews/",
-              "date": "2026-09-07",
-              "type": "independent",
-              "verdict": "confirms",
-              "outlet": "yandex.com.ge",
-              "note": "Английский (07.09).",
-              "person": "Анастасия Д.",
-              "date_estimated": true
-            },
-            {
-              "url": "https://assets.eu.ctfassets.net/psnuheg7hu1m/2uqQVC1c5zrUQiKUaVbaDT/8e41569996a1a31ec2e9b1aa289e29d4/Agreement_on_Carrying_out_Banking_Operations_for_Individuals_ENG.pdf",
-              "date": null,
-              "type": "official",
-              "verdict": "partial",
-              "outlet": "assets.eu.ctfassets.net",
-              "note": "Язык обслуживания по договору — английский."
-            },
-            {
-              "url": "https://madloba.info/en/tbilisi/banks/tbc-bank/",
-              "date": "2026-09-24",
-              "type": "independent",
-              "verdict": "partial",
-              "outlet": "madloba.info",
-              "note": "Русский указан среди языков отделения. Это совпадает с «по-русски — не везде» и не подтверждает фразу целиком."
-            },
-            {
-              "url": "https://t-j.ru/georgia-card/",
-              "date": "2026-05-18",
-              "type": "independent",
-              "verdict": "partial",
-              "outlet": "t-j.ru",
-              "note": "Сотрудник может перейти на русский. Это частный случай «по-русски — не везде», не подтверждение фразы целиком."
-            }
-          ],
-          "official_confirmed": false
         },
         {
           "stage": "0. До поездки",

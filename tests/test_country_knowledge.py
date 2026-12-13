@@ -263,8 +263,9 @@ def test_unverified_button_and_eight_section_hub():
         kb.INSTRUCTIONS = kb._build_instructions(kb._load_raw().get("instructions") or {})
         guide = render_instruction("tbc_georgia", show_unverified=False)
         hidden_guide = render_instruction("tbc_georgia", show_unverified=True)
-        assert "Поставить приложение-переводчик" in guide
-        assert "Поставить приложение-переводчик" in hidden_guide
+        # Translator-step (card 7) removed from tbc_georgia on 2026-12-03.
+        assert "Поставить приложение-переводчик" not in guide
+        assert "Поставить приложение-переводчик" not in hidden_guide
         assert "Добавить карту в Apple Pay" not in guide
         assert "Добавить карту в Apple Pay" in hidden_guide
         assert "verified_by_us" not in guide and "verified_by_us" not in hidden_guide

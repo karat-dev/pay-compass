@@ -60,6 +60,7 @@ function isMeasured(value) {
  * community/traveller report + date → «По опыту путешественников · DD.MM.YYYY»
  * official with no public URL, or no date → "" (do not render the line)
  * another public source + date → the date only
+ * http source kept internally but stripped only by the bank-host filter (sourceHeld) + date → the date only, no link
  */
 export function lineCheckLabel(fact) {
   const source = fact || {};
@@ -70,7 +71,8 @@ export function lineCheckLabel(fact) {
   const official = kind === "official" || type === "official";
   const url = String(source.sourceUrl || source.source_url || "");
   const hasUrl = url.startsWith("http");
-  const hasSource = (official && hasUrl) || review || measured || (!official && hasUrl);
+  const bankHeld = source.sourceHeld === true && !hasUrl;
+  const hasSource = (official && hasUrl) || review || measured || (!official && hasUrl) || bankHeld;
   const verified = isoDate(source.date_verified || source.verified_at);
   const packageChecked = isoDate(source.checked_at || source.checkedAt);
   const sourceDate = isoDate(source.source_date || source.sourceDate || source.published || source.published_at);
@@ -79,6 +81,7 @@ export function lineCheckLabel(fact) {
   if (!date || !hasSource) return "";
   if (measured) return `Наш замер · ${date}`;
   if (review) return `По опыту путешественников · ${date}`;
+  if (bankHeld) return date;
   if (verified && sourceDate && packageChecked && verified === sourceDate && verified < packageChecked) {
     return `источник от ${dotDate(verified)}`;
   }

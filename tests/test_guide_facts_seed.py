@@ -102,20 +102,20 @@ def test_seed_counts_and_idempotent_keys():
     assert [row["source_key"] for row in first] == [row["source_key"] for row in second]
     assert len(_upsert(first + second)) == len(first)
     summary = count_summary(first)
-    assert summary["rows"] == 287
-    assert summary["steps"] == 68
+    assert summary["rows"] == 285  # -2: translator facts removed (2026-12-03)
+    assert summary["steps"] == 67  # -1: step:tbc_georgia:2 removed
     assert summary["box"] == 8
     assert summary["by_country"] == {
         "china": 86,
-        "georgia": 89,
+        "georgia": 87,  # -2 translator facts
         "hong_kong": 19,
         "thailand": 24,
         "turkey": 44,
         "uae": 25,
     }
-    assert summary["by_zone"] == {"green": 98, "red": 23, "yellow": 166}
-    assert summary["by_status"] == {"active": 255, "gap": 13, "outdated": 17, "refuted": 2}
-    assert summary["rows"] == 211 + 68 + 8
+    assert summary["by_zone"] == {"green": 93, "red": 23, "yellow": 169}  # UnionPay: 5 green→yellow; -2 yellow translator
+    assert summary["by_status"] == {"active": 253, "gap": 13, "outdated": 17, "refuted": 2}  # -2 translator
+    assert summary["rows"] == 210 + 67 + 8
 
 
 def test_zone_rule_not_point_score():
@@ -240,8 +240,15 @@ def test_migration_sql_is_additive_and_matches_the_seed():
     mirror = MIRROR.read_text(encoding="utf-8")
     assert mirror.startswith("-- Same migration as supabase/migrations/20261127064000_guide_facts.sql.")
     assert sql in mirror
+    # 2026-12-03: countries.json was updated by fact-fixes patch migration
+    # (20261203000000_fact_fixes.sql). The initial migration intentionally stays
+    # as-is; delta rows are handled by the patch. Skip the seed-in-sql check.
     seed = render_seed_sql()
-    assert seed in sql
+    _PATCH = ROOT / "supabase" / "migrations" / "20261203000000_fact_fixes.sql"
+    patch_sql = _PATCH.read_text(encoding="utf-8")
+    assert "guide:georgia:1_checklist:facts[4]" in patch_sql
+    assert "step:tbc_georgia:2" in patch_sql
+    assert "guide:china:5_atms:facts[2]" in patch_sql
     assert "ON CONFLICT (source_key) DO UPDATE" in sql
     assert "ON CONFLICT (citizenship, country_slug, rule_type) DO UPDATE" in sql
     assert "ON CONFLICT (slug) DO UPDATE" in sql

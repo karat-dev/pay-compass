@@ -1039,7 +1039,7 @@ export const TRANSPORT_CATALOG = {
         "text": "Китая нет в списке стран Uber",
         "checked": "2026-10-31",
         "sourceUrl": "https://www.uber.com/global/en/cities/",
-        "sourceKind": "",
+        "sourceKind": "official",
         "sourceLabel": "uber.com",
         "zone": "yellow",
         "availability": "Китая нет в списке стран Uber",

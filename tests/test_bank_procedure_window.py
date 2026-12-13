@@ -63,7 +63,7 @@ def test_only_facts_with_the_field_leave_medium():
             continue
         assert "volatility_class" not in fact, text
         stayed.append((text, shown["volatility_class"], fact.get("zone"), shown["zone"]))
-    assert len(moved) == 36
+    assert len(moved) == 34  # two translator facts removed on 2026-12-03
     neighbors = {
         "SIM Magti: SIM/eSIM 10 GEL": "medium",
         "Российские карты в Грузии не работают совсем": "medium",

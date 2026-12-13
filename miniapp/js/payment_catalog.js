@@ -115,7 +115,7 @@ export const CARD_SYSTEMS = ["visa", "mastercard", "mir", "unionpay", "other"];
 export const APP_SYSTEMS = ["alipay", "wechat", "other"];
 
 /** Checked date of the China payment facts in countries.json (2026-10-13). */
-export const PAYMENT_CHECKED = "2026-10-13";
+export const PAYMENT_CHECKED = "2026-12-03";
 
 export const CHINA_RULES = [
   {
@@ -205,16 +205,17 @@ export const CHINA_LINES = [
     block: "cash",
   },
   {
-    id: "pay:5_atms:e8e0b939",
-    text: "UnionPay для карт РФ: лимит снятия 50 000 ¥/день, 500 000 ¥/год.",
-    checked: "2026-10-13",
+    id: "pay:5_atms:55f116c3",
+    text: "У UnionPay для карт российских банков за рубежом потолок снятия — 50 000 ¥ в день и 500 000 ¥ в год (с 21.12.2022). Ваш банк или банкомат может разрешить меньше.",
+    checked: "2026-12-03",
     dateField: "date_verified",
-    date_verified: "2026-10-13",
-    checked_at: "2026-10-13",
-    source_date: "2026-10-13",
-    sourceKind: "official",
+    date_verified: "2026-12-03",
+    checked_at: "2026-12-03",
+    source_date: "2024-02-22",
+    sourceKind: "media",
     sourceUrl: "",
-    zone: "green",
+    sourceHeld: true,
+    zone: "yellow",
     block: "cash",
   },
 ];
@@ -300,13 +301,21 @@ function hostOf(url) {
   return match[1].toLowerCase().replace(/^www\./, "");
 }
 
+function bankHostUrl(raw) {
+  if (typeof raw !== "string" || !raw.startsWith("http")) return false;
+  const url = raw.split(/\s+/)[0];
+  const low = url.toLowerCase();
+  if (!url.startsWith("http") || PRIVATE_MARKERS.some((item) => low.includes(item))) return false;
+  const host = hostOf(url);
+  return BANK_HOSTS.some((item) => host === item || host.endsWith(`.${item}`));
+}
+
 function publicPaymentUrl(raw) {
   if (typeof raw !== "string" || !raw.startsWith("http")) return "";
   const url = raw.split(/\s+/)[0];
   const low = url.toLowerCase();
   if (!url.startsWith("http") || PRIVATE_MARKERS.some((item) => low.includes(item))) return "";
-  const host = hostOf(url);
-  if (BANK_HOSTS.some((item) => host === item || host.endsWith(`.${item}`))) return "";
+  if (bankHostUrl(url)) return "";
   return url;
 }
 
@@ -348,6 +357,7 @@ export function paymentFactLines(sections) {
         source_date: sourceDate,
         sourceKind: String(fact.source_kind || ""),
         sourceUrl: publicPaymentUrl(fact.source),
+        ...(bankHostUrl(fact.source) ? { sourceHeld: true } : {}),
         zone,
         block: CASH_SECTION_KEYS.has(key) ? "cash" : "pay",
       });

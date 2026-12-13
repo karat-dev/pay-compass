@@ -25,30 +25,26 @@ from database.trust_zones import (  # noqa: E402
 
 AS_OF = date(2026, 10, 18)
 CONFIG = load_trust_config()
-LANGUAGE = "Обычно говорят по-грузински и по-английски; по-русски — не везде, держите переводчик."
 DEPOSIT = "По отдельным отзывам (29.09.2026), перед выдачей пластика нужно внести деньги на счёт."
 NEEDED = CONFIG["upgrade"]["yellow_min_independent_confirmations"]
 
+# Cards 2 and 7 (translator advice) were removed from the data on 2026-12-03.
 CARDS = {
     1: "План: в первый день купить SIM Magti",
-    2: LANGUAGE,
     3: "Карта TBC работает везде, где платили (Грузия).",
     4: "TBC Bank: карту Visa выпускают гражданину РФ",
     5: "Обслуживание 10 GEL в месяц.",
     6: "Карта TBC оформляется сразу мультивалютной",
-    7: "Поставить приложение-переводчик. " + LANGUAGE,
     8: "Прийти в отделение TBC с SIM в телефоне",
     9: "Заполнить анкету (сотрудники помогают)",
     10: "пластик, не забранный за 3 месяца, уничтожают.",
 }
 CONTEXTS = {
     1: {"section_key": "1_checklist", "subsection": None, "instruction_id": None},
-    2: {"section_key": "1_checklist", "subsection": None, "instruction_id": None},
     3: {"section_key": "2_pay_on_site", "subsection": None, "instruction_id": None},
     4: {"section_key": "3_local_wallets_cards", "subsection": "local_card", "instruction_id": None},
     5: {"section_key": "3_local_wallets_cards", "subsection": "local_card", "instruction_id": None},
     6: {"section_key": "3_local_wallets_cards", "subsection": "local_card", "instruction_id": None},
-    7: {"section_key": "3_local_wallets_cards", "subsection": None, "instruction_id": "tbc_georgia"},
     8: {"section_key": "3_local_wallets_cards", "subsection": None, "instruction_id": "tbc_georgia"},
     9: {"section_key": "3_local_wallets_cards", "subsection": None, "instruction_id": "tbc_georgia"},
     10: {"section_key": "3_local_wallets_cards", "subsection": None, "instruction_id": "tbc_georgia"},
@@ -79,8 +75,6 @@ def _cards(bundle):
     for fact, ctx in _walk(bundle):
         text = fact.get("text") or ""
         matches = [number for number, needle in CARDS.items() if needle in text]
-        if 2 in matches and 7 in matches:
-            matches.remove(2)
         if not matches:
             continue
         assert len(matches) == 1, text
@@ -154,31 +148,24 @@ def test_partial_and_contradicting_sources_do_not_count_as_confirmations():
     assert fee_stats["fresh_count"] == 2
 
 
-def test_language_cards_use_the_softer_sentence():
+def test_language_phrasing_not_hardcoded_negative():
+    # Translator-step cards (2 and 7) were removed on 2026-12-03; this guard
+    # ensures the old harder phrasing did not creep back into any other fact.
     raw = (ROOT / "database" / "data" / "countries.json").read_text(encoding="utf-8")
     assert "по-русски не отвечают" not in raw
-    cards = _cards(_bundle())
-    assert cards[2]["text"] == LANGUAGE
-    assert cards[7]["text"] == "Поставить приложение-переводчик. " + LANGUAGE
-    for number in (2, 7):
-        for host in ("madloba.info", "t-j.ru"):
-            item = next(row for row in cards[number]["confirmations"] if host in row["url"])
-            assert item["verdict"] == "partial"
-            assert "по-русски — не везде" in item["note"]
 
 
-def test_sixty_day_window_moves_only_the_language_cards():
-    """Cards 1, 2, 7 and 9 each have three confirms inside the research's 90 days.
+def test_sixty_day_window_keeps_cards_1_and_9_black():
+    """Cards 1 and 9 each have two fresh confirms inside the 60-day bank-procedure window.
 
-    The bank-procedure window is 60 days (on or after 2026-08-19). That adds
-    the confirms aged 41 and 59 days, which is enough for cards 2 and 7.
+    Cards 2 and 7 (translator-step) were removed from the data on 2026-12-03.
     Card 1's next confirms are 68 and 72 days old. Card 9's next one is 65.
-    Those stay outside, so the cards stay black.
+    Those stay outside the 60-day window, so the cards stay black.
     """
     cards = _cards(_bundle())
     window = CONFIG["volatility"]["classes"]["bank_procedure"]["fresh_days"]
     assert window == 60
-    expected = {1: (2, "black"), 2: (3, "yellow"), 7: (3, "yellow"), 9: (2, "black")}
+    expected = {1: (2, "black"), 9: (2, "black")}
     for number, (fresh, zone) in expected.items():
         fact = cards[number]
         assert fact["volatility_class"] == "bank_procedure"
@@ -290,21 +277,3 @@ def test_timing_conflict_stays_on_the_owner_decision_list():
         assert cards[number]["decision_needed"] in match["reason"]
 
 
-def test_translator_step_is_yellow_under_the_bank_procedure_window():
-    # AS_OF sits inside the bank_procedure window. The wall clock must not move this zone.
-    import database.knowledge_base as kb
-
-    class _FrozenDate(date):
-        @classmethod
-        def today(cls):
-            return AS_OF
-
-    previous = kb.date
-    kb.date = _FrozenDate
-    try:
-        instructions = kb._build_instructions(kb._load_raw().get("instructions") or {})
-    finally:
-        kb.date = previous
-    step = next(step for step in instructions["tbc_georgia"]["steps"] if step["text"].startswith("Поставить приложение-переводчик"))
-    assert step["volatility_class"] == "bank_procedure"
-    assert step["zone"] == CONFIG["upgrade"]["yellow_zone"]
