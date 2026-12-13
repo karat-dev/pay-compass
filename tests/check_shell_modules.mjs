@@ -687,6 +687,10 @@ assert.match(compared, /Не сверено — не значит, что спо
 assert.match(compared, /источник от 11\.04\.2024/);
 assert.match(compared, /сверено 13\.10\.2026/);
 assert.match(compared, /50 000 ¥/);
+assert.match(compared, /03\.12\.2026/);
+assert.equal(compared.includes("сверено 03.12.2026"), false);
+assert.equal(compared.includes("rshb.ru"), false);
+assert.equal(compared.includes("href="), false);
 assert.equal(compared.includes("сверено 11.04.2024"), false);
 assert.equal(compared.includes("пока не проверено"), false);
 assert.match(compared, /«Мир» в этой стране не работает/);
@@ -728,6 +732,10 @@ assert.match(paySlot, /Выберите разделы и поездку/);
 assert.match(paySlot, /источник от 11\.04\.2024/);
 assert.match(paySlot, /сверено 13\.10\.2026/);
 assert.match(paySlot, /50 000 ¥/);
+assert.match(paySlot, /03\.12\.2026/);
+assert.equal(paySlot.includes("сверено 03.12.2026"), false);
+assert.equal(paySlot.includes("rshb.ru"), false);
+assert.equal(paySlot.includes("href="), false);
 assert.equal(paySlot.includes("сверено 11.04.2024"), false);
 assert.equal(paySlot.includes("пока не проверено"), false);
 assert.equal(paySlot.includes("ещё не собрано"), false);
@@ -764,10 +772,13 @@ assert.equal(lineCheckLabel(cashLine), "источник от 11.04.2024");
 // UnionPay limit rewritten on 2026-12-03: new text, zone=yellow, sourceKind=media.
 const limitLine = derived.lines.find((item) => item.text.includes("потолок снятия"));
 assert.equal(limitLine.sourceKind, "media");
-assert.equal(limitLine.sourceUrl, "https://www.rshb.ru/business/business-cards/debit-unionpay");
+assert.equal(limitLine.sourceUrl, "");
+assert.equal(limitLine.sourceHeld, true);
 assert.equal(limitLine.zone, "yellow");
 assert.match(limitLine.text, /50 000 ¥ в день/);
 assert.equal(lineCheckLabel(limitLine), "03.12.2026");
+assert.equal(lineCheckLabel({ sourceKind: "media", checked: "2026-12-03", sourceUrl: "" }), "");
+assert.match(JSON.stringify(chinaSections["5_atms"]), /https:\/\/www\.rshb\.ru\/business\/business-cards\/debit-unionpay/);
 const mirLine = derived.lines.find((item) => item.text.includes("Мир"));
 assert.equal(mirLine.dateField, "checked_at");
 assert.equal(mirLine.sourceUrl, "");
@@ -780,8 +791,7 @@ assert.equal(lineCheckLabel({ sourceKind: "map_estimate", checked: "2026-10-18",
 assert.equal(lineCheckLabel({ sourceKind: "traveler", checked: "2026-01-02" }), "По опыту путешественников · 02.01.2026");
 assert.equal(lineCheckLabel({ sourceKind: "forum", checked: "2026-03-04" }), "По опыту путешественников · 04.03.2026");
 assert.equal(new Set(derived.lines.map((item) => item.checked)).size > 1, true);
-// rshb.ru removed from BANK_HOSTS on 2026-12-03: UnionPay limit fact uses that URL publicly.
-for (const host of ["vtb.ru", "atb.su", "mts.ru"]) {
+for (const host of ["vtb.ru", "rshb.ru", "atb.su", "mts.ru"]) {
   assert.equal(JSON.stringify(PAYMENT_CATALOG).includes(host), false, host);
 }
 assert.equal(CHINA_RULES.some((rule) => rule.system === "mir"), false);
@@ -1548,6 +1558,9 @@ assert.match(memoText, /сверено 27\.10\.2026/);
 assert.match(memoText, /Наш замер · 31\.10\.2026/);
 assert.equal(memoText.includes("свой замер"), false);
 assert.match(memoText, /50 000 ¥/);
+assert.match(memoText, /03\.12\.2026/);
+assert.equal(memoText.includes("rshb.ru"), false);
+assert.equal(memo.links.some((item) => String(item.url || "").includes("rshb.ru")), false);
 assert.match(memoText, /источник от 11\.04\.2024/);
 assert.match(memoText, /\$50 000 в год/);
 assert.equal(memoText.includes("по отзывам, 31.10.2026"), false);

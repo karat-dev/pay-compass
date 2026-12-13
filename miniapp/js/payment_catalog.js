@@ -213,7 +213,8 @@ export const CHINA_LINES = [
     checked_at: "2026-12-03",
     source_date: "2024-02-22",
     sourceKind: "media",
-    sourceUrl: "https://www.rshb.ru/business/business-cards/debit-unionpay",
+    sourceUrl: "",
+    sourceHeld: true,
     zone: "yellow",
     block: "cash",
   },
@@ -239,7 +240,7 @@ const BANK_TOKENS = [
   "Газ" + "пром",
   "Bank of " + "China",
 ];
-const BANK_HOSTS = ["vtb.ru", "atb.su", "sberbank", "sber.ru", "tbank.ru", "tinkoff.ru", "alfabank.ru", "mts.ru", "icbc.com", "gazprombank.ru"];
+const BANK_HOSTS = ["vtb.ru", "rshb.ru", "atb.su", "sberbank", "sber.ru", "tbank.ru", "tinkoff.ru", "alfabank.ru", "mts.ru", "icbc.com", "gazprombank.ru"];
 const PRIVATE_MARKERS = ["t.me/", "telegram.me/", "telegram.org/", "forum.awd.ru", "/forum"];
 
 export function countryFlag(iso) {
@@ -300,13 +301,21 @@ function hostOf(url) {
   return match[1].toLowerCase().replace(/^www\./, "");
 }
 
+function bankHostUrl(raw) {
+  if (typeof raw !== "string" || !raw.startsWith("http")) return false;
+  const url = raw.split(/\s+/)[0];
+  const low = url.toLowerCase();
+  if (!url.startsWith("http") || PRIVATE_MARKERS.some((item) => low.includes(item))) return false;
+  const host = hostOf(url);
+  return BANK_HOSTS.some((item) => host === item || host.endsWith(`.${item}`));
+}
+
 function publicPaymentUrl(raw) {
   if (typeof raw !== "string" || !raw.startsWith("http")) return "";
   const url = raw.split(/\s+/)[0];
   const low = url.toLowerCase();
   if (!url.startsWith("http") || PRIVATE_MARKERS.some((item) => low.includes(item))) return "";
-  const host = hostOf(url);
-  if (BANK_HOSTS.some((item) => host === item || host.endsWith(`.${item}`))) return "";
+  if (bankHostUrl(url)) return "";
   return url;
 }
 
@@ -348,6 +357,7 @@ export function paymentFactLines(sections) {
         source_date: sourceDate,
         sourceKind: String(fact.source_kind || ""),
         sourceUrl: publicPaymentUrl(fact.source),
+        ...(bankHostUrl(fact.source) ? { sourceHeld: true } : {}),
         zone,
         block: CASH_SECTION_KEYS.has(key) ? "cash" : "pay",
       });
