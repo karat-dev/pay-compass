@@ -1573,3 +1573,26 @@ button.ut-tile {
 .ut-story-go { border: 0; background: rgba(255,255,255,.9); color: #244f9f; }
 .ut-story-go.is-off, .ut-story-go:disabled { background: rgba(255,255,255,.26); color: rgba(255,255,255,.8); }
 .ut-story-ghost { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.6); }
+.ut-offer-line { margin: 0 16px 10px; }
+.ut-offer-line .ut-linkish { font-size: 14px; font-weight: 600; }
+.ut-offer-note { margin: 8px 16px 0; color: #697488; font-size: 12px; }
+.ut-offer-hit {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.ut-offer-copy {
+  display: block;
+  margin-top: 3px;
+  color: #5b6475;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.ut-offer-any { margin: 4px 0 0; font-size: 12px; font-weight: 700; color: #5b6475; }
+.ut-offer-details { margin: 6px 0 0; color: #5b6475; font-size: 12px; line-height: 1.45; }

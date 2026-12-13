@@ -1,5 +1,7 @@
 /** Hash routes for the Mini App shell. Tabs stay in the glass bar; the rest are inner screens. */
 
+import { OFFER_TYPE_IDS } from "./promo_offers.js";
+
 const PROFILE_INNER = new Set([
   "pay",
   "settings",
@@ -37,6 +39,10 @@ export function parseShellRoute(hash) {
   if (head === "guide" && parts[1] && COUNTRY_SECTIONS.has(parts[2]) && !parts[3]) {
     return { name: "country-section", tab: "guide", inner: true, slug: parts[1], section: parts[2] };
   }
+  if (head === "guide" && parts[1] && parts[2] === "offers") {
+    const type = OFFER_TYPE_IDS.has(parts[3]) ? parts[3] : "";
+    return { name: "offers", tab: "guide", inner: true, slug: parts[1], country: "", type };
+  }
   if (head === "guide" && parts[1]) {
     return { name: "country", tab: "guide", inner: true, slug: parts[1] };
   }
@@ -61,6 +67,12 @@ export function parseShellRoute(hash) {
   }
   if (head === "profile") return { name: "profile", tab: "profile", inner: false, slug: "" };
   if (head === "promo") return { name: "promo", tab: "home", inner: true, slug: "" };
+  if (head === "offers") {
+    const country = /^[A-Z]{2}$/.test(parts[1] || "") ? parts[1] : "";
+    const typeAt = country ? parts[2] : parts[1];
+    const type = OFFER_TYPE_IDS.has(typeAt || "") ? typeAt : "";
+    return { name: "offers", tab: "guide", inner: true, slug: "", country, type };
+  }
   if (head === "save") {
     const known = new Set(["entry", "pay", "link", "insurance", "transport"]);
     const section = known.has(parts[1]) ? parts[1] : "";
@@ -97,6 +109,8 @@ export function backTarget(route) {
   }
   if (route.name === "trip-transport") return "/trip";
   if (route.name === "trip-transport-section" || route.name === "trip-transport-transfer") return "/trip/transport";
+  if (route.name === "offers" && route.slug) return `/guide/${route.slug}`;
+  if (route.name === "offers") return "/guide";
   if (route.name === "country" || route.name === "loyalty-ref") return "/guide";
   if (route.name === "country-pay" || route.name === "country-section") return `/guide/${route.slug || ""}`;
   if (route.name === "loyalty-add") return "/loyalty";

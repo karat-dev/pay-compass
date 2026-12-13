@@ -51,6 +51,7 @@ import { gatheringCard, gatheringCountryCard } from "./gathering.js";
 import { esc } from "./ui.js";
 import { renderStories, STORY_DOCS } from "./onboarding_stories.js";
 import { renderHomePromo, renderPromo } from "./promo_catalog.js";
+import { renderCountryOffersLine, renderOffersBody } from "./promo_offers.js";
 import {
   countryCover,
   countryHasFacts,
@@ -230,6 +231,7 @@ export function shellState(extra = {}) {
     saveSent: null,
     saveBusy: false,
     promoKind: "all",
+    offerOpen: "",
     focusSearch: false,
     flightDraft: null,
     alliance: "",
@@ -656,6 +658,7 @@ function payRow(state, item, index) {
 
 function renderGuide(state) {
   const query = state.query || "";
+  const offersRow = matches(query, "Акции скидки") ? row("Акции", "Скидки партнёров на жильё, туры и трансферы", "/offers") : "";
   const airlines = matches(query, "Авиакомпании и мили") ? row("✈️ Авиакомпании и мили", "Программы лояльности и кто летает", "/guide/airlines") : "";
   const regions = GUIDE_REGIONS.map((region) => {
     const items = region.items.filter((item) => matches(query, `${item.name} ${item.note || ""} ${region.title}`));
@@ -675,13 +678,13 @@ function renderGuide(state) {
       ${body}
     </details>`;
   }).join("");
-  const empty = query && !airlines && !regions.trim()
+  const empty = query && !offersRow && !airlines && !regions.trim()
     ? `<p class="ut-muted ut-pad">Ничего не нашли. Попробуйте другую страну или тему.</p>`
     : "";
   return `${headerBar("Справочник", false)}
     ${searchField("Страна, город или тема", query)}
     ${legend()}
-    <div data-slot="guide">${airlines}${regions}${empty}</div>`;
+    <div data-slot="guide">${offersRow}${airlines}${regions}${empty}</div>`;
 }
 
 function guideRegionTitle(slug) {
@@ -733,8 +736,10 @@ const SECTION_TITLES = {
 function renderCountry(state) {
   const slug = safeSlug(state.route.slug);
   const title = COUNTRY_TITLES[slug] || "Страна";
+  const offersLine = renderCountryOffersLine(slug, state.today);
   if (!countryHasFacts(slug)) {
     return `${headerBar(title, true)}
+      ${offersLine}
       <section class="ut-slot" data-slot="country" data-slug="${esc(slug)}">
         ${gatheringCountryCard()}
       </section>`;
@@ -749,6 +754,7 @@ function renderCountry(state) {
     <section data-slot="country" data-slug="${esc(slug)}">
       ${coverHtml}
       ${introHtml}
+      ${offersLine}
       <section class="ut-hub-card">
         <h2 class="ut-block-title">Подойдут ли ваши способы оплаты?</h2>
         <p class="ut-sub">Сопоставьте сохранённые способы с выбранной страной.</p>
@@ -1397,6 +1403,7 @@ function renderScreen(state) {
   if (name === "trips") return renderTrips(state);
   if (name === "save") return renderSave(state);
   if (name === "promo") return renderPromo(state);
+  if (name === "offers") return `${headerBar("Акции", true)}${renderOffersBody(state)}`;
   if (name === "passport") return renderPassport(state);
   if (name === "loyalty") return renderWallet(state);
   if (name === "loyalty-add") return renderLoyaltyAdd(state);
