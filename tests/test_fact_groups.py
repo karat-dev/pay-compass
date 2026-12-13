@@ -381,7 +381,9 @@ def test_georgia_tbc_and_bkk_dmk_grab_use_collapsed_groups():
         catalog.COUNTRIES_KNOWLEDGE_BASE = previous_countries
         catalog.INSTRUCTIONS = previous_instructions
     assert painted["tbcTitle"] == "Местная карта или счёт"
-    assert "Риск" in painted["georgiaTitles"]
+    # 25.10.2026: the refusal line is a neutral form fact, not its own «Риск» group.
+    assert "Риск" not in painted["georgiaTitles"]
+    assert "происхождение дохода" in painted["georgiaCollapsed"]
     tbc = _group_named(painted["georgiaCollapsed"], "Местная карта или счёт")
     assert tbc
     assert 'class="fact-group-body" hidden' in tbc

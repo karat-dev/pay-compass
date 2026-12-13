@@ -92,18 +92,19 @@ def test_expired_july_green_snapshot_is_gone():
 def test_corpus_counts_match_the_guide():
     built = _bundle_report()
     summary = built["summary"]
-    assert summary["checked"] == 277  # two translator facts removed (2026-12-03)
-    assert summary["gaps"] == 13
-    assert summary["needs_owner_decision"] == 10
+    assert summary["checked"] == 279  # +2: China registration and UAE insurance (2026-12-13)
+    assert summary["gaps"] == 14  # Thailand local-account row is now a gap
+    assert summary["needs_owner_decision"] == 0  # owner answers of 20–25.10.2026 recorded
     assert summary["needs_owner_manual_check"] == 12
-    assert summary["unknown_zone"] == 39
+    assert summary["unknown_zone"] == 38  # Thailand research note cleared with the decision
     assert summary["refresh_search"] == 12
     country = [fact for fact in built["facts"] if fact["instruction_id"] is None]
     visible = [fact for fact in country if fact["current_zone"] in ("green", "yellow")]
     hidden_url = [fact for fact in visible if "no_public_source" in fact["flags"]]
-    assert len(visible) == 160  # one translator fact (checklist card 2) removed
-    assert len(hidden_url) == 66
-    assert summary["confirmed"] + summary["not_confirmed"] + summary["stale"] + summary["could_not_check"] == 277
+    # -1 Thailand gap, +1 Georgia first-day plan now green, +2 new checklist facts
+    assert len(visible) == 162
+    assert len(hidden_url) == 65
+    assert summary["confirmed"] + summary["not_confirmed"] + summary["stale"] + summary["could_not_check"] == 279
 
 
 def test_traveler_green_does_not_ask_the_owner():

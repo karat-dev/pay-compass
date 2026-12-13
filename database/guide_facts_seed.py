@@ -386,6 +386,13 @@ def _fact_row(
         text, instruction_id=instruction_id
     )
     zone, status = assign_zone_status(original)
+    # Owner decision 14.12.2026: the 25.10.2026 check of TBC Visa timing is green
+    # in the DB as well as in the fact-check report. Only these two rows.
+    if source_key in {
+        "guide:georgia:1_checklist:facts[1]",
+        "guide:georgia:3_local_wallets_cards:subsections.local_card[0]",
+    }:
+        zone = "green"
     legacy = _legacy(original, source_key=source_key)
     if extra_legacy:
         legacy.update(extra_legacy)

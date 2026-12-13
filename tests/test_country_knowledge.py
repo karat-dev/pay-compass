@@ -187,9 +187,10 @@ def test_gaps_show_and_red_black_stay_behind_the_button():
     assert "Привязка UnionPay АТБ/РСХБ к Alipay/WeChat." in china_all
     assert "⚠️ Непроверено" in china_all
 
-    opening = "Bangkok Bank и Kasikorn не открывают счета туристам"
     thailand_default = render_user_facing(THAILAND_DATA)
-    assert opening in thailand_default
+    assert "Счёт в банке Таиланда для туриста — не исследовано." in thailand_default
+    assert "Bangkok Bank" not in thailand_default
+    assert "Kasikorn" not in thailand_default
     assert "Мобильный банк привязан к SIM" in thailand_default
 
     turkey_default = render_user_facing(TURKEY_DATA)

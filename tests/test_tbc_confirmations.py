@@ -24,6 +24,7 @@ from database.trust_zones import (  # noqa: E402
 )
 
 AS_OF = date(2026, 10, 18)
+TIMING_DECISION = date(2026, 10, 25)
 CONFIG = load_trust_config()
 DEPOSIT = "По отдельным отзывам (29.09.2026), перед выдачей пластика нужно внести деньги на счёт."
 NEEDED = CONFIG["upgrade"]["yellow_min_independent_confirmations"]
@@ -100,6 +101,15 @@ def test_visit_cards_take_the_zone_the_upgrade_rule_returns():
     yellow = CONFIG["upgrade"]["yellow_zone"]
     for number, fact in _cards(bundle).items():
         ctx = CONTEXTS[number]
+        if number in (1, 4):
+            assert fact["verified_by_us"] is True
+            assert fact["date_verified"] == "2026-10-25"
+            assert fact["decision_needed"] is None
+            assert "следующий рабочий день" in fact["text"]
+            shown = resolve_zone(fact, config=CONFIG, as_of=TIMING_DECISION, **ctx)
+            assert fact["zone"] == shown["zone"] == green
+            assert fact["score"] == shown["score"]
+            continue
         shown = _live(fact, ctx)
         assert fact["zone"] == shown["zone"]
         assert fact["score"] == shown["score"]
@@ -155,26 +165,31 @@ def test_language_phrasing_not_hardcoded_negative():
     assert "по-русски не отвечают" not in raw
 
 
-def test_sixty_day_window_keeps_cards_1_and_9_black():
-    """Cards 1 and 9 each have two fresh confirms inside the 60-day bank-procedure window.
+def test_sixty_day_window_keeps_card_9_black():
+    """Card 9 still has two fresh confirms inside the 60-day window, and stays black.
 
+    Card 1 has the same confirmation shape, but the owner closed the timing
+    conflict on 25.10.2026: the stored zone is green from that check.
     Cards 2 and 7 (translator-step) were removed from the data on 2026-12-03.
-    Card 1's next confirms are 68 and 72 days old. Card 9's next one is 65.
-    Those stay outside the 60-day window, so the cards stay black.
     """
     cards = _cards(_bundle())
     window = CONFIG["volatility"]["classes"]["bank_procedure"]["fresh_days"]
     assert window == 60
-    expected = {1: (2, "black"), 9: (2, "black")}
-    for number, (fresh, zone) in expected.items():
-        fact = cards[number]
-        assert fact["volatility_class"] == "bank_procedure"
-        stats = confirmation_stats(fact, AS_OF, window, CONFIG)
-        assert stats["fresh_count"] == fresh
-        assert fact["zone"] == zone
-        shown = _live(fact, CONTEXTS[number])
-        assert shown["volatility_class"] == "bank_procedure"
-        assert shown["zone"] == zone
+    plan = cards[1]
+    assert plan["volatility_class"] == "bank_procedure"
+    assert confirmation_stats(plan, AS_OF, window, CONFIG)["fresh_count"] == 2
+    assert plan["verified_by_us"] is True
+    assert plan["date_verified"] == "2026-10-25"
+    assert plan["zone"] == CONFIG["upgrade"]["green_zone"]
+    shown = resolve_zone(plan, config=CONFIG, as_of=TIMING_DECISION, **CONTEXTS[1])
+    assert shown["zone"] == plan["zone"]
+    form = cards[9]
+    assert form["volatility_class"] == "bank_procedure"
+    assert confirmation_stats(form, AS_OF, window, CONFIG)["fresh_count"] == 2
+    assert form["zone"] == "black"
+    shown = _live(form, CONTEXTS[9])
+    assert shown["volatility_class"] == "bank_procedure"
+    assert shown["zone"] == "black"
     assert cards[3].get("volatility_class") is None
     assert cards[3]["zone"] == lowest_zone(CONFIG)
     assert cards[3]["verified_by_us"] is True
@@ -257,23 +272,28 @@ def test_owner_closed_the_fee_and_the_address_on_2026_10_18():
         assert row.get("at_risk_reason") is None or "противореч" not in row["at_risk_reason"]
 
 
-def test_timing_conflict_stays_on_the_owner_decision_list():
+def test_owner_closed_the_timing_conflict_on_2026_10_25():
     bundle = _bundle()
     cards = _cards(bundle)
-    assert "Конфликт сроков" in cards[1]["decision_needed"]
-    assert "Конфликт сроков" in cards[4]["decision_needed"]
-    assert "следующий рабочий день" in cards[1]["text"]
-    assert "следующий рабочий день" in cards[4]["text"]
     for number in (1, 4):
-        assert cards[number]["agreement"] == "agree"
-    built = report.build_report(as_of=AS_OF, check_http=False)
+        fact = cards[number]
+        assert fact["decision_needed"] is None
+        assert "следующий рабочий день" in fact["text"]
+        assert "5–14" not in fact["text"]
+        assert fact["verified_by_us"] is True
+        assert fact["date_verified"] == "2026-10-25"
+        assert fact["status"] == "confirmed"
+        assert fact["agreement"] == "agree"
+        assert fact["zone"] == "green"
+    built = report.build_report(as_of=TIMING_DECISION, check_http=False)
     rendered = report.render_text(built)
     section = rendered.split("\nНужно решение\n", 1)[1].split("\nСкоро съедут\n", 1)[0]
     for number in (1, 4):
-        assert cards[number]["text"] in section
+        assert cards[number]["text"] not in section
         match = next(fact for fact in built["facts"] if fact["text"] == cards[number]["text"])
-        assert "decision_needed" in match["flags"]
-        assert match["suggested_action"] == "owner_decision"
-        assert cards[number]["decision_needed"] in match["reason"]
+        assert "decision_needed" not in match["flags"]
+        assert match["current_zone"] == "green"
+        assert match["computed_zone"] == "green"
+        assert match["suggested_action"] != "owner_decision"
 
 
