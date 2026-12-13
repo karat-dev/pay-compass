@@ -448,12 +448,14 @@ export function searchRows(catalog) {
 }
 
 function fillTicketDate(url, depart) {
-  if (!url || !url.includes("{DDMM}")) return url || "";
+  if (!url) return "";
+  const token = url.includes("{DDMM}") ? "{DDMM}" : "%7BDDMM%7D";
+  if (!url.includes(token)) return url;
   if (depart && /^\d{4}-\d{2}-\d{2}$/.test(depart)) {
     const [, month, day] = depart.split("-");
-    return url.replace("{DDMM}", `${day}${month}`);
+    return url.replace(token, `${day}${month}`);
   }
-  return url.replace("{DDMM}", "");
+  return url.replace(token, "");
 }
 
 export function ticketLinks(route, depart) {

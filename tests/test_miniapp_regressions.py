@@ -110,8 +110,10 @@ def test_china_trip_shows_its_own_breakdown():
     assert "Разбор этого маршрута пока не готов" not in ticket
     assert "Москва → Китай" in ticket
     assert "Москва → Гонконг через Пекин" not in ticket
-    assert "https://www.aviasales.ru/search/MOW3110BJS1?marker=765617" in ticket
-    assert "https://www.aviasales.ru/search/MOW3110SHA1?marker=765617" in ticket
+    assert "u=https%3A%2F%2Fwww.aviasales.ru%2Fsearch%2FMOW3110BJS1" in ticket
+    assert "u=https%3A%2F%2Fwww.aviasales.ru%2Fsearch%2FMOW3110SHA1" in ticket
+    assert "sub_id=miniapp_route" in ticket
+    assert "tp.media/r" in ticket
     assert "HKG" not in ticket
     assert "Китай до 30 дней" in ticket
     assert "40 минут" in ticket
@@ -135,14 +137,17 @@ def test_thailand_trip_shows_its_breakdown_and_other_countries_wait():
     painted = _render_catalog(get_catalog(), RENDER_TRIPS)
     thailand = painted["thailand"]["ticket"]
     assert "Москва → Таиланд" in thailand
-    assert "https://www.aviasales.ru/search/MOW0112BKK1?marker=765617" in thailand
-    assert "https://www.aviasales.ru/search/MOW0112HKT1?marker=765617" in thailand
+    assert "u=https%3A%2F%2Fwww.aviasales.ru%2Fsearch%2FMOW0112BKK1" in thailand
+    assert "u=https%3A%2F%2Fwww.aviasales.ru%2Fsearch%2FMOW0112HKT1" in thailand
+    assert "sub_id=miniapp_route" in thailand
     assert "Таиланд до 30 дней" in thailand
     assert "от 60 до 120 минут" in thailand
     assert "Разбор этого маршрута пока не готов" not in thailand
     uae = painted["uae"]["ticket"]
     assert "Разбор этого маршрута пока не готов" in uae
-    assert "MOW0112DXB1?marker=765617" in uae
+    assert "u=https%3A%2F%2Fwww.aviasales.ru%2Fsearch%2FMOW0112DXB1" in uae
+    assert "sub_id=miniapp_route" in uae
+    assert "marker%3D" not in uae
     assert "Москва → Таиланд" not in uae
     assert "Москва → Китай" not in uae
 

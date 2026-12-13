@@ -2,6 +2,7 @@
 
 import json
 import time
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
 
@@ -89,8 +90,13 @@ def test_banks_come_from_guides_and_route_card_has_no_price():
     assert route["iata"] == "MOW · PEK/PKX · HKG"
     assert route["marker"] == AVIASALES_MARKER
     assert catalog["tickets_marker"] == AVIASALES_MARKER
+    assert route["tickets_url"].startswith("https://tp.media/r?")
+    assert "sub_id=miniapp_route" in route["tickets_url"]
     assert f"marker={AVIASALES_MARKER}" in route["tickets_url"]
-    assert "HKG" in route["tickets_url"]
+    inner = unquote(parse_qs(urlsplit(route["tickets_url"]).query)["u"][0])
+    assert inner.startswith("https://www.aviasales.ru/search/")
+    assert "HKG" in inner
+    assert "marker" not in inner
     china = next(country for country in catalog["countries"] if country["slug"] == "china")
     assert china["ticket_iata"] == "BJS"
     assert "HKG" not in china["ticket_iata"]
@@ -306,22 +312,40 @@ assert(tripWhen("") === "Дата не выбрана", "missing date");
 assert(tripWhen(null) === "Дата не выбрана", "null date");
 assert(tripCountdown(null) === "", "no countdown");
 assert(tripCountdown(0) === "Вылет сегодня", "chosen today");
+const partner = {
+  base: "https://tp.media/r",
+  campaign_id: "100",
+  erid: "2VtzqvzaupR",
+  marker: "765617",
+  p: "4114",
+  trs: "563800",
+  search: "https://www.aviasales.ru/search/{origin}{date}{destination}1",
+};
 const hkg = {
   id: "mow_hkg_via_pek",
   departure_city_id: "mow",
   destination_slug: "hong_kong",
-  tickets_url: "https://www.aviasales.ru/search/MOW{DDMM}HKG1?marker=765617",
+  tickets_url: "https://tp.media/r?campaign_id=100&erid=2VtzqvzaupR&marker=765617&p=4114&sub_id=miniapp_route&trs=563800&u=https%3A%2F%2Fwww.aviasales.ru%2Fsearch%2FMOW%7BDDMM%7DHKG1",
 };
 const routes = [hkg];
 assert(routeForTrip(routes, { departure_city_id: "mow", destination_slug: "china" }) === null, "china has no hkg card");
 assert(routeForTrip(routes, { departure_city_id: "led", destination_slug: "hong_kong" }) === null, "other origin");
 assert(routeForTrip(routes, { departure_city_id: "mow", destination_slug: "hong_kong" }) === hkg, "moscow hong kong");
-const chinaUrl = searchTicketsUrl({ origin: "MOW", destination: "BJS", depart: "2026-10-31", marker: "765617" });
-assert(chinaUrl === "https://www.aviasales.ru/search/MOW3110BJS1?marker=765617", chinaUrl);
+const chinaUrl = searchTicketsUrl({ origin: "MOW", destination: "BJS", depart: "2026-10-31", partner, subId: "miniapp_route" });
+assert(chinaUrl === "https://tp.media/r?campaign_id=100&erid=2VtzqvzaupR&marker=765617&p=4114&sub_id=miniapp_route&trs=563800&u=https%3A%2F%2Fwww.aviasales.ru%2Fsearch%2FMOW3110BJS1", chinaUrl);
+const chinaParams = new URL(chinaUrl).searchParams;
+for (const key of ["campaign_id", "erid", "marker", "p", "sub_id", "trs", "u"]) {
+  assert(chinaParams.get(key), key);
+}
+const chinaInner = chinaParams.get("u");
+assert(chinaInner === "https://www.aviasales.ru/search/MOW3110BJS1", chinaInner);
+assert(!chinaInner.includes("marker"), "no marker inside u");
 assert(!chinaUrl.includes("HKG"), "china link is not hong kong");
-assert(searchTicketsUrl({ origin: "MOW", destination: "", depart: "2026-10-31", marker: "765617" }) === "", "hide a link we cannot build");
+assert(searchTicketsUrl({ origin: "MOW", destination: "", depart: "2026-10-31", partner, subId: "miniapp_route" }) === "", "hide a link we cannot build");
+assert(searchTicketsUrl({ origin: "MOW", destination: "BJS", depart: "2026-10-31", partner, subId: "MiniApp" }) === "", "sub_id charset");
 const hkgUrl = ticketsUrl(hkg, "2026-11-12");
 assert(hkgUrl.includes("MOW1211HKG1") && hkgUrl.includes("marker=765617"), hkgUrl);
+assert(!new URL(hkgUrl).searchParams.get("u").includes("marker"), "filled date keeps marker out of u");
 """
     result = subprocess.run(
         ["node", "--input-type=module", "-e", script],

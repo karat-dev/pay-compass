@@ -304,7 +304,8 @@ function unmatchedRoute(state, trip) {
     origin: city && city.iata,
     destination: country && country.ticket_iata,
     depart: trip.depart_date,
-    marker: state.catalog.tickets_marker,
+    partner: state.catalog.aviasales,
+    subId: "miniapp_route",
   });
   const link = url
     ? `<a class="primary tickets" href="${esc(url)}" data-action="link" data-url="${esc(url)}">Найти билеты</a>`

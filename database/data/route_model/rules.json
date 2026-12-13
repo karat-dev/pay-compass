@@ -1,6 +1,6 @@
 {
   "evaluated_on": "2026-10-18",
-  "ticket_url": "https://www.aviasales.ru/search/{origin}{date}{destination}1?marker={marker}",
+  "ticket_url": "https://www.aviasales.ru/search/{origin}{date}{destination}1",
   "payment_phrase": "Компас оплаты → {title}",
   "payment_button": "Компас оплаты · {title}",
   "units": {
