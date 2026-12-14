@@ -74,6 +74,7 @@ export async function startShell(root) {
     supportReported: false,
     sheet: "",
     openPromos: {},
+    offerOpen: "",
     payGroup: "system",
     payFilter: "all",
     paySort: "added",
@@ -1045,6 +1046,20 @@ export async function startShell(root) {
     if (action === "promo-kind") {
       state.promoKind = el.dataset.id || "all";
       draw(false);
+      return;
+    }
+    if (action === "offer-details") {
+      const id = el.dataset.id || "";
+      state.offerOpen = state.offerOpen === id ? "" : id;
+      draw(false);
+      return;
+    }
+    if (action === "offer-link") {
+      const url = String(el.dataset.url || "");
+      if (!/^https:\/\//i.test(url)) return;
+      const tg = telegram();
+      if (tg && typeof tg.openLink === "function") tg.openLink(url);
+      else window.open(url, "_blank", "noopener");
       return;
     }
     if (action === "save-open") {
