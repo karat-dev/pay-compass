@@ -24,6 +24,21 @@ from database.knowledge_base import public_source_url
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "supabase" / "migrations" / "20261127064000_guide_facts.sql"
 MIRROR = ROOT / "database" / "migrations" / "008_guide_facts.sql"
+RECHECK = ROOT / "supabase" / "migrations" / "20261215000000_entry_rules_recheck.sql"
+RECHECK_MIRROR = ROOT / "database" / "migrations" / "015_entry_rules_recheck.sql"
+RECHECK_SLUGS = (
+    "china",
+    "hong_kong",
+    "thailand",
+    "turkey",
+    "georgia",
+    "uae",
+    "vietnam",
+    "indonesia",
+    "india",
+    "egypt",
+    "uzbekistan",
+)
 
 BANK_TOKEN = re.compile(
     r"РСХБ|Россельхоз|АТБ|Инго|Т-Банк|Тинькофф|ВТБ|"
@@ -291,3 +306,50 @@ def test_migration_sql_is_additive_and_matches_the_seed():
             assert in_guide is False
     assert "'china'" in sql and "TRUE" in sql
     assert "in_guide = EXCLUDED.in_guide" in sql
+
+
+def test_entry_rules_recheck_updates_existing_rows_and_keeps_georgia_green():
+    visas = build_visa_rows()
+    assert {row["last_checked"] for row in visas} == {"2026-12-14"}
+    georgia = next(row for row in visas if row["country_slug"] == "georgia")
+    assert georgia["zone"] == "green"
+    assert georgia["status"] == "active"
+    assert georgia["user_wording_ru"] == "въезд без визы до 1 года"
+    assert "01.01.2026" in georgia["notes"]
+    assert "30 000 лари" in georgia["notes"]
+    assert "26.12.2025" in georgia["notes"]
+    china = next(row for row in visas if row["country_slug"] == "china")
+    assert china["source_url"] == (
+        "https://sr.china-embassy.gov.cn/eng/lsfw/Passports_and_Visas/Visas/202605/t20260526_11917630.htm"
+    )
+    assert china["zone"] == "green"
+    uzbekistan = next(row for row in visas if row["country_slug"] == "uzbekistan")
+    assert "3 рабочих дней после въезда" in uzbekistan["day_counting"]
+    india = next(row for row in visas if row["country_slug"] == "india")
+    assert india["zone"] == "yellow"
+    assert sum(1 for row in visas if row["zone"] == "green") == 10
+
+    sql = RECHECK.read_text(encoding="utf-8")
+    mirror = RECHECK_MIRROR.read_text(encoding="utf-8")
+    assert mirror.startswith(
+        "-- Mirror of supabase/migrations/20261215000000_entry_rules_recheck.sql.\n"
+    )
+    assert mirror.split("\n", 1)[1] == sql
+    assert sql.count("UPDATE public.visa_rules") == 11
+    assert "INSERT " not in sql.upper()
+    upper = sql.upper()
+    assert "DELETE FROM" not in upper
+    assert "DROP " not in upper
+    assert "ALTER " not in upper
+    assert "TRUNCATE" not in upper
+    for slug in RECHECK_SLUGS:
+        assert f"country_slug = '{slug}'" in sql
+        assert "rule_type = 'entry'" in sql
+    assert "zone = 'green'" in sql
+    assert "zone = 'yellow'" in sql
+    georgia_sql = sql.split("country_slug = 'georgia'", 1)[0].rsplit("UPDATE public.visa_rules", 1)[1]
+    assert "30 000 лари" in georgia_sql
+    assert "zone = 'green'" in georgia_sql
+    assert "last_checked = '2026-12-14'::date" in sql
+    assert "https://sr.china-embassy.gov.cn/eng/lsfw/Passports_and_Visas/Visas/202605/t20260526_11917630.htm" in sql
+    assert "3 рабочих дней после въезда" in sql

@@ -30,7 +30,7 @@ const MEASURED_KINDS = new Set([
   "map_estimate",
 ]);
 
-const ENTRY_TOPICS = new Set(["visa"]);
+const ENTRY_TOPICS = new Set(["visa", "entry"]);
 const LINK_TOPICS = new Set(["link", "esim", "sim", "vpn", "roaming", "connectivity"]);
 const INSURANCE_TOPICS = new Set(["insurance"]);
 const TAX_TOPICS = new Set(["tax", "tax_free", "taxfree", "vat", "duty_free"]);
