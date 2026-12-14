@@ -1360,4 +1360,20 @@ export const TRANSPORT_CATALOG = {
     "cards": CARD_FACTS,
     "rental": RENTAL_FACTS
   },
+  georgia: {
+    airports: [
+      {
+        id: "entry:georgia|insurance",
+        airport: "—",
+        topic: "entry",
+        text: "С 01.01.2026 на весь срок пребывания нужна медицинская страховка от несчастных случаев, покрытие не менее 30 000 лари. Полис грузинской или иностранной компании, на бумаге или электронно, на грузинском или английском; пограничники вправе проверить (постановление правительства Грузии №602 от 26.12.2025).",
+        checked: "2026-12-14",
+        sourceUrl: "https://matsne.gov.ge/ka/document/view/6728816",
+        sourceLabel: "matsne.gov.ge",
+        sourceKind: "official",
+        zone: "green",
+        samples: 0
+      }
+    ]
+  },
 };
