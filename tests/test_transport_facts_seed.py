@@ -109,7 +109,7 @@ def test_seed_counts_and_idempotent_keys():
         },
         "taxi_tariff_rules": {"rows": 1, "by_zone": {"yellow": 1}},
         "transport_routes": 3,
-        "transport_measurements": 94,
+        "transport_measurements": 125,
         "transport_rules": 1,
     }
     assert render_seed_sql() == render_seed_sql()
@@ -209,7 +209,7 @@ def test_private_urls_and_owner_notes_stay_out_of_public_fields():
         assert "t.me/" not in public_blob
         assert row["legacy"].get("source")
     shown = [row for row in measurements if row["source_url"]]
-    assert len(shown) == 51
+    assert len(shown) == 85
     for row in shown:
         assert not private_marker_in_url(row["source_url"])
 

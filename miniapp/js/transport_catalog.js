@@ -381,7 +381,7 @@ function transferFacts(measurements, units) {
   for (const id of STATEMENT_IDS) {
     const item = source[id];
     if (!item || item.gap || item.source_user_facing === false) continue;
-    const text = cleanText(item.template || "");
+    const text = cleanText(fillTemplate(item, units));
     if (!text) continue;
     const recordedKind = String(item.source_kind || "").toLowerCase();
     const sourceKind = recordedKind === "map_estimate" || recordedKind === "own_measurement" || recordedKind === "owner_measurement" || recordedKind === "owner" || recordedKind === "user_screenshot"
@@ -1305,9 +1305,9 @@ export const TRANSPORT_CATALOG = {
         },
         {
           "id": "pvg_sha_driving",
-          "text": "На машине, PVG → SHA: короче: 55 минут, средний: 60 минут, дольше: 65 минут. Карта даёт одну цифру на вариант, без диапазона по пробкам.",
-          "checked": "2026-10-18",
-          "sourceUrl": "https://www.google.com/maps/dir/?api=1&origin=Shanghai+Pudong+International+Airport&destination=Shanghai+Hongqiao+International+Airport&travelmode=driving",
+          "text": "На машине, PVG → SHA: короче: 55 минут, средний: 55 минут, дольше: 55 минут. Карта даёт одну цифру на вариант, без диапазона по пробкам.",
+          "checked": "2026-12-14",
+          "sourceUrl": "https://www.google.com/maps/dir/Shanghai+Pudong+International+Airport,+4RV5%2BP8J,+Yingbin+Expy,+Pudong,+Shanghai,+China/Shanghai+Hongqiao+International+Airport,+2550+%E8%99%B9%E6%A1%A5%E8%B7%AF+Changning+District,+Shanghai,+China,+200237/@31.1143881,121.2374233,10z/data=!3m1!4b1!4m18!4m17!1m5!1m1!1s0x35ad8fde769550c1:0xc9e41371c92c355f!2m2!1d121.808273!2d31.1443439!1m5!1m1!1s0x35b2668de5a2e9ff:0xd2d596b787bcd9f6!2m2!1d121.334297!2d31.192209!2m3!6e0!7e2!8j1797292800!3e0?hl=en",
           "sourceLabel": "Google Maps",
           "sourceKind": "map_estimate",
           "zone": "yellow",
@@ -1318,10 +1318,10 @@ export const TRANSPORT_CATALOG = {
         },
         {
           "id": "pvg_sha_google_transit",
-          "text": "В Google Maps нет маршрута общественным транспортом между PVG и SHA.",
-          "checked": "2026-10-18",
-          "sourceUrl": "https://www.google.com/maps/dir/?api=1&origin=Shanghai+Pudong+International+Airport&destination=Shanghai+Hongqiao+International+Airport&travelmode=transit",
-          "sourceLabel": "Google Maps",
+          "text": "Общественный транспорт PVG → SHA по Amap, Airport Link: 59 минут.",
+          "checked": "2026-12-14",
+          "sourceUrl": "https://www.amap.com/",
+          "sourceLabel": "amap.com",
           "sourceKind": "own_measurement",
           "zone": "yellow",
           "samples": 0,

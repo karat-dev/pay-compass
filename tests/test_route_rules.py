@@ -199,30 +199,48 @@ def test_airline_connection_advice_is_not_added_into_the_allowance():
 def test_map_estimates_render_from_slots_and_stay_out_of_the_allowance_until_enabled():
     rules = json.loads((MODEL_DIR / "rules.json").read_text(encoding="utf-8"))
     measurements = json.loads((MODEL_DIR / "measurements.json").read_text(encoding="utf-8"))
+    measures = TRUST_CONFIG["volatility"]["transfer_measures"]
     drive = measurement_fact("bkk_dmk_drive_2300", measurements["bkk_dmk_drive_2300"], rules, AS_OF)
-    assert drive["volatility_class"] == TRUST_CONFIG["volatility"]["transfer_measures"]["travel_time"]
+    assert drive["volatility_class"] == measures["travel_time"]
     assert drive["source_kind"] == TRUST_CONFIG["source_kinds"]["map_estimate"]
-    assert drive["zone"] == "yellow"
+    # This suite's as_of is 18.10.2026. The 14.12.2026 check is still in the
+    # future here, so freshness points stay at 0 and a map estimate is red.
+    assert drive["score_breakdown"]["freshness"] == 0
+    assert drive["zone"] == "red"
     assert drive["score_breakdown"]["source"] == TRUST_CONFIG["source_points"]["map_estimate"]
+    assert measurements["pek_pkx_drive"]["value"] == 85
+    assert measurements["pek_pkx_drive"]["source_date"] == "2026-10-18"
+    assert measurements["pkx_rail_minutes"]["source_date"] == "2020-05-16"
+    assert measurements["bkk_dmk_shuttle_minutes"]["source_date"] == "2023-07-11"
+    assert measurements["bkk_dmk_transit_fare"]["gap"] is True
+    hkt_drive = measurement_fact("hkt_town_drive_1800", measurements["hkt_town_drive_1800"], rules, AS_OF)
+    hkt_limo = measurement_fact("hkt_limo_city", measurements["hkt_limo_city"], rules, AS_OF)
+    assert hkt_drive["volatility_class"] == measures["travel_time"]
+    assert hkt_limo["volatility_class"] == measures["price_schedule"]
+    assert hkt_limo["source_kind"] == TRUST_CONFIG["source_kinds"]["official"]
     cards = build_routes()
     thailand = next(card for card in cards if card["id"] == "mow_thailand")
     outbound = next(fact for fact in thailand["lead_facts"] if fact.get("rule_id") == "bkk_dmk_driving")
     assert outbound["text"].startswith("На машине, BKK → DMK:")
-    assert "ночью: от 30 до 55 минут" in outbound["text"]
-    assert "в 18:00: от 50 до 130 минут" in outbound["text"]
+    assert "в 08:00: от 30 до 45 минут" in outbound["text"]
+    assert "ночью: от 40 до 85 минут" in outbound["text"]
+    assert "в 18:00: от 35 до 60 минут" in outbound["text"]
     china = next(card for card in cards if card["id"] == "mow_china")
     pek = next(fact for fact in china["lead_facts"] if fact.get("rule_id") == "pek_pkx_driving")
     pvg = next(fact for fact in china["lead_facts"] if fact.get("rule_id") == "pvg_sha_driving")
     assert "85 минут" in pek["text"]
     assert "без диапазона по пробкам" in pek["text"]
     assert "от 85" not in pek["text"]
-    assert "55 минут" in pvg["text"] and "65 минут" in pvg["text"]
+    assert pvg["text"].count("55 минут") == 3
+    assert "60 минут" not in pvg["text"]
+    assert "65 минут" not in pvg["text"]
     assert "без диапазона по пробкам" in pvg["text"]
     allowance = next(fact for fact in thailand["lead_facts"] if fact.get("rule_id") == "bkk_dmk_allowance")
     assert is_gap(allowance)
-    assert "130" not in allowance["text"]
+    assert "85" not in allowance["text"]
+    assert TRUST_CONFIG["route_rules"]["allow_map_estimate_in_allowance"] is False
     gaps = gap_texts(cards)
-    assert any("Google Maps" in text and "PEK" in text for text in gaps)
+    assert all(not ("Google Maps" in text and "PEK" in text) for text in gaps)
     assert all(not ("Google Maps" in text and "PVG" in text) for text in gaps)
     google = next(
         fact
@@ -232,11 +250,19 @@ def test_map_estimates_render_from_slots_and_stay_out_of_the_allowance_until_ena
         if fact.get("measurement_id") == "pvg_sha_google_transit"
     )
     assert not is_gap(google)
-    assert google["zone"] == "yellow"
+    assert google["zone"] == "red"
     assert google["source_kind"] == "map_estimate"
-    assert "В Google Maps нет маршрута общественным транспортом между PVG и SHA." in google["text"]
+    assert "59 минут" in google["text"]
+    assert "Amap" in google["text"]
+    pek_transit = measurement_fact("pek_pkx_google_transit", measurements["pek_pkx_google_transit"], rules, AS_OF)
+    assert not is_gap(pek_transit)
+    assert "от 98 до 102 минуты" in pek_transit["text"]
+    night = measurement_fact("dmk_bkk_transit_2300", measurements["dmk_bkk_transit_2300"], rules, AS_OF)
+    assert not is_gap(night)
+    assert "90 минут" in night["text"]
     assert any("Тариф такси из BKK" in text for text in gaps)
-    assert any("Ночной проезд" in text for text in gaps)
+    assert any("Тариф такси из DMK" in text for text in gaps)
+    assert all("Ночной проезд" not in text for text in gaps)
     surcharge = measurement_fact("bkk_taxi_airport_surcharge", measurements["bkk_taxi_airport_surcharge"], rules, AS_OF)
     assert "50 батов" in surcharge["text"]
     assert surcharge["volatility_class"] == TRUST_CONFIG["volatility"]["transfer_measures"]["price_schedule"]
@@ -271,8 +297,8 @@ def test_map_estimates_render_from_slots_and_stay_out_of_the_allowance_until_ena
             for fact in card["lead_facts"]
             if fact.get("rule_id") == "bkk_dmk_allowance"
         )
-        assert advice["value"] == 170
-        assert "170 минут" in advice["text"]
+        assert advice["value"] == 125
+        assert "125 минут" in advice["text"]
         assert advice["type"] == "advice"
     finally:
         flag["allow_map_estimate_in_allowance"] = previous
@@ -307,12 +333,13 @@ def test_owner_grab_quotes_are_green_and_checked_against_the_evening_map():
     outbound = next(fact for fact in connection if fact.get("rule_id") == "bkk_dmk_grab_time_check")
     inbound = next(fact for fact in connection if fact.get("rule_id") == "dmk_bkk_grab_time_check")
     assert "воскресный вечер" in outbound["text"]
-    assert "не целиком внутри диапазона карты (в 18:00)" in outbound["text"]
+    assert "внутри диапазона карты (в 18:00)" in outbound["text"]
     assert "внутри диапазона карты (ночью)" in outbound["text"]
+    assert "не целиком" not in outbound["text"]
     assert "не целиком" not in inbound["text"]
     assert "внутри диапазона карты (в 18:00)" in inbound["text"]
     assert "внутри диапазона карты (ночью)" in inbound["text"]
-    assert outbound["zone"] == "yellow"
+    assert outbound["zone"] == "red"
     transfer = thailand["section_facts"]["route:mow_thailand:transfer"]
     names = " ".join(fact["text"] for fact in transfer)
     assert "названия тарифов" in names

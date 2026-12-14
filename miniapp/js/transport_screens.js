@@ -292,7 +292,7 @@ const SOURCE_CAPTIONS = {
   pvg_sha_link_minutes: "время Airport Link Line",
   pvg_sha_fare_cny: "тариф и интервал Airport Link Line",
   pvg_sha_interval: "тариф и интервал Airport Link Line",
-  pvg_sha_google_transit: "покрытие общественным транспортом PVG–SHA",
+  pvg_sha_google_transit: "время Airport Link по Amap",
 };
 
 function selectedCity(state) {
