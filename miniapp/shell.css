@@ -422,7 +422,6 @@ body.ut-shell {
   line-height: 1.4;
   color: var(--ut-muted);
 }
-.ut-stale-btn { margin-top: 10px; }
 .ut-tile {
   position: relative;
   min-width: 0;

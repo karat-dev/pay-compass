@@ -1,6 +1,6 @@
 /** Transport screens. Layout follows the section mockups; checked lines come from the catalog. */
 
-import { lineCheckLabel, shouldShowFact } from "./fact_stamp.js";
+import { factDot, lineCheckLabel, shouldShowFact } from "./fact_stamp.js";
 import { factsFor } from "./fact_scope.js";
 import { gatheringCard } from "./gathering.js";
 import { guideSlugFor } from "./trip_flow.js";
@@ -62,8 +62,8 @@ function popSource(label) {
 }
 
 function factStamp(state, fact) {
-  const zone = fact.zone === "red" || fact.zone === "green" ? fact.zone : "yellow";
-  const label = lineCheckLabel(fact);
+  const zone = factDot(fact, state.today);
+  const label = lineCheckLabel(fact, state.today);
   if (!label && zone !== "red") return "";
   const open = state.factPop === fact.id;
   const samples = samplesLabel(fact.samples);
@@ -76,7 +76,7 @@ function factStamp(state, fact) {
 }
 
 function factLine(state, fact, text) {
-  if (!shouldShowFact(fact)) return "";
+  if (!shouldShowFact(fact, state.today)) return "";
   const body = text == null ? fact.text : text;
   if (!String(body || "").trim()) return "";
   return `<p class="ut-tr-fact"><span>${esc(body)}</span> ${factStamp(state, fact)}</p>`;
@@ -266,7 +266,7 @@ function renderTaxi(state, catalog) {
 }
 
 function renderMetro(state, catalog) {
-  const fact = (catalog.metro || []).find((item) => shouldShowFact(item));
+  const fact = (catalog.metro || []).find((item) => shouldShowFact(item, state.today));
   const checked = fact ? factLine(state, fact) : "";
   return `${header("Метро")}
     <div data-slot="transport-metro">
@@ -368,7 +368,7 @@ function trainBody(state, catalog, city) {
   let lines = "";
   if (summary) lines = `<p class="ut-tr-fact"><span>${esc(summary)}</span></p>`;
   else if (summaryFacts.length) lines = summaryFacts.map((fact) => factLine(state, fact)).join("");
-  const mapLine = mapFact && shouldShowFact(mapFact)
+  const mapLine = mapFact && shouldShowFact(mapFact, state.today)
     ? splitFact(mapFact.text, factStamp(state, mapFact))
     : "";
   const body = `${lines}${mapLine}`;

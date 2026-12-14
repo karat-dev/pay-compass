@@ -39,6 +39,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: node tests/check_shell_modules.mjs
 
+      - name: Stale fact check
+        if: ${{ !cancelled() }}
+        run: node tests/check_fact_stale.mjs
+
       - name: Promo offers
         if: ${{ !cancelled() }}
         run: node tests/check_promo_offers.mjs
