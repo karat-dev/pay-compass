@@ -6,6 +6,7 @@ import {
   OFFERS,
   activeOffers,
   advertiserLabel,
+  countryChipCodes,
   countryChoices,
   countryOffersLine,
   offersCountPhrase,
@@ -166,12 +167,12 @@ assert.equal(offerIds(combo).includes("20"), false);
 assert.equal(offerIds(combo).indexOf("02") < offerIds(combo).indexOf("18"), true);
 assert.match(combo, /Любая страна/);
 assert.match(combo, /data-path="\/offers\/AE" aria-pressed="true"/);
-assert.match(combo, /data-path="\/offers\/TH\/hotel"/);
+assert.match(combo, /data-path="\/offers\/VN\/hotel"/);
 
 const tours = screen("#/offers/tour");
 assert.equal(tours.includes("/offers/JP/tour"), false);
 assert.equal(tours.includes(">Авиа<"), false);
-assert.match(tours, /data-path="\/offers\/AE\/tour"/);
+assert.match(tours, /data-path="\/offers\/CN\/tour"/);
 
 const transfers = screen("#/offers/transfer");
 assert.equal(transfers.includes("ОАЭ"), false);
@@ -223,6 +224,105 @@ assert.equal(parseShellRoute("#/guide/china/offers/hotel").type, "hotel");
 assert.equal(parseShellRoute("#/guide/china").name, "country");
 assert.equal(backTarget(parseShellRoute("#/offers")), "/guide");
 assert.equal(backTarget(parseShellRoute("#/guide/thailand/offers")), "/guide/thailand");
+
+function countryFilter(html) {
+  const match = html.match(/data-offer-filter="country">([\s\S]*?)<\/div>/);
+  return match ? match[1] : "";
+}
+
+function filterCodes(html) {
+  return [...countryFilter(html).matchAll(/data-path="\/offers\/([A-Z]{2})(?:\/[a-z]+)?"/g)].map((item) => item[1]);
+}
+
+function plainOffer(id, code, extra = 0) {
+  return {
+    id,
+    brand: "Бренд",
+    value: "−1 ₽",
+    line: id,
+    details: "условия",
+    type: "hotel",
+    countries: [code],
+    validFrom: "2026-01-01",
+    until: "2026-12-31",
+    url: `https://example.com/${id}?erid=E${extra}`,
+    erid: `E${extra}`,
+  };
+}
+
+function repeatOffers(code, count, prefix) {
+  return Array.from({ length: count }, (_, index) => plainOffer(`${prefix}${index}`, code, index));
+}
+
+const foldOffers = [
+  ...repeatOffers("CN", 1, "cn"),
+  ...repeatOffers("TH", 1, "th"),
+  ...repeatOffers("AE", 4, "ae"),
+  ...repeatOffers("GE", 2, "ge"),
+  ...repeatOffers("RU", 2, "ru"),
+  ...repeatOffers("TR", 2, "tr"),
+  ...repeatOffers("JP", 1, "jp"),
+  ...repeatOffers("VN", 1, "vn"),
+];
+const foldTrips = [{ country: "Китай" }, { country: "Таиланд" }];
+const foldCodes = countryChoices(foldOffers, { today: DAY });
+const foldOptions = { offers: foldOffers, today: DAY, tripCountries: ["CN", "TH"] };
+assert.deepEqual(countryChipCodes(foldCodes, foldOptions).codes, ["CN", "TH", "AE", "GE", "RU"]);
+assert.deepEqual(countryChipCodes(foldCodes, { ...foldOptions, selected: "JP" }).codes, ["CN", "TH", "AE", "GE", "JP"]);
+assert.deepEqual(countryChipCodes(foldCodes, { ...foldOptions, selected: "CN" }).codes, ["CN", "TH", "AE", "GE", "RU"]);
+assert.deepEqual(countryChipCodes(foldCodes, { ...foldOptions, expanded: true }).codes, foldCodes);
+
+const folded = screen("#/offers", { offers: foldOffers, trips: foldTrips });
+assert.deepEqual(filterCodes(folded), ["CN", "TH", "AE", "GE", "RU"]);
+assert.match(countryFilter(folded), /Все страны \(8\)/);
+assert.equal(countryFilter(folded).includes("Свернуть"), false);
+assert.equal(countryFilter(folded).includes(">Япония<"), false);
+
+const pickedCountry = screen("#/offers/JP", { offers: foldOffers, trips: foldTrips });
+assert.match(countryFilter(pickedCountry), />Япония</);
+assert.equal(countryFilter(pickedCountry).includes(">Россия<"), false);
+assert.deepEqual(filterCodes(pickedCountry), ["CN", "TH", "AE", "GE"]);
+assert.match(countryFilter(pickedCountry), /Все страны \(8\)/);
+
+const unfolded = screen("#/offers", { offers: foldOffers, trips: foldTrips, offersCountriesOpen: true });
+assert.match(countryFilter(unfolded), /Свернуть/);
+assert.equal(countryFilter(unfolded).includes("Все страны"), false);
+assert.deepEqual(filterCodes(unfolded), foldCodes);
+
+const sixCodes = ["AE", "CN", "GE", "JP", "RU", "TH"];
+const sixOffers = sixCodes.map((code, index) => plainOffer(`six${index}`, code));
+const sixView = countryChipCodes(countryChoices(sixOffers, { today: DAY }), {
+  offers: sixOffers,
+  today: DAY,
+  tripCountries: ["JP"],
+  expanded: true,
+});
+assert.equal(sixView.toggle, false);
+assert.equal(sixView.expanded, false);
+assert.deepEqual(sixView.codes, countryChoices(sixOffers, { today: DAY }));
+const sixHtml = screen("#/offers", { offers: sixOffers, trips: [{ country: "Япония" }] });
+assert.equal(sixHtml.includes("Все страны"), false);
+assert.equal(sixHtml.includes("Свернуть"), false);
+assert.equal(countryFilter(sixHtml).includes(">Япония<"), true);
+assert.equal(countryFilter(sixHtml).includes(">ОАЭ<"), true);
+
+const fiveOffers = sixOffers.slice(0, 5);
+const fiveView = countryChipCodes(countryChoices(fiveOffers, { today: DAY }), {
+  offers: fiveOffers,
+  today: DAY,
+});
+assert.equal(fiveView.toggle, false);
+assert.equal(fiveView.codes.length, 5);
+
+const countryTotal = countryChoices(OFFERS, { today: DAY }).length;
+assert.ok(countryTotal > 6);
+assert.match(countryFilter(all), new RegExp(`Все страны \\(${countryTotal}\\)`));
+assert.equal(countryFilter(all).includes("Свернуть"), false);
+assert.equal(countryFilter(all).includes(">Япония<"), false);
+assert.match(countryFilter(japan), />Япония</);
+const openedCountries = screen("#/offers", { offersCountriesOpen: true });
+assert.match(countryFilter(openedCountries), /Свернуть/);
+assert.equal(countryFilter(openedCountries).includes(">Япония<"), true);
 
 const pinned = screen("#/guide/china/offers/hotel");
 assert.match(pinned, /data-path="\/guide\/china\/offers" aria-pressed="true"/);

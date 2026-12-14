@@ -547,6 +547,7 @@ button.ut-tile {
   font-size: 11px;
 }
 .ut-chip.is-on { color: var(--ut-blue); background: #e8f1ff; border-color: #bcd4fb; }
+.ut-chip.ut-chip-more { background: transparent; }
 .ut-panel { margin: 10px 16px 0; padding: 0 14px; border-radius: 18px; }
 .ut-pay-item { padding: 8px 0; border-bottom: 1px solid #e2e5ef; }
 .ut-pay-item:last-child { border-bottom: 0; }

@@ -232,6 +232,7 @@ export function shellState(extra = {}) {
     saveBusy: false,
     promoKind: "all",
     offerOpen: "",
+    offersCountriesOpen: false,
     focusSearch: false,
     flightDraft: null,
     alliance: "",

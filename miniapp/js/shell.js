@@ -75,6 +75,7 @@ export async function startShell(root) {
     sheet: "",
     openPromos: {},
     offerOpen: "",
+    offersCountriesOpen: false,
     payGroup: "system",
     payFilter: "all",
     paySort: "added",
@@ -405,6 +406,7 @@ export async function startShell(root) {
     if (!keepNotice) state.notice = "";
     keepNotice = false;
     const arrived = parseShellRoute(location.hash);
+    if (arrived.name !== "offers") state.offersCountriesOpen = false;
     if (arrived.name === "save") {
       state.saveSections = arrived.section ? [arrived.section] : [];
       state.saveTripId = (state.trips[0] && state.trips[0].id) || "";
@@ -1045,6 +1047,11 @@ export async function startShell(root) {
     }
     if (action === "promo-kind") {
       state.promoKind = el.dataset.id || "all";
+      draw(false);
+      return;
+    }
+    if (action === "offers-countries") {
+      state.offersCountriesOpen = !state.offersCountriesOpen;
       draw(false);
       return;
     }
