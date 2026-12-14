@@ -1,5 +1,6 @@
 /** Trip memo text. Only the static catalogs. Personal cards, passport and loyalty numbers stay out. */
 
+import { isFactStale } from "./fact_freshness.js";
 import { lineCheckLabel, shouldShowFact } from "./fact_stamp.js";
 import { GATHERING_TEXT } from "./gathering.js";
 import { PAYMENT_CATALOG } from "./payment_catalog.js";
@@ -91,7 +92,7 @@ function pushFact(lines, links, fact, title) {
   if (!text) return;
   const label = lineCheckLabel(fact);
   lines.push(label ? `${text} — ${label}` : text);
-  if (fact.sourceUrl && fact.sourceKind === "official" && fact.zone === "green") {
+  if (fact.sourceUrl && fact.sourceKind === "official" && fact.zone === "green" && !isFactStale(fact)) {
     links.push({
       url: fact.sourceUrl,
       title,

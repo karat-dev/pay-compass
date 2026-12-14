@@ -1,5 +1,6 @@
 /** Country hub tiles. One rule for every country: stamps come from visible facts. */
 
+import { isFactStale, lastCheckIso } from "./fact_freshness.js";
 import { lineCheckLabel, shouldShowFact, dotDate } from "./fact_stamp.js";
 import { PAYMENT_CATALOG } from "./payment_catalog.js";
 import { TRANSPORT_CATALOG } from "./transport_catalog.js";
@@ -149,26 +150,22 @@ export function visibleSectionFacts(slug, sectionId) {
   return sectionFacts(slug, sectionId).filter(shouldShowFact);
 }
 
-function checkedIso(fact) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String((fact && (fact.checked || fact.checked_at || fact.checkedAt)) || ""));
-  return match ? match[0] : "";
-}
-
-function verifiedLabel(fact) {
-  const label = lineCheckLabel(fact);
+function verifiedLabel(fact, asOf) {
+  const label = lineCheckLabel(fact, asOf);
   return label.startsWith("сверено ") ? label : "";
 }
 
 /**
  * Tile stamp from visible facts.
- * Green only when every fact is an official «сверено» line. The section date is the earliest of those dates.
- * Red when any visible fact is a risk. Yellow mix label when official sources and our measurements both appear.
- * `stale: true` on a fact is the only expired-check flag; nothing in the catalogs sets it.
+ * Green only when every fact is an official «сверено» line. The section date is the latest check.
+ * Red when any visible fact is a risk and none of the checks have expired.
+ * Yellow mix label when official sources and our measurements both appear.
+ * Any fact whose own check is past its type threshold makes the section stamp stale.
  */
-export function sectionStamp(facts) {
-  const visible = (Array.isArray(facts) ? facts : []).filter(shouldShowFact);
-  if (visible.some((fact) => fact.stale === true)) {
-    const dates = visible.map(checkedIso).filter(Boolean).sort();
+export function sectionStamp(facts, asOf) {
+  const visible = (Array.isArray(facts) ? facts : []).filter((fact) => shouldShowFact(fact, asOf));
+  if (visible.some((fact) => isFactStale(fact, asOf))) {
+    const dates = visible.map(lastCheckIso).filter(Boolean).sort();
     const last = dates.length ? dotDate(dates[dates.length - 1]) : "";
     const label = last ? `срок сверки истёк · последняя сверка ${last}` : "срок сверки истёк";
     return { zone: "yellow", label, stale: true };
@@ -177,13 +174,10 @@ export function sectionStamp(facts) {
     return { zone: "red", label: "риск", stale: false };
   }
   if (!visible.length) return { zone: "yellow", label: "нужна проверка", stale: false };
-  const verified = visible.map(verifiedLabel);
+  const verified = visible.map((fact) => verifiedLabel(fact, asOf));
   if (verified.every(Boolean) && visible.every(isOfficial)) {
-    const dates = verified.map((label) => {
-      const match = /^сверено (\d{2})\.(\d{2})\.(\d{4})$/.exec(label);
-      return match ? `${match[3]}-${match[2]}-${match[1]}` : "";
-    }).filter(Boolean).sort();
-    const date = dates.length ? dotDate(dates[0]) : "";
+    const dates = visible.map(lastCheckIso).filter(Boolean).sort();
+    const date = dates.length ? dotDate(dates[dates.length - 1]) : "";
     if (date) return { zone: "green", label: `сверено ${date}`, stale: false };
   }
   const official = visible.some(isOfficial);
@@ -194,9 +188,9 @@ export function sectionStamp(facts) {
   return { zone: "yellow", label: "нужна проверка", stale: false };
 }
 
-export function hubTiles(slug) {
+export function hubTiles(slug, asOf) {
   return HUB_TILES.map((tile) => {
-    const stamp = sectionStamp(visibleSectionFacts(slug, tile.id));
+    const stamp = sectionStamp(visibleSectionFacts(slug, tile.id), asOf);
     const description = slug === "china" ? (CHINA_TILE_TEXT[tile.id] || "") : "";
     return {
       ...tile,

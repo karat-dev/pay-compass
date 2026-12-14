@@ -164,6 +164,7 @@ export const CHINA_LINES = [
     sourceUrl: "",
     zone: "red",
     block: "pay",
+    subsection: "",
   },
   {
     id: "pay:3_local_wallets_cards:f4409d23",
@@ -177,6 +178,7 @@ export const CHINA_LINES = [
     sourceUrl: "https://english.www.gov.cn/news/202404/11/content_WS6617c858c6d0868f4e8e5f4d.html",
     zone: "yellow",
     block: "pay",
+    subsection: "wallets",
   },
   {
     id: "pay:3_local_wallets_cards:4bf8e86e",
@@ -190,6 +192,7 @@ export const CHINA_LINES = [
     sourceUrl: "https://cs.help.wechat.com/hc/en-us/articles/11975770896271-How-to-Set-Up-International-Cards-for-Weixin-Pay",
     zone: "green",
     block: "pay",
+    subsection: "wallets",
   },
   {
     id: "pay:4_cash_exchange:f3dc9c17",
@@ -203,6 +206,7 @@ export const CHINA_LINES = [
     sourceUrl: "https://english.www.gov.cn/news/202404/11/content_WS6617c858c6d0868f4e8e5f4d.html",
     zone: "yellow",
     block: "cash",
+    subsection: "",
   },
   {
     id: "pay:5_atms:55f116c3",
@@ -217,6 +221,7 @@ export const CHINA_LINES = [
     sourceHeld: true,
     zone: "yellow",
     block: "cash",
+    subsection: "",
   },
 ];
 
@@ -273,15 +278,23 @@ export function systemsForKind(kind) {
   return CARD_SYSTEMS;
 }
 
-function sectionRows(section) {
+function sectionEntries(section) {
   const rows = [];
-  for (const fact of (section && section.facts) || []) rows.push(fact);
+  for (const fact of (section && section.facts) || []) {
+    if (fact) rows.push({ fact, subsection: "" });
+  }
   const subs = (section && section.subsections) || {};
-  for (const bucket of Object.values(subs)) {
+  for (const [name, bucket] of Object.entries(subs)) {
     const list = Array.isArray(bucket) ? bucket : (bucket && bucket.facts) || [];
-    for (const fact of list) rows.push(fact);
+    for (const fact of list) {
+      if (fact) rows.push({ fact, subsection: name });
+    }
   }
   return rows;
+}
+
+function sectionRows(section) {
+  return sectionEntries(section).map((row) => row.fact);
 }
 
 function sectionFacts(sections) {
@@ -339,7 +352,7 @@ export function paymentFactLines(sections) {
   const source = sections || {};
   const lines = [];
   for (const key of PAYMENT_SECTION_KEYS) {
-    for (const fact of sectionRows(source[key])) {
+    for (const { fact, subsection } of sectionEntries(source[key])) {
       if (!fact || fact.fact_type !== "fact" || fact.source_user_facing === false) continue;
       const text = String(fact.text || "").replace(/\s+/g, " ").trim();
       if (!text || namesBank(text)) continue;
@@ -360,6 +373,7 @@ export function paymentFactLines(sections) {
         ...(bankHostUrl(fact.source) ? { sourceHeld: true } : {}),
         zone,
         block: CASH_SECTION_KEYS.has(key) ? "cash" : "pay",
+        subsection,
       });
     }
   }

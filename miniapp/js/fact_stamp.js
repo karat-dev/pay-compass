@@ -1,7 +1,10 @@
 /** Per-line check label. Dates come from the fact; this file does not invent one.
  *  A fact we cannot stamp (no date, or no public source) returns "". Callers omit that line.
  *  A red risk with no stamp is still shown: the red dot stays, without an unverified label.
+ *  A stale check stays visible with a yellow dot and «срок сверки истёк · последняя сверка ДД.ММ.ГГГГ».
  */
+
+import { isFactStale, lastCheckIso } from "./fact_freshness.js";
 
 const REVIEW_KINDS = new Set([
   "traveler",
@@ -62,7 +65,7 @@ function isMeasured(value) {
  * another public source + date → the date only
  * http source kept internally but stripped only by the bank-host filter (sourceHeld) + date → the date only, no link
  */
-export function lineCheckLabel(fact) {
+function baseLineCheckLabel(fact) {
   const source = fact || {};
   const kind = kindOf(source);
   const type = typeOf(source);
@@ -89,9 +92,32 @@ export function lineCheckLabel(fact) {
   return date;
 }
 
+/** «срок сверки истёк · последняя сверка ДД.ММ.ГГГГ», or "" when the check has no date. */
+export function staleCheckLabel(fact) {
+  const date = dotDate(lastCheckIso(fact));
+  return date ? `срок сверки истёк · последняя сверка ${date}` : "";
+}
+
+export function lineCheckLabel(fact, asOf) {
+  const base = baseLineCheckLabel(fact);
+  if (!isFactStale(fact, asOf)) return base;
+  const stale = staleCheckLabel(fact);
+  if (!stale) return base;
+  if (!base && String((fact && fact.zone) || "") !== "red") return base;
+  return stale;
+}
+
+/** Yellow while the check is stale. Otherwise the fact zone, with yellow as the fallback. */
+export function factDot(fact, asOf) {
+  if (isFactStale(fact, asOf)) return "yellow";
+  const zone = fact && fact.zone;
+  if (zone === "red" || zone === "green") return zone;
+  return "yellow";
+}
+
 /** Red risk stays visible even when there is no stamp. Other unstamped lines are gaps. */
-export function shouldShowFact(fact) {
+export function shouldShowFact(fact, asOf) {
   if (!fact || fact.unknown) return false;
-  if (lineCheckLabel(fact)) return true;
+  if (lineCheckLabel(fact, asOf)) return true;
   return String(fact.zone || "") === "red";
 }

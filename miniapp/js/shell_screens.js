@@ -46,7 +46,7 @@ import {
   maskCard,
   passportFit,
 } from "./profile_flow.js";
-import { lineCheckLabel, shouldShowFact } from "./fact_stamp.js";
+import { factDot, lineCheckLabel, shouldShowFact } from "./fact_stamp.js";
 import { gatheringCard, gatheringCountryCard } from "./gathering.js";
 import { esc } from "./ui.js";
 import { renderStories, STORY_DOCS } from "./onboarding_stories.js";
@@ -481,13 +481,13 @@ function checkedLine(zone, text) {
   return `<span class="ut-stamp"><i class="ut-dot ut-dot-${zone}"></i>${esc(text)}</span>`;
 }
 
-function paymentFactLines(slug, block) {
+function paymentFactLines(slug, block, asOf) {
   const catalog = slug && PAYMENT_CATALOG[slug];
   const lines = catalog && Array.isArray(catalog.lines) ? catalog.lines : [];
   const chosen = block ? lines.filter((fact) => fact.block === block) : lines;
-  return chosen.filter(shouldShowFact).map((fact) => {
-    const zone = fact.zone === "red" || fact.zone === "green" ? fact.zone : "yellow";
-    const label = lineCheckLabel(fact);
+  return chosen.filter((fact) => shouldShowFact(fact, asOf)).map((fact) => {
+    const zone = factDot(fact, asOf);
+    const label = lineCheckLabel(fact, asOf);
     const caption = label ? `<span>${esc(label)}</span>` : "";
     return `<p class="ut-tr-fact"><span>${esc(fact.text)}</span> <span class="ut-factdot"><i class="ut-dot ut-dot-${zone}" aria-hidden="true"></i>${caption}</span></p>`;
   }).join("");
@@ -516,12 +516,12 @@ function renderTripPay(state) {
         <p class="ut-mark">Оплата в стране · не список приёма везде.</p>
         <p class="ut-sub">${esc(guide.payText)}</p>
         <p class="ut-note ut-note-tight">${esc(guide.payNote)}</p>
-        ${paymentFactLines(slug, "pay")}
+        ${paymentFactLines(slug, "pay", state.today)}
       </section>
       <section class="ut-seg">
         <div class="ut-seg-head"><h2>💰 Наличные и снятие</h2></div>
         <p class="ut-sub">${esc(guide.cashText)}</p>
-        ${paymentFactLines(slug, "cash") || gatheringCard()}
+        ${paymentFactLines(slug, "cash", state.today) || gatheringCard()}
       </section>`
     : `<section class="ut-seg">
         <div class="ut-seg-head"><h2>💳 Чем платить</h2></div>
@@ -697,10 +697,10 @@ function guideRegionTitle(slug) {
   return "";
 }
 
-function sectionFactLines(facts) {
-  return facts.filter(shouldShowFact).map((fact) => {
-    const zone = fact.zone === "red" || fact.zone === "green" ? fact.zone : "yellow";
-    const label = lineCheckLabel(fact);
+function sectionFactLines(facts, asOf) {
+  return facts.filter((fact) => shouldShowFact(fact, asOf)).map((fact) => {
+    const zone = factDot(fact, asOf);
+    const label = lineCheckLabel(fact, asOf);
     const caption = label ? `<span>${esc(label)}</span>` : "";
     return `<p class="ut-tr-fact"><span>${esc(fact.text)}</span> <span class="ut-factdot"><i class="ut-dot ut-dot-${zone}" aria-hidden="true"></i>${caption}</span></p>`;
   }).join("");
@@ -709,15 +709,13 @@ function sectionFactLines(facts) {
 function hubTileHtml(tile) {
   const desc = tile.description ? `<p>${esc(tile.description)}</p>` : "";
   if (tile.stale) {
-    return `<article class="ut-tile ut-tile-stale">
+    return `<button type="button" class="ut-tile ut-tile-stale" data-shell="route" data-path="${esc(tile.href)}">
       <span class="ut-tile-icon" aria-hidden="true">${tile.icon}</span>
       <b>${esc(tile.title)}</b>
       ${desc}
       <span class="ut-checked"><i class="ut-dot ut-dot-yellow"></i>${esc(tile.label)}</span>
       <p class="ut-stale-copy">Мы перепроверим сведения. Это не значит, что правило уже изменилось.</p>
-      <button type="button" class="ut-secondary ut-stale-btn">Сообщить, если изменилось</button>
-      <p class="ut-stale-foot">Когда сверка будет готова, обновлённую памятку пришлём в чат.</p>
-    </article>`;
+    </button>`;
   }
   return `<button type="button" class="ut-tile" data-shell="route" data-path="${esc(tile.href)}">
     <span class="ut-tile-icon" aria-hidden="true">${tile.icon}</span>
@@ -745,7 +743,7 @@ function renderCountry(state) {
         ${gatheringCountryCard()}
       </section>`;
   }
-  const tiles = hubTiles(slug);
+  const tiles = hubTiles(slug, state.today);
   const cover = countryCover(slug);
   const intro = hubIntro(guideRegionTitle(slug), tiles);
   const coverHtml = cover ? `<p class="ut-cover">${esc(cover)}</p>` : "";
@@ -773,7 +771,7 @@ function renderCountrySection(state) {
   const key = sectionKey(state.route.section);
   const title = SECTION_TITLES[key] || "Раздел";
   const facts = visibleSectionFacts(slug, key);
-  const body = facts.length ? sectionFactLines(facts) : gatheringCountryCard();
+  const body = facts.length ? sectionFactLines(facts, state.today) : gatheringCountryCard();
   return `${headerBar(title, true)}
     <section class="ut-slot" data-slot="country-section" data-section="${esc(key)}" data-slug="${esc(slug)}">
       ${body}
@@ -785,7 +783,7 @@ function renderCountryPay(state) {
   const title = COUNTRY_TITLES[slug] || "Страна";
   const payments = Array.isArray(state.payments) ? state.payments : [];
   const guide = PAYMENT_CATALOG[slug] || null;
-  const facts = paymentFactLines(slug);
+  const facts = paymentFactLines(slug, "", state.today);
   const gap = facts ? "" : gatheringCard();
   const backTo = `/guide/${slug}/pay`;
   if (!payments.length) {
