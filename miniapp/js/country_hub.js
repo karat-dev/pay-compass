@@ -7,6 +7,7 @@ import { TRANSPORT_CATALOG } from "./transport_catalog.js";
 /** Approved cover lines. A country without an entry shows no cover. */
 export const COUNTRY_COVERS = {
   china: "Материковый Китай. Гонконг — отдельная страница.",
+  hong_kong: "Гонконг — отдельный регион. Правила материкового Китая здесь не действуют.",
 };
 
 /** China mockup descriptions. Other countries get no description: do not copy these facts. */

@@ -1017,7 +1017,7 @@ function tripsDetail(state) {
   const trips = state.trips || [];
   if (!trips.length) return "Пока нет поездок";
   if (latestMemo(state)) return "Оставить отзыв о памятке";
-  return "";
+  return "Памятка ещё не собрана";
 }
 
 function renderProfile(state) {
