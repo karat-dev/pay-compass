@@ -47,7 +47,7 @@ import {
 } from "../miniapp/js/profile_flow.js";
 import { GATHERING_COUNTRY_TEXT } from "../miniapp/js/gathering.js";
 import { filterPromos, promoIsCurrent, promoStamp, renderHomePromo, PROMOS } from "../miniapp/js/promo_catalog.js";
-import { countryHasFacts, hubTiles, sectionStamp } from "../miniapp/js/country_hub.js";
+import { countryCover, countryHasFacts, hubTiles, sectionStamp } from "../miniapp/js/country_hub.js";
 import { parseShellRoute, backTarget, readTripForm, readTripEdit } from "../miniapp/js/shell_router.js";
 import { renderShell, shellState, formatStay, DEMO_TRIP } from "../miniapp/js/shell_screens.js";
 import { renderTransportCard } from "../miniapp/js/transport_screens.js";
@@ -1702,9 +1702,11 @@ assert.match(linkScreen, new RegExp(GATHERING_COUNTRY_TEXT.replace(/[.*+?^${}()|
 assert.equal(linkScreen.includes("по этому городу"), false);
 
 assert.equal(countryHasFacts("hong_kong"), false);
+assert.equal(countryCover("hong_kong"), "Гонконг — отдельный регион. Правила материкового Китая здесь не действуют.");
 const hongKong = renderShell(shellState({ route: parseShellRoute("#/guide/hong_kong") }));
 assert.match(hongKong, new RegExp(GATHERING_COUNTRY_TEXT.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
 assert.equal(hongKong.includes("Материковый Китай"), false);
+assert.equal(hongKong.includes("Гонконг — отдельный регион"), false);
 assert.equal(hongKong.includes("Безвиз"), false);
 assert.equal(hongKong.includes("class=\"ut-tile\""), false);
 assert.equal(hongKong.includes("по этому городу"), false);
@@ -1729,6 +1731,7 @@ const tripNoMemo = renderShell(shellState({
 }));
 assert.equal(tripNoMemo.includes("Оставить отзыв о памятке"), false);
 assert.equal(tripNoMemo.includes("Пока нет поездок"), false);
+assert.match(tripNoMemo, /Памятка ещё не собрана/);
 const memoProfile = renderShell(shellState({
   route: parseShellRoute("#/profile"),
   trips: [{ ...DEMO_TRIP, memos: [{ title: "Китай", created: "2026-11-01", sections: ["entry"] }] }],
