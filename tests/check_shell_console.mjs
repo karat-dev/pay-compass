@@ -685,7 +685,7 @@ try {
   await waitFor(client, `document.querySelector("[data-slot='guide-transport']") && document.body.innerText.includes("Пудун") ? "transport" : ""`);
   await assertNoOverflow(client, "guide-transport");
   await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-path='/guide/china/transport/buses']").click()` });
-  await waitFor(client, `document.body.innerText.includes("Автобус по городу") && document.body.innerText.includes("Линия Airport Link между PVG и SHA: 40 минут, полный проезд 26 юаней, поезда каждые 15 минут") && document.body.innerText.includes("Наш замер · 18.10.2026") && !document.body.innerText.includes("пока не проверено") ? "buses" : ""`);
+  await waitFor(client, `document.body.innerText.includes("Автобус по городу") && document.body.innerText.includes("Линия Airport Link между PVG и SHA: 40 минут, полный проезд 26 юаней, поезда каждые 15 минут") && document.body.innerText.includes("Наш замер · 14.12.2026") && !document.body.innerText.includes("пока не проверено") ? "buses" : ""`);
   await assertNoOverflow(client, "buses");
   await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-shell='back']").click()` });
   await waitFor(client, `document.querySelector("[data-slot='guide-transport']") ? "transport" : ""`);

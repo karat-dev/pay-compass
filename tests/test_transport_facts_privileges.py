@@ -162,7 +162,7 @@ def test_seed_counts_stay_stable_after_second_apply(privileges_db):
             "taxi|1",
             "taxi_yellow|1",
             "routes|3",
-            "measurements|94",
+            "measurements|125",
             "rules|1",
             "airport_keys|20",
             "ride_keys|26",

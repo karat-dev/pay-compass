@@ -1041,8 +1041,8 @@ const pairScreen = renderShell(shellState({
 }));
 assert.match(pairScreen, /по 3 замерам/);
 assert.match(pairScreen, /Google Maps/);
-assert.match(pairScreen, /Наш замер · 18\.10\.2026/);
-assert.match(pairScreen, /18\.10\.2026/);
+assert.match(pairScreen, /Наш замер · 14\.12\.2026/);
+assert.match(pairScreen, /14\.12\.2026/);
 assert.match(pairScreen, /сверено 28\.03\.2025/);
 assert.equal(pairScreen.includes("сверено 18.10.2026"), false);
 assert.equal(pairScreen.includes("проверено "), false);
@@ -1060,8 +1060,8 @@ assert.match(pairTransit, /15 минут/);
 assert.match(pairTransit, /сверено 04\.06\.2026/);
 assert.match(pairTransit, /сверено 31\.03\.2026/);
 assert.match(pairTransit, /сверено 28\.03\.2025/);
-assert.match(pairTransit, /В Google Maps нет маршрута общественным транспортом между PVG и SHA/);
-assert.match(pairTransit, /Наш замер · 18\.10\.2026/);
+assert.match(pairTransit, /Общественный транспорт PVG → SHA по Amap, Airport Link: 59 минут/);
+assert.match(pairTransit, /Наш замер · 14\.12\.2026/);
 assert.equal(pairTransit.includes("Общественный транспорт в картах пока не проверено"), false);
 
 const pairBack = renderShell(shellState({
@@ -1072,7 +1072,7 @@ const pairBack = renderShell(shellState({
 }));
 assert.equal(pairBack.includes("короче: 55"), false);
 assert.match(pairBack, /40 минут/);
-assert.match(pairBack, /Наш замер · 18\.10\.2026/);
+assert.match(pairBack, /Наш замер · 14\.12\.2026/);
 assert.equal(pairBack.includes("пока не проверено"), false);
 
 const centerScreen = renderShell(shellState({
@@ -1117,16 +1117,16 @@ assert.match(busesScreen, /Собираем данные по этому гор�
 assert.match(busesScreen, /Транспортная карта ›/);
 assert.match(busesScreen, /Линия Airport Link между PVG и SHA: 40 минут, полный проезд 26 юаней, поезда каждые 15 минут/);
 assert.equal(busesScreen.split("полный проезд").length - 1, 1);
-assert.match(busesScreen, /В Google Maps нет маршрута общественным транспортом между PVG и SHA/);
-assert.equal(busesScreen.split("нет маршрута общественным транспортом").length - 1, 1);
-assert.match(busesScreen, /Наш замер · 18\.10\.2026/);
+assert.match(busesScreen, /Общественный транспорт PVG → SHA по Amap, Airport Link: 59 минут/);
+assert.equal(busesScreen.split("Airport Link: 59 минут").length - 1, 1);
+assert.match(busesScreen, /Наш замер · 14\.12\.2026/);
 assert.equal(busesScreen.includes("свой замер"), false);
 assert.match(busesScreen, /ut-dot-yellow/);
 assert.match(busesScreen, /english\.shanghai\.gov\.cn · время Airport Link Line/);
 assert.match(busesScreen, /сверено 04\.06\.2026/);
 assert.match(busesScreen, /english\.shanghai\.gov\.cn · тариф и интервал Airport Link Line/);
 assert.match(busesScreen, /сверено 31\.03\.2026/);
-assert.match(busesScreen, /Google Maps · покрытие общественным транспортом PVG–SHA/);
+assert.match(busesScreen, /amap\.com · время Airport Link по Amap/);
 assert.match(busesScreen, /ut-dot-green/);
 assert.match(busesScreen, /Сравнение по стране не гарантирует оплату на конкретном маршруте\./);
 assert.match(busesScreen, /data-shell="save-open" data-section="transport"/);
@@ -1138,8 +1138,8 @@ assert.equal(busesScreen.includes("2 ¥"), false);
 const googleTransit = transportDerived.transfers.facts.find((item) => item.id === "pvg_sha_google_transit");
 assert.equal(googleTransit.sourceKind, "own_measurement");
 assert.equal(googleTransit.zone, "yellow");
-assert.equal(googleTransit.checked, "2026-10-18");
-assert.equal(lineCheckLabel(googleTransit), "Наш замер · 18.10.2026");
+assert.equal(googleTransit.checked, "2026-12-14");
+assert.equal(lineCheckLabel(googleTransit), "Наш замер · 14.12.2026");
 assert.equal(transportDerived.transfers.unknown.some((item) => item.id === "pvg_sha_google_transit"), false);
 const busesBeijing = renderShell(shellState({
   route: parseShellRoute("#/trip/transport/buses"),
@@ -1152,7 +1152,7 @@ assert.equal(busesBeijing.includes("пока не проверено"), false);
 assert.equal(busesBeijing.includes("Airport Link"), false);
 assert.equal(busesBeijing.includes("40 минут"), false);
 assert.equal(busesBeijing.includes("26 юаней"), false);
-assert.equal(busesBeijing.includes("Наш замер · 18.10.2026"), false);
+assert.equal(busesBeijing.includes("Наш замер · 14.12.2026"), false);
 const busesGuide = renderShell(shellState({
   route: parseShellRoute("#/guide/china/transport/buses"),
   trips: [{ ...DEMO_TRIP, destination: "Пекин" }],

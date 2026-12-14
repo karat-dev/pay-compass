@@ -631,9 +631,10 @@ def test_next_auto_check_uses_config_schedules_and_names_owner_questions():
     assert drive["volatility_class"] == CONFIG["volatility"]["transfer_measures"]["travel_time"]
     assert drive["next_auto_check"] == "2026-11-10"
     night = next(row for row in rows if row["id"] == "dmk_bkk_transit_2300")
-    assert night["gap"] is True
-    assert night["next_auto_check"] is None
-    assert night["owner_question_type"] == logic
+    assert night["gap"] is False
+    assert night["volatility_class"] == CONFIG["volatility"]["transfer_measures"]["travel_time"]
+    assert night["next_auto_check"] == "2026-11-10"
+    assert night["owner_question_type"] is None
     interval = next(row for row in rows if row["id"] == "bkk_dmk_interval")
     assert interval["owner_question_type"] == product
     assert interval["owner_question_reason"] == "conflict"
