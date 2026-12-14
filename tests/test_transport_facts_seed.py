@@ -81,7 +81,7 @@ def test_seed_counts_and_idempotent_keys():
     assert summary == {
         "airport_facts": {
             "rows": 20,
-            "by_zone": {"green": 14, "yellow": 6},
+            "by_zone": {"green": 15, "yellow": 5},
             "by_status": {"active": 20},
             "by_country": {
                 "china": 3,

@@ -144,7 +144,7 @@
   "country": "India",
   "regime_type": "e-visa",
   "max_stay_days": 30,
-  "day_counting": "e-Tourist 30 дней: двукратный въезд, срок со дня первого въезда; есть 1-/5-летние e-Tourist (по 90 дней за въезд)",
+  "day_counting": "e-Tourist 1 месяц (30 дней): многократный въезд, не продлевается; 1-летняя (365 дн.) и 5-летняя e-Tourist — многократные, не более 180 дней в календарный год",
   "allowed_purposes": [
    "tourism",
    "business",
@@ -154,10 +154,10 @@
   "regime_expiry_or_trial_end": null,
   "user_wording_ru": "нужна электронная виза (e-Visa), оформить заранее",
   "source_url": "https://indianvisaonline.gov.in/evisa/tvoa.html",
-  "source_is_official": false,
+  "source_is_official": true,
   "status": "yellow",
-  "last_checked": "2026-11-03",
-  "notes": "Визовый режим подтверждён mid.ru (обычным паспортам нужна виза); параметры e-Visa взяты из вторичных данных, официальный портал в этом прогоне не открыт. Новости АТОР 30.10.2026: группового безвиза с Индией не будет."
+  "last_checked": "2026-12-14",
+  "notes": "Официальный портал indianvisaonline.gov.in открыт 14.12.2026: параметры e-Tourist подтверждены. Допустимость e-Visa именно для РФ подтверждена ранее mid.ru. Группового безвиза с Индией не будет (АТОР 30.10.2026)."
  },
  {
   "country": "Egypt",

@@ -120,14 +120,14 @@
   "country": "thailand",
   "airport": "DMK",
   "topic": "taxi",
-  "text": "Такси по счётчику +50 THB сбор аэропорта (по аналогии с BKK, страница AOT DMK не найдена).",
-  "status": "unconfirmed",
-  "checked_at": "2026-10-27",
-  "source": null,
-  "source_type": "open_data",
+  "text": "Такси по счётчику: +50 THB сбор аэропорта водителю, платные дороги — пассажир.",
+  "status": "confirmed",
+  "checked_at": "2026-12-14",
+  "source": "https://chiangmai.airportthai.co.th/service/transportation/detail/211",
+  "source_type": "official",
   "needs_owner_check": false,
   "decision_needed": null,
-  "unknown_zone": "Найти страницу AOT Don Mueang о такси"
+  "unknown_zone": null
  },
  {
   "country": "turkey",

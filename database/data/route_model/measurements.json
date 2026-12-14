@@ -1148,7 +1148,7 @@
         "url": "https://chiangmai.airportthai.co.th/service/transportation/detail/211",
         "source_date": "2026-12-14",
         "volatility": "operator",
-        "note": "нужна проверка владельца: страница AOT Don Mueang на поддомене chiangmai. Есть счётчик, доплата 50 бат и пределы багажа; готовой цены до города нет"
+        "note": "снимок 2026-12-14: счётчик и доплата 50 бат подтверждены, готовой цены до города нет"
       }
     ]
   },
@@ -1862,7 +1862,7 @@
     "volatility": "operator",
     "transfer_topic": "taxi_price",
     "transfer_measure": "price_schedule",
-    "date_basis": "Нужна проверка владельца: страница AOT с заголовком Taxi-Meter / Don Mueang открылась на поддомене chiangmai, не на сайте Донмыанга. Даты на странице нет, снимок 2026-12-14. Счётчик плюс 50 бат водителю.",
+    "date_basis": "Страница AOT Taxi-Meter / Don Mueang Airport Taxi Service, даты обновления нет, снимок 2026-12-14. Счётчик плюс 50 бат водителю.",
     "date_estimated": true
   },
   "dmk_taxi_tolls": {
@@ -1872,7 +1872,7 @@
     "source_kind": "official",
     "source_date": "2026-12-14",
     "date_estimated": true,
-    "date_basis": "Нужна проверка владельца: страница AOT с заголовком Taxi-Meter / Don Mueang открылась на поддомене chiangmai, не на сайте Донмыанга. Даты на странице нет, снимок 2026-12-14.",
+    "date_basis": "Страница AOT Taxi-Meter / Don Mueang Airport Taxi Service, даты обновления нет, снимок 2026-12-14. Платные дороги платит пассажир.",
     "agreement": "agree",
     "volatility": "operator",
     "transfer_topic": "taxi_price",
