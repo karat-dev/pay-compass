@@ -249,6 +249,51 @@ export function countryChoices(offers, options = {}) {
   return [...found].sort((a, b) => (COUNTRY_LABEL[a] || a).localeCompare(COUNTRY_LABEL[b] || b, "ru"));
 }
 
+function countryCounts(offers, options = {}) {
+  const type = options.type || "";
+  const counts = new Map();
+  for (const item of activeOffers(offers, options.today)) {
+    if (type && item.type !== type) continue;
+    for (const code of new Set(item.countries || [])) {
+      counts.set(code, (counts.get(code) || 0) + 1);
+    }
+  }
+  return counts;
+}
+
+/** Свёрнутый фильтр: не больше 5 стран. Сначала поездки, затем число актуальных акций, затем алфавит.
+ *  Выбранная страна заменяет последний чип, если её нет в пятёрке. При 6 и меньше — весь список. */
+export function countryChipCodes(codes, options = {}) {
+  const list = (Array.isArray(codes) ? codes : []).filter(Boolean);
+  const total = list.length;
+  const expanded = Boolean(options.expanded) && total > 6;
+  if (total <= 6 || expanded) {
+    return { codes: list.slice(), total, toggle: total > 6, expanded };
+  }
+  const present = new Set(list);
+  const seen = new Set();
+  const trips = [];
+  for (const code of Array.isArray(options.tripCountries) ? options.tripCountries : []) {
+    if (!present.has(code) || seen.has(code)) continue;
+    seen.add(code);
+    trips.push(code);
+  }
+  const counts = countryCounts(options.offers, options);
+  const label = (code) => COUNTRY_LABEL[code] || code;
+  const rest = list.filter((code) => !seen.has(code));
+  rest.sort((a, b) => {
+    const diff = (counts.get(b) || 0) - (counts.get(a) || 0);
+    if (diff) return diff;
+    return label(a).localeCompare(label(b), "ru");
+  });
+  let shown = [...trips, ...rest].slice(0, 5);
+  const selected = options.selected || "";
+  if (selected && present.has(selected) && !shown.includes(selected)) {
+    shown = [...shown.slice(0, 4), selected];
+  }
+  return { codes: shown, total, toggle: true, expanded: false };
+}
+
 export function typeChoices(offers, options = {}) {
   const country = options.country || "";
   const tripCountries = Array.isArray(options.tripCountries) ? options.tripCountries : [];
@@ -311,6 +356,14 @@ export function renderOffersBody(state) {
   const selectedType = OFFER_TYPE_IDS.has(route.type) ? route.type : "";
   const tripCountries = selectedCountry ? [] : tripCountryCodes(state && state.trips);
   const countries = countryChoices(source, { type: selectedType, today });
+  const countryView = countryChipCodes(countries, {
+    offers: source,
+    today,
+    type: selectedType,
+    tripCountries: tripCountryCodes(state && state.trips),
+    selected: selectedCountry,
+    expanded: Boolean(state && state.offersCountriesOpen),
+  });
   const types = typeChoices(source, {
     country: selectedCountry,
     tripCountries: selectedCountry ? [] : tripCountries,
@@ -323,13 +376,16 @@ export function renderOffersBody(state) {
     today,
   });
   const scoped = Boolean(selectedCountry || tripCountries.length);
-  const countryChips = countries.map((code) => chip(
+  const countryToggle = countryView.toggle
+    ? `<button type="button" class="ut-chip ut-chip-more" data-shell="offers-countries" aria-expanded="${countryView.expanded ? "true" : "false"}">${esc(countryView.expanded ? "Свернуть" : `Все страны (${countryView.total})`)}</button>`
+    : "";
+  const countryChips = countryView.codes.map((code) => chip(
     COUNTRY_LABEL[code] || code,
     code === selectedCountry,
     code === selectedCountry
       ? offersPath({ type: selectedType })
       : offersPath({ country: code, type: selectedType }),
-  )).join("");
+  )).join("") + countryToggle;
   const typeChips = types.map((item) => chip(
     item.label,
     item.id === selectedType,
