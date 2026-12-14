@@ -70,6 +70,7 @@ import {
   guideSlugFor,
   tripChecks,
 } from "./trip_flow.js";
+import { TICKET_NOTE, legTicketButton, renderTicketButtons } from "./ticket_link.js";
 
 export const DEMO_TRIP = {
   id: "demo-shanghai-2026",
@@ -414,6 +415,7 @@ function renderTrip(state) {
       <span class="ut-progress">Подготовка: ${tripChecks(trip).length} из ${TRIP_CHECKS.length} шагов</span>
     </section>
     ${renderFlightList(flights)}
+    ${renderTicketButtons(trip)}
     <button type="button" class="ut-primary ut-save" data-shell="save-trip">Сохранить поездку</button>
     <p class="ut-caption">Выберите разделы и поездку</p>
     <div class="ut-tiles" data-slot="trip-steps">${cards}</div>`;
@@ -564,7 +566,7 @@ function flightRowHtml(row, assessed) {
   ].join("");
   const legs = row.legs.length
     ? `<p class="ut-hintline">Несколько участков в этот день. Выберите «откуда — куда». Пример, не расписание.</p>${row.legs.map((leg) => (
-      `<button type="button" class="ut-opt${leg.id === row.selectedLegId ? " is-on" : ""}" data-shell="flight-leg" data-index="${row.index}" data-leg="${esc(leg.id)}" aria-pressed="${leg.id === row.selectedLegId ? "true" : "false"}"><span class="ut-radio" aria-hidden="true"></span>${esc(leg.from)} — ${esc(leg.to)}</button>`
+      `<button type="button" class="ut-opt${leg.id === row.selectedLegId ? " is-on" : ""}" data-shell="flight-leg" data-index="${row.index}" data-leg="${esc(leg.id)}" aria-pressed="${leg.id === row.selectedLegId ? "true" : "false"}"><span class="ut-radio" aria-hidden="true"></span>${esc(leg.from)} — ${esc(leg.to)}</button>${legTicketButton(leg.from, leg.to, row.iso)}`
     )).join("")}`
     : "";
   const status = row.unverified ? `<p class="ut-ver"><i class="ut-dot ut-dot-yellow"></i>сведения не сверены</p>` : "";
@@ -598,9 +600,13 @@ function renderFlightAdd(state) {
   const assessed = assessFlightRows(state.flightDraft, trip, formatStay(trip.depart, trip.ret));
   const rows = assessed.rows.map((row) => flightRowHtml(row, assessed)).join("");
   const idle = assessed.canSave ? "" : " is-idle";
+  const ticketNote = rows.includes("data-shell=\"ticket-link\"")
+    ? `<p class="ut-caption">${TICKET_NOTE}</p>`
+    : "";
   return `${headerBar("Добавить рейс", true)}
     <p class="ut-ctx">К поездке ${esc(trip.origin || "Москва")} → ${esc(trip.destination)}, ${esc(formatStay(trip.depart, trip.ret))}</p>
     <div data-slot="flight-add">${rows}</div>
+    ${ticketNote}
     <button type="button" class="ut-more" data-shell="flight-add-row">+ Ещё рейс</button>
     <button type="button" class="ut-primary ut-save${idle}" data-shell="flight-save" aria-disabled="${assessed.canSave ? "false" : "true"}">Добавить к поездке</button>`;
 }
