@@ -47,6 +47,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: node tests/check_promo_offers.mjs
 
+      - name: Ticket links
+        if: ${{ !cancelled() }}
+        run: node tests/check_ticket_link.mjs
+
       - name: Fact catalog guard
         if: ${{ !cancelled() }}
         run: node tests/check_fact_catalog.mjs
