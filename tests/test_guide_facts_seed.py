@@ -179,7 +179,7 @@ def test_box_facts_are_red_and_india_visa_is_yellow():
     india = next(row for row in visas if row["country_slug"] == "india")
     assert india["zone"] == "yellow"
     assert india["status"] == "active"
-    assert india["source_is_official"] is False
+    assert india["source_is_official"] is True
     assert india["citizenship"] == "RU"
     assert india["rule_type"] == "entry"
     assert india["disclaimer"] == DISCLAIMER
