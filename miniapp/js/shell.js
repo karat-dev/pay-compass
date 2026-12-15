@@ -100,6 +100,7 @@ export async function startShell(root) {
     transportCardCity: "",
     transportCardChosen: false,
     transportCardCityOpen: false,
+    addonBaggage: "without",
   };
   let keepNotice = false;
   let keepDraft = false;
@@ -921,6 +922,11 @@ export async function startShell(root) {
       await store.write("trips", state.trips);
       state.flightDraft = null;
       go("/trip", added.length > 1 ? "Рейсы сохранены на этом устройстве." : "Рейс сохранён на этом устройстве.");
+      return;
+    }
+    if (action === "addon-baggage") {
+      state.addonBaggage = el.dataset.mode === "with" ? "with" : "without";
+      draw(false);
       return;
     }
     if (action === "fact-pop") {
