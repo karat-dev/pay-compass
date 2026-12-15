@@ -9,9 +9,10 @@ import {
   BAGGAGE_INCLUDED,
   CARD_NOTE,
   LOW_DATA,
-  SEAT_FREE,
-  SEAT_OUT,
+  SEAT_PAID,
   cityTransferAddon,
+  seatIsFree,
+  seatPresentation,
   formatRubRange,
   renderTicketAddons,
   routeAirportChanges,
@@ -32,8 +33,11 @@ const withoutBag = ticketAddonQuote(tbilisi, { withBaggage: false });
 const withBag = ticketAddonQuote(tbilisi, { withBaggage: true });
 assert.equal(withoutBag.lines.find((line) => line.kind === "baggage").low, true);
 assert.equal(withoutBag.lines.some((line) => line.kind === "change"), false);
-assert.equal(withoutBag.lines.find((line) => line.kind === "seat").low, true);
-assert.deepEqual(withoutBag.excluded, ["багаж", "место в салоне", "трансфер из аэропорта"]);
+const openSeat = withoutBag.lines.find((line) => line.kind === "seat");
+assert.equal(openSeat.counted, false);
+assert.equal(openSeat.rub, undefined);
+assert.equal(openSeat.title.includes(SEAT_PAID), true);
+assert.deepEqual(withoutBag.excluded, ["багаж", "трансфер из аэропорта"]);
 assert.deepEqual(withoutBag.sum, { min: 0, max: 0 });
 assert.deepEqual(withBag.sum, withoutBag.sum);
 
@@ -55,8 +59,8 @@ assert.equal(istOn.sum.min - istOff.sum.min, 4500);
 assert.equal(istOn.sum.max - istOff.sum.max, 10000);
 const istSeat = istOn.lines.find((line) => line.kind === "seat");
 assert.equal(istSeat.counted, false);
-assert.equal(istSeat.aside, SEAT_OUT);
-assert.deepEqual(istSeat.rub, { min: 800, max: 3500 });
+assert.equal(istSeat.rub, undefined);
+assert.equal(istSeat.title.includes(SEAT_PAID), true);
 assert.equal(istOff.sum.min, 1500);
 assert.equal(istOn.sum.min, 6000);
 assert.equal(istOn.excluded.includes("трансфер из аэропорта"), false);
@@ -74,10 +78,10 @@ const bag = included.lines.find((line) => line.kind === "baggage");
 assert.equal(bag.caption, BAGGAGE_INCLUDED);
 assert.deepEqual(bag.rub, { min: 0, max: 0 });
 assert.equal(included.excluded.includes("багаж"), false);
-const freeSeat = included.lines.find((line) => line.kind === "seat");
-assert.equal(freeSeat.counted, true);
-assert.equal(freeSeat.title.includes(SEAT_FREE), true);
-assert.deepEqual(freeSeat.rub, { min: 0, max: 0 });
+const aeroflotSeat = included.lines.find((line) => line.kind === "seat");
+assert.equal(aeroflotSeat.counted, false);
+assert.equal(aeroflotSeat.title.includes(SEAT_PAID), true);
+assert.equal(aeroflotSeat.title.includes("бесплатно"), false);
 assert.equal(included.excluded.includes("трансфер из аэропорта"), true);
 assert.deepEqual(included.sum, { min: 0, max: 0 });
 assert.equal(routeAirportChanges({ destination: "Шанхай", flights: [] }).length, 0);
@@ -97,7 +101,7 @@ assert.equal(routeAirportChanges(changed).map((pair) => pair.id).join(","), "pvg
 assert.equal(changeOff.lines.some((line) => line.id === "change:pvg-sha"), true);
 assert.equal(changeOn.sum.min - changeOff.sum.min, 0);
 assert.equal(changeOff.excluded.length, 0);
-assert.equal(changeOff.lines.find((line) => line.kind === "seat").counted, true);
+assert.equal(changeOff.lines.find((line) => line.kind === "seat").counted, false);
 assert.equal(changeOff.sum.min, 700 + 400);
 assert.equal(changeOff.sum.max, 2200 + 3000);
 
@@ -121,22 +125,23 @@ assert.match(renderTicketAddons({
   country: "Китай",
   flights: [{ number: "SU 204", from: "Москва", to: "Шанхай", date: "2026-12-12" }],
 }, { withBaggage: true }), new RegExp(BAGGAGE_INCLUDED));
-assert.match(htmlOn, /можно не покупать/);
-assert.match(htmlOn, /не входит в итог/);
+assert.match(htmlOn, /Место в салоне — обычно платно, можно не покупать, не входит в итог/);
 assert.match(htmlOn, /data-addon="seat:turkish-airlines"[^>]*data-counted="false"/);
-assert.match(renderTicketAddons({
-  origin: "Москва",
-  destination: "Шанхай",
-  country: "Китай",
-  flights: [{ number: "SU 204", from: "Москва", to: "Шанхай", date: "2026-12-12" }],
-}, { withBaggage: false }), /Место в салоне — бесплатно/);
-const unknown = ticketAddonQuote({
-  origin: "Москва",
-  destination: "Тбилиси",
-  flights: [{ number: "ZZ 100", from: "Москва", to: "Тбилиси", date: "2026-12-12" }],
-}, { withBaggage: true });
-assert.equal(unknown.lines.find((line) => line.kind === "seat").low, true);
-assert.equal(unknown.sum.min, 0);
+const seatRow = htmlOn.slice(htmlOn.indexOf('data-addon="seat:turkish-airlines"'), htmlOn.indexOf('data-addon="transfer"'));
+assert.equal(seatRow.includes("₽"), false);
+const confirmed = seatPresentation({
+  id: "sample",
+  airline: "Sample",
+  seat: { free: true, source: "https://airline.example/seat", checkedAt: "2026-12-15" },
+}, false);
+assert.equal(seatIsFree(confirmed && { free: true, source: "https://airline.example/seat", checkedAt: "2026-12-15" }), true);
+assert.equal(confirmed.counted, true);
+assert.deepEqual(confirmed.rub, { min: 0, max: 0 });
+assert.equal(confirmed.title.includes("бесплатно"), true);
+assert.equal(seatIsFree({ free: true }), false);
+assert.equal(seatIsFree({ free: true, source: "http://airline.example/seat", checkedAt: "2026-12-15" }), false);
+assert.equal(seatIsFree({ free: true, source: "https://airline.example/seat" }), false);
+assert.equal(seatPresentation({ id: "sample", seat: { free: true } }, false).title.includes(SEAT_PAID), true);
 assert.match(htmlOn, /проверьте тариф с багажом в выдаче/);
 assert.match(htmlOn, /data-path="\/guide\/airlines\/turkish-airlines"/);
 assert.match(htmlOn, /Подробнее о багаже/);
@@ -158,6 +163,7 @@ const screen = renderShell(shellState({
 }));
 assert.match(screen, /data-slot="ticket-links"[\s\S]*data-slot="ticket-addons"[\s\S]*data-slot="attention"/);
 assert.match(screen, /data-mode="without"[^>]*aria-pressed="true"/);
-assert.match(screen, /без учёта: багаж, место в салоне, трансфер из аэропорта/);
+assert.match(screen, /без учёта: багаж, трансфер из аэропорта/);
+assert.match(screen, /Место в салоне — обычно платно/);
 assert.equal(screen.includes("полная цена"), false);
 assert.equal(screen.includes("Смена аэропорта на пересадке"), false);

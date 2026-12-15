@@ -1,5 +1,6 @@
 /** Add-ons on top of a ticket. Not the ticket price.
- *  Baggage and a cabin seat come from the airline record. A paid seat stays on the row and out of the total. A city transfer uses AIRPORT_CITY_ADDON
+ *  Baggage comes from the airline record. A cabin seat is the unpaid line with no amount,
+ *  unless seat.free is set together with an https source and checkedAt. A city transfer uses AIRPORT_CITY_ADDON
  *  only when that id is already an airport-taxi fact. An airport change comes from AIRPORT_PAIRS
  *  and only when the saved flights name both airports. Empty checked stays «не сверено».
  */
@@ -13,9 +14,8 @@ import { esc } from "./ui.js";
 export const ADDON_TITLE = "Сверху к билету";
 export const BAGGAGE_HINT = "проверьте тариф с багажом в выдаче";
 export const BAGGAGE_INCLUDED = "включён в эконом";
-export const SEAT_NOTE = "можно не покупать";
 export const SEAT_FREE = "бесплатно";
-export const SEAT_OUT = "не входит в итог";
+export const SEAT_PAID = "обычно платно, можно не покупать, не входит в итог";
 export const LOW_DATA = "мало данных";
 export const CARD_NOTE = "доплаты на сайте авиакомпании могут требовать зарубежную карту — проверь заранее";
 export const BAGGAGE_LINK = "Подробнее о багаже";
@@ -79,39 +79,43 @@ function baggageLine(record, withBaggage, named) {
   };
 }
 
-function seatLine(record, named) {
+function httpsUrl(value) {
+  return /^https:\/\//.test(String(value || ""));
+}
+
+/** Free only with an https source and a check date. Anything else stays the unpaid line, with no amount. */
+export function seatIsFree(policy) {
+  if (!policy || policy.free !== true) return false;
+  return httpsUrl(policy.source) && /^\d{4}-\d{2}-\d{2}/.test(String(policy.checkedAt || ""));
+}
+
+export function seatPresentation(record, named) {
   const policy = record && record.seat;
   const base = named && record && record.airline ? `Место в салоне · ${record.airline}` : "Место в салоне";
-  const id = `seat:${(record && record.id) || "carrier"}`;
-  if (!policy || policy.free == null) {
-    return { id, kind: "seat", title: base, gap: "место в салоне", low: true, airlineId: record && record.id };
-  }
-  if (policy.free === true) {
+  const id = record && record.id ? `seat:${record.id}` : "seat";
+  if (seatIsFree(policy)) {
     return {
       id,
       kind: "seat",
       title: `${base} — ${SEAT_FREE}`,
       rub: { min: 0, max: 0 },
       counted: true,
-      checked: policy.checked || "",
+      stamp: {
+        sourceKind: "official",
+        sourceUrl: policy.source,
+        checked: policy.checkedAt,
+        zone: "green",
+      },
       airlineId: record.id,
     };
-  }
-  const min = Number(policy.min);
-  const max = Number(policy.max);
-  if (!Number.isFinite(min) || !Number.isFinite(max)) {
-    return { id, kind: "seat", title: base, gap: "место в салоне", low: true, airlineId: record.id };
   }
   return {
     id,
     kind: "seat",
-    title: base,
-    rub: { min, max },
-    caption: SEAT_NOTE,
-    aside: SEAT_OUT,
+    title: `${base} — ${SEAT_PAID}`,
+    aside: true,
     counted: false,
-    checked: policy.checked || "",
-    airlineId: record.id,
+    airlineId: record && record.id,
   };
 }
 
@@ -161,9 +165,9 @@ export function ticketAddonQuote(trip, options = {}) {
     for (const record of carriers) lines.push(baggageLine(record, withBaggage, carriers.length > 1));
   }
   if (!carriers.length) {
-    lines.push({ id: "seat", kind: "seat", title: "Место в салоне", gap: "место в салоне", low: true });
+    lines.push(seatPresentation(null, false));
   } else {
-    for (const record of carriers) lines.push(seatLine(record, carriers.length > 1));
+    for (const record of carriers) lines.push(seatPresentation(record, carriers.length > 1));
   }
   const transfer = cityTransferAddon(trip);
   if (!transfer) {
@@ -220,25 +224,25 @@ export function ticketAddonQuote(trip, options = {}) {
   return { lines, sum, excluded, withBaggage, airlines };
 }
 
-function stampHtml() {
-  const fact = { unverifiedStamp: true, zone: "yellow" };
-  const label = lineCheckLabel(fact);
+function stampHtml(fact) {
+  const source = fact || { unverifiedStamp: true, zone: "yellow" };
+  const label = lineCheckLabel(source);
   const text = label || "не сверено";
-  const dot = label ? factDot(fact) : "yellow";
+  const dot = label ? factDot(source) : "yellow";
   return `<p class="ut-ver"><i class="ut-dot ut-dot-${dot}"></i>${esc(text)}</p>`;
 }
 
 function rowHtml(line) {
   const money = line.low
     ? LOW_DATA
-    : formatRubRange(line.rub.min, line.rub.max);
+    : (line.rub ? formatRubRange(line.rub.min, line.rub.max) : "");
   const caption = line.caption ? `<p class="ut-sub">${esc(line.caption)}</p>` : "";
-  const aside = line.aside ? `<p class="ut-sub" data-addon-aside="true">${esc(line.aside)}</p>` : "";
-  const stamp = line.low ? "" : stampHtml();
+  const stamp = line.low ? "" : stampHtml(line.stamp);
   const outside = line.aside ? " is-out" : "";
+  const sum = money ? `<span class="ut-addon-sum">${esc(money)}</span>` : "";
   return `<div class="ut-addon-row${outside}" data-addon="${esc(line.id)}" data-low="${line.low ? "true" : "false"}" data-counted="${line.counted ? "true" : "false"}">
-    <div><b>${esc(line.title)}</b>${caption}${aside}${stamp}</div>
-    <span class="ut-addon-sum">${esc(money)}</span>
+    <div><b>${esc(line.title)}</b>${caption}${stamp}</div>
+    ${sum}
   </div>`;
 }
 

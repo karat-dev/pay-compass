@@ -59,7 +59,6 @@ export const AIRLINE_RECORDS = [
       meaning: "Mahan Air указана в списке SDN (Specially Designated Nationals) Управления по контролю за иностранными активами США (OFAC). По пояснению к этому списку активы таких лиц под юрисдикцией США блокируются, а лицам США обычно нельзя вести с ними дела. В карточке OFAC также стоит пометка о вторичных санкциях.",
     },
     baggage: { included: true, checked: "" },
-    seat: { free: true, checked: "" },
   },
   {
     id: "turkish-airlines",
@@ -89,7 +88,6 @@ export const AIRLINE_RECORDS = [
       },
     ],
     baggage: { included: false, min: 4500, max: 10000, checked: "" },
-    seat: { free: false, min: 800, max: 3500, checked: "" },
   },
   {
     id: "emirates",
@@ -112,7 +110,6 @@ export const AIRLINE_RECORDS = [
       },
     ],
     baggage: { included: false, min: 7000, max: 15000, checked: "" },
-    seat: { free: true, checked: "" },
   },
 ];
 
