@@ -1,5 +1,6 @@
 /** Partner ticket button for the live shell. Builds links only through searchTicketsUrl. */
 
+import { placeRisk } from "./attention.js";
 import { searchTicketsUrl } from "./flow.js";
 import { esc } from "./ui.js";
 
@@ -85,6 +86,22 @@ function flightChain(trip) {
   return legs;
 }
 
+/** Two or more saved flights that are not one connection. A connected chain stays one ticket search. */
+export function separateTickets(trip) {
+  const flights = Array.isArray(trip && trip.flights) ? trip.flights : [];
+  if (flights.length < 2) return false;
+  if (flights.some((flight) => flight && flight.separateTicket === true)) return true;
+  if (flights.some((flight) => !cityCode(flight && flight.from) || !cityCode(flight && flight.to))) return false;
+  return flightChain(trip).length === 0;
+}
+
+function byRisk(items) {
+  return items
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => placeRisk(a.item.title) - placeRisk(b.item.title) || a.index - b.index)
+    .map((entry) => entry.item);
+}
+
 export function ticketVariants(trip) {
   if (!trip) return [];
   const chain = flightChain(trip);
@@ -101,10 +118,10 @@ export function ticketVariants(trip) {
   }
   const country = COUNTRY_VARIANTS[norm(trip.destination)] || COUNTRY_VARIANTS[norm(trip.country)] || null;
   if (!country) return [];
-  const built = country.map((item) => {
+  const built = byRisk(country.map((item) => {
     const url = ticketUrl([{ origin, destination: item.code, depart: trip.depart }]);
     return url ? { url, title: item.title } : null;
-  }).filter(Boolean);
+  }).filter(Boolean));
   if (built.length < 2) return built.map((item) => ({ url: item.url, title: "" }));
   return built;
 }

@@ -796,6 +796,11 @@ button.ut-tile {
   color: #6b5500;
   line-height: 1.4;
 }
+.ut-warnbox a { color: #6b5500; }
+.ut-attention-point { margin-top: 12px; }
+.ut-attention-point h3 { margin: 0 0 4px; font-size: 13px; font-weight: 750; }
+.ut-attention-point h3 .ut-dot { margin-right: 6px; }
+.ut-attention-point p { margin: 4px 0 0; }
 .ut-soft {
   margin-top: 8px;
   background: #f4f1ea;

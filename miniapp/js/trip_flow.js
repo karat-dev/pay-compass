@@ -70,11 +70,20 @@ export function guideSlugFor(trip) {
   return "";
 }
 
+/** IATA designator: two letters, or a letter and a digit (W5). */
+const FLIGHT_NUMBER = /^([A-Z][A-Z0-9]|[0-9][A-Z])(\d{1,4}[A-Z]?)$/;
+
+export function airlineCodeFromNumber(raw) {
+  const compact = String(raw || "").toUpperCase().replace(/\s+/g, "");
+  const match = FLIGHT_NUMBER.exec(compact);
+  return match ? match[1] : "";
+}
+
 export function normalizeFlightNumber(raw) {
   const text = String(raw || "").trim();
   if (!text) return { empty: true, valid: false, number: "" };
   const compact = text.toUpperCase().replace(/\s+/g, "");
-  const match = /^([A-Z]{2})(\d{1,4}[A-Z]?)$/.exec(compact);
+  const match = FLIGHT_NUMBER.exec(compact);
   if (!match) return { empty: false, valid: false, number: "" };
   return { empty: false, valid: true, number: `${match[1]} ${match[2]}` };
 }

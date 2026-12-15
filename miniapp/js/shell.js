@@ -1061,7 +1061,7 @@ export async function startShell(root) {
       draw(false);
       return;
     }
-    if (action === "offer-link" || action === "ticket-link") {
+    if (action === "offer-link" || action === "ticket-link" || action === "source-link") {
       const url = String(el.dataset.url || "");
       if (!/^https:\/\//i.test(url)) return;
       const tg = telegram();
