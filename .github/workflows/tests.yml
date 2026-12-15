@@ -67,6 +67,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: node tests/check_fact_catalog.mjs
 
+      - name: Fact display rule
+        if: ${{ !cancelled() }}
+        run: node tests/check_fact_display_rule.mjs
+
       - name: Live country catalogs
         if: ${{ !cancelled() }}
         run: node tests/check_live_catalogs.mjs

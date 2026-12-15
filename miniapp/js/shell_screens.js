@@ -1,15 +1,13 @@
 /** Screen frames for the Mini App shell. Later steps fill elements marked data-slot. */
 
 import {
-  LOYALTY_CHECKED,
   LOYALTY_PROGRAMS,
   allianceLabel,
-  allianceMembers,
   filterLoyalty,
   programById,
+  programFact,
   programInitials,
   programLabel,
-  shownTag,
 } from "./loyalty_catalog.js";
 import {
   CHINA_GUIDE,
@@ -58,6 +56,7 @@ import {
   hubIntro,
   hubTiles,
   sectionKey,
+  sectionStamp,
   visibleSectionFacts,
 } from "./country_hub.js";
 import { renderSave } from "./save_screen.js";
@@ -387,27 +386,39 @@ function renderTrip(state) {
   const flights = Array.isArray(trip.flights) ? trip.flights : [];
   const slug = guideSlugFor(trip);
   const flightNote = flights.length ? "сведения не сверены" : "нужно действие";
-  const transportNote = slug === "china" ? "официальные источники и наши замеры" : "город, метро, такси";
   const flightDesc = flights.length
     ? `В поездке ${flights.length} ${flightsWord(flights.length)}`
     : "Добавьте рейс для проверки пересадок";
+  const fromFacts = (sectionId) => {
+    if (!slug) return { zone: "yellow", label: "" };
+    const stamp = sectionStamp(visibleSectionFacts(slug, sectionId));
+    if (!stamp || !stamp.label || stamp.label === "нужна проверка") return { zone: "yellow", label: "" };
+    return stamp;
+  };
+  const entryStamp = fromFacts("entry");
+  const payStamp = fromFacts("pay");
+  const linkStamp = fromFacts("link");
+  const transportStamp = fromFacts("transport");
   const tiles = [
-    ["#fff0e3", "🛂", "Въезд", "Условия въезда и проверка паспорта", "green", "сведения сверены 01.11.2026", slug ? `/guide/${slug}` : "/guide"],
-    ["#edf0f6", "📋", "Чек-лист", checklistCaption(trip), "green", "сведения сверены 01.11.2026", "/trip/checklist"],
+    ["#fff0e3", "🛂", "Въезд", "Условия въезда и проверка паспорта", entryStamp.zone, entryStamp.label, slug ? `/guide/${slug}` : "/guide"],
+    ["#edf0f6", "📋", "Чек-лист", checklistCaption(trip), "", "", "/trip/checklist"],
     ["#e8f1fa", "🛫", "Перелёт и пересадки", flightDesc, "yellow", flightNote, "/trip/flight-add"],
-    ["#e9f2fc", "💳", "Оплата", "Что подготовить до вылета", "green", "сведения сверены 01.11.2026", "/trip/pay"],
-    ["#f0ebfc", "📶", "Связь", "eSIM на даты поездки, ссылки партнёров", "green", "сведения сверены 01.11.2026", "/trip/checklist"],
+    ["#e9f2fc", "💳", "Оплата", "Что подготовить до вылета", payStamp.zone, payStamp.label, "/trip/pay"],
+    ["#f0ebfc", "📶", "Связь", "eSIM на даты поездки, ссылки партнёров", linkStamp.zone, linkStamp.label, "/trip/checklist"],
     ["#f0f3e9", "🛡", "Страховка", "Подобрать полис на даты", "yellow", "нужно действие", "/trip/checklist"],
-    ["#edf0f6", "🚕", "Транспорт", `${trip.destination} → центр, метро, такси`, "yellow", transportNote, "/trip/transport"],
+    ["#edf0f6", "🚕", "Транспорт", `${trip.destination} → центр, метро, такси`, transportStamp.zone, transportStamp.label, "/trip/transport"],
   ];
-  const cards = tiles.map(([bg, mark, title, desc, zone, note, path]) => (
-    `<button type="button" class="ut-tile" style="background:${bg}" data-shell="route" data-path="${esc(path)}">
+  const cards = tiles.map(([bg, mark, title, desc, zone, note, path]) => {
+    const stamp = note
+      ? `<span class="ut-checked"><i class="ut-dot ut-dot-${zone}"></i>${esc(note)}</span>`
+      : "";
+    return `<button type="button" class="ut-tile" style="background:${bg}" data-shell="route" data-path="${esc(path)}">
       <span class="ut-tile-icon" aria-hidden="true">${mark}</span>
       <b>${title}</b>
       <p>${esc(desc)}</p>
-      <span class="ut-checked"><i class="ut-dot ut-dot-${zone}"></i>${esc(note)}</span>
-    </button>`
-  )).join("");
+      ${stamp}
+    </button>`;
+  }).join("");
   const addLabel = flights.length ? "Добавить ещё рейс" : "+ Добавьте рейс, чтобы проверить пересадки";
   return `${headerBar("Поездка", false)}
     <p class="ut-lead">Шаги в порядке подготовки</p>
@@ -1356,12 +1367,23 @@ function loyaltyOpen(item, inner) {
 }
 
 function loyaltyHead(item) {
-  const zone = item.zone === "green" ? "green" : "yellow";
-  const tagText = shownTag(item.tag);
-  const tag = tagText ? `<span class="ut-ytag">${esc(tagText)}</span>` : "";
+  const fact = programFact(item);
+  const label = lineCheckLabel(fact);
+  if (!label) {
+    return `<span class="ut-ini" style="background:${esc(item.color)}">${esc(programInitials(item.iata))}</span>
+      <span class="ut-ref-copy"><b>${esc(item.airline)}</b><span>мало данных</span></span>`;
+  }
+  const zone = factDot(fact);
   const meaning = zone === "green" ? "официальный источник" : "неофициальный источник";
   return `<span class="ut-ini" style="background:${esc(item.color)}">${esc(programInitials(item.iata))}</span>
-    <span class="ut-ref-copy"><b>${esc(item.airline)} <i class="ut-dot ut-dot-${zone}" title="${meaning}"></i></b><span>${esc(programLabel(item.program))}</span>${tag}</span>`;
+    <span class="ut-ref-copy"><b>${esc(item.airline)} <i class="ut-dot ut-dot-${zone}" title="${meaning}"></i></b><span>${esc(programLabel(item.program))}</span><span class="ut-ytag">${esc(label)}</span></span>`;
+}
+
+function loyaltySourceLine(item) {
+  const fact = programFact(item);
+  const label = lineCheckLabel(fact);
+  if (!label || !fact.sourceUrl) return "";
+  return `<p><a href="${esc(fact.sourceUrl)}" data-shell="source-link" data-url="${esc(fact.sourceUrl)}">Сайт программы</a></p><p>Правила начисления — на сайте программы.</p>`;
 }
 
 function renderLoyaltyRef(state) {
@@ -1382,12 +1404,11 @@ function renderLoyaltyRef(state) {
   if (query.trim()) {
     body = hits.length
       ? hits.map((item) => {
-        const allied = item.allianceId === "star" || item.allianceId === "sky" || item.allianceId === "one";
-        const members = allianceMembers(item.allianceId).join(", ");
-        const claim = allied
-          ? `<p class="ut-claim">Мили за перелёт можно копить на любую карту этого альянса</p><p>В наших данных в ${esc(allianceLabel(item.allianceId))}: ${esc(members)}. Начисление зависит от тарифа — уточните в правилах программы.</p>`
-          : `<p>Вне альянсов. Общей договорённости о милях в наших данных нет.</p>`;
-        return `<article class="ut-result">${loyaltyOpen(item, `${loyaltyHead(item)}<span class="ut-tag">${esc(allianceLabel(item.allianceId))}</span>`)}${claim}<p>Сведения на ${esc(formatDotDate(LOYALTY_CHECKED))}</p>${renderSanctionBadge(item)}</article>`;
+        const claim = loyaltySourceLine(item) || `<p>Правила начисления — на сайте программы.</p>`;
+        const alliance = lineCheckLabel(programFact(item))
+          ? `<span class="ut-tag">${esc(allianceLabel(item.allianceId))}</span>`
+          : "";
+        return `<article class="ut-result">${loyaltyOpen(item, `${loyaltyHead(item)}${alliance}`)}${claim}${renderSanctionBadge(item)}</article>`;
       }).join("")
       : (notices ? "" : `<p class="ut-lead">Ничего не нашли. Проверьте название авиакомпании, программы или альянса.</p>`);
     body += notices;
@@ -1404,11 +1425,11 @@ function renderLoyaltyRef(state) {
     <div class="ut-chips">${chips}</div>
     <details class="ut-fold">
       <summary><span>Что такое альянс</span><span class="ut-twist" aria-hidden="true"></span></summary>
-      <p class="ut-lead">Альянс — договорённость авиакомпаний о совместных полётах и милях. По нашим данным, мили за рейс участника часто можно начислить на карту любой программы этого альянса. Начисление зависит от тарифа; в альянс включаем только компании из наших сведений.</p>
+      <p class="ut-lead">Альянс — договорённость авиакомпаний о совместных полётах и милях. Правила начисления — на сайте программы.</p>
     </details>
     ${legend()}
     <p class="ut-lead">Откройте авиакомпанию: бонусы, стоповеры и программа лояльности на одной странице.</p>
-    <p class="ut-date">Справочник по данным на ${esc(formatDotDate(LOYALTY_CHECKED))}</p>
+    <p class="ut-date">Программа и альянс показаны только вместе со ссылкой и датой сверки. Иначе — мало данных.</p>
     <div data-slot="loyalty-ref">${body}</div>`;
 }
 

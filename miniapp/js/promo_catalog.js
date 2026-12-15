@@ -1,5 +1,6 @@
 /** Example promo codes. Client-side only: no payment and no server. */
 
+import { factDot, lineCheckLabel } from "./fact_stamp.js";
 import { esc } from "./ui.js";
 import { dotDate } from "./memo_content.js";
 
@@ -11,7 +12,7 @@ export const PROMO_FILTERS = [
   { id: "trip", label: "Для моей поездки" },
 ];
 
-export const PROMO_FOOT = "Пример, не сверено. Оплаты здесь нет.";
+export const PROMO_FOOT = "Сверенных примеров промокодов нет. Суммы и сроки без источника и даты сверки не показываем. Оплаты здесь нет.";
 
 export const PROMOS = [
   {
@@ -71,13 +72,26 @@ export function currentPromos(promos, today) {
   return (Array.isArray(promos) ? promos : []).filter((item) => promoIsCurrent(item, day));
 }
 
-/** Official checked promos stamp «сверено ДД.ММ.ГГГГ». Examples stay yellow «не сверено». */
+/** A promo example is shown only with an https source and a check date. */
+export function promoFact(promo) {
+  return {
+    sourceUrl: promo && (promo.sourceUrl || promo.source),
+    sourceKind: promo && promo.zone === "green" ? "official" : "media",
+    checked: promo && promo.checked,
+    zone: promo && promo.zone,
+  };
+}
+
+export function promoVisible(promo) {
+  return Boolean(lineCheckLabel(promoFact(promo)));
+}
+
+/** Official checked promos stamp «сверено ДД.ММ.ГГГГ». Anything else has no stamp. */
 export function promoStamp(promo) {
-  const checked = dotDate(promo && promo.checked);
-  if (promo && promo.zone === "green" && checked) {
-    return { zone: "green", label: `сверено ${checked}` };
-  }
-  return { zone: "yellow", label: "не сверено" };
+  const fact = promoFact(promo);
+  const label = lineCheckLabel(fact);
+  if (!label) return { zone: "yellow", label: "" };
+  return { zone: factDot(fact), label };
 }
 
 export function bannerPromo(promos, today) {
@@ -122,7 +136,7 @@ function promoOpen(state, id) {
 
 export function renderHomePromo(state, promos = PROMOS) {
   const promo = bannerPromo(promos);
-  if (!promo) return "";
+  if (!promo || !promoVisible(promo)) return "";
   const stamp = promoStamp(promo);
   const until = dotDate(promo.until);
   const value = promo.bannerValue || promo.value;
@@ -146,7 +160,7 @@ export function renderPromo(state) {
     const on = filter === item.id;
     return `<button type="button" class="ut-chip${on ? " is-on" : ""}" data-shell="promo-kind" data-id="${item.id}" aria-pressed="${on ? "true" : "false"}">${item.label}</button>`;
   }).join("");
-  const hits = filterPromos(PROMOS, filter, state.query, trip);
+  const hits = filterPromos(PROMOS, filter, state.query, trip).filter(promoVisible);
   const cards = hits.map((item) => {
     const until = dotDate(item.until);
     const stamp = promoStamp(item);
@@ -157,7 +171,7 @@ export function renderPromo(state) {
     return `<article class="ut-promo-card" data-promo="${esc(item.id)}">
       <div class="ut-promo-card-top"><b>${esc(item.service)}</b><span>${esc(item.value)}</span></div>
       <p>${tail}</p>
-      <p class="ut-ver"><i class="ut-dot ut-dot-${stamp.zone}"></i>${esc(stamp.label)}</p>
+      ${stamp.label ? `<p class="ut-ver"><i class="ut-dot ut-dot-${stamp.zone}"></i>${esc(stamp.label)}</p>` : ""}
       ${promoCodeBlock(item, promoOpen(state, item.id))}
     </article>`;
   }).join("");

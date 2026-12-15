@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { lineCheckLabel } from "../miniapp/js/fact_stamp.js";
+import { lineCheckLabel, shouldShowFact } from "../miniapp/js/fact_stamp.js";
 import { pinStaleAsOf } from "../miniapp/js/fact_freshness.js";
 
 pinStaleAsOf("2026-12-15");
@@ -508,7 +508,9 @@ const ajetScreen = renderShell(shellState({
   route: parseShellRoute("#/guide/airlines"),
   query: "AJet",
 }));
-assert.match(ajetScreen, /AJet — своя программа/);
+assert.match(ajetScreen, /AJet/);
+assert.match(ajetScreen, /мало данных/);
+assert.equal(ajetScreen.includes("своя программа"), false);
 assert.equal(ajetScreen.includes("не проверено"), false);
 assert.equal(ajetScreen.includes("не сверено"), false);
 assert.equal(LOYALTY_PROGRAMS.find((item) => item.id === "ajet").program.includes("не проверено"), true);
@@ -526,7 +528,8 @@ const sky = renderShell(shellState({
   alliance: "sky",
 }));
 assert.match(sky, /Аэрофлот Бонус/);
-assert.match(sky, /членство приостановлено с 2022/);
+assert.equal(sky.includes("членство приостановлено с 2022"), false);
+assert.equal(sky.includes("вышла из SkyTeam"), false);
 assert.equal(sky.includes("Miles&amp;Smiles"), false);
 assert.equal(filterLoyalty("нет такой", "").length, 0);
 
@@ -688,8 +691,9 @@ const compared = renderShell(shellState({
 }));
 assert.match(compared, /есть сведения/);
 assert.match(compared, /работает не везде, по отзывам/);
-assert.match(compared, /не сверено/);
-assert.match(compared, /Не сверено — не значит, что способ не работает/);
+assert.match(compared, /мало данных/);
+assert.equal(compared.includes("не сверено"), false);
+assert.match(compared, /Имеющиеся сведения не гарантируют приём везде/);
 assert.match(compared, /срок сверки истёк · последняя сверка 13\.10\.2026/);
 assert.equal(compared.includes("источник от 11.04.2024"), false);
 assert.equal(compared.includes("сверено 13.10.2026"), false);
@@ -700,7 +704,7 @@ assert.equal(compared.includes("rshb.ru"), false);
 assert.equal(compared.includes("href="), false);
 assert.equal(compared.includes("сверено 11.04.2024"), false);
 assert.equal(compared.includes("пока не проверено"), false);
-assert.match(compared, /«Мир» в этой стране не работает/);
+assert.equal(compared.includes("«Мир» в этой стране не работает"), false);
 assert.equal(compared.includes("по сведениям на"), false);
 assert.equal(compared.includes("проверено "), false);
 for (const word of ["Сбер", "Тинькофф", "Т-Банк", "Альфа", "ВТБ", "РСХБ", "АТБ"]) {
@@ -790,14 +794,19 @@ assert.match(JSON.stringify(chinaSections["5_atms"]), /https:\/\/www\.rshb\.ru\/
 const mirLine = derived.lines.find((item) => item.text.includes("Мир"));
 assert.equal(mirLine.dateField, "checked_at");
 assert.equal(mirLine.sourceUrl, "");
-assert.equal(lineCheckLabel(mirLine, "2026-12-15"), "срок сверки истёк · последняя сверка 13.10.2026");
+assert.equal(lineCheckLabel(mirLine, "2026-12-15"), "");
+assert.equal(shouldShowFact(mirLine, "2026-12-15"), false);
 assert.equal(lineCheckLabel({ sourceKind: "official", checked: "2026-10-13", sourceUrl: "" }), "");
 assert.equal(lineCheckLabel({ sourceKind: "official", checked: "", sourceUrl: "https://english.shanghai.gov.cn/a" }), "");
-assert.equal(lineCheckLabel({ sourceKind: "user_screenshot", checked: "2026-10-31", sourceUrl: "" }), "Наш замер · 31.10.2026");
-assert.equal(lineCheckLabel({ sourceKind: "owner", checked: "2026-08-01" }), "Наш замер · 01.08.2026");
-assert.equal(lineCheckLabel({ sourceKind: "map_estimate", checked: "2026-10-18", sourceUrl: "https://www.google.com/maps" }), "Наш замер · 18.10.2026");
-assert.equal(lineCheckLabel({ sourceKind: "traveler", checked: "2026-01-02" }), "По опыту путешественников · 02.01.2026");
-assert.equal(lineCheckLabel({ sourceKind: "forum", checked: "2026-03-04" }), "По опыту путешественников · 04.03.2026");
+assert.equal(lineCheckLabel({ sourceKind: "user_screenshot", checked: "2026-10-31", sourceUrl: "" }), "наш замер 31.10.2026");
+assert.equal(lineCheckLabel({ sourceKind: "owner", checked: "2026-08-01" }), "наш замер 01.08.2026");
+assert.equal(lineCheckLabel({ sourceKind: "map_estimate", checked: "2026-10-18", sourceUrl: "https://www.google.com/maps" }), "наш замер 18.10.2026");
+assert.equal(lineCheckLabel({ sourceKind: "traveler", checked: "2026-01-02" }), "");
+assert.equal(lineCheckLabel({
+  sourceKind: "forum",
+  checked: "2026-03-04",
+  sourceUrl: "https://example.com/forum",
+}), "По опыту путешественников · 04.03.2026");
 assert.equal(new Set(derived.lines.map((item) => item.checked)).size > 1, true);
 for (const host of ["vtb.ru", "rshb.ru", "atb.su", "mts.ru"]) {
   assert.equal(JSON.stringify(PAYMENT_CATALOG).includes(host), false, host);
@@ -884,7 +893,10 @@ const tripBoard = renderShell(shellState({
   route: parseShellRoute("#/trip"),
   trips: [DEMO_TRIP],
 }));
-assert.match(tripBoard, /официальные источники и наши замеры/);
+assert.match(tripBoard, /срок сверки истёк · последняя сверка 14\.12\.2026/);
+assert.match(tripBoard, /сверено 08\.12\.2026/);
+assert.equal(tripBoard.includes("01.11.2026"), false);
+assert.equal(tripBoard.includes("сведения сверены"), false);
 assert.equal(tripBoard.includes("часть сведений не сверена"), false);
 assert.equal(tripBoard.includes("Шаги в порядке подготовки · пример"), false);
 assert.match(transport, /Транспортная карта · скидки по карте и QR/);
@@ -902,7 +914,7 @@ const taxiScreen = renderShell(shellState({
 }));
 assert.match(taxiScreen, /Коротко о такси/);
 assert.match(taxiScreen, /от 35 CNY/);
-assert.match(taxiScreen, /Наш замер · 31\.10\.2026/);
+assert.match(taxiScreen, /наш замер 31\.10\.2026/);
 assert.equal(taxiScreen.includes("свой замер"), false);
 assert.equal(taxiScreen.includes("по отзывам, 31.10.2026"), false);
 assert.equal(taxiScreen.includes("проверено 31.10.2026"), false);
@@ -935,8 +947,8 @@ const didiRide = transportDerived.rides.find((item) => item.service === "DiDi");
 const amapRide = transportDerived.rides.find((item) => item.service === "Amap");
 assert.equal(didiRide.sourceKind, "owner");
 assert.equal(amapRide.sourceKind, "owner");
-assert.equal(lineCheckLabel(didiRide), "Наш замер · 31.10.2026");
-assert.equal(lineCheckLabel(amapRide), "Наш замер · 31.10.2026");
+assert.equal(lineCheckLabel(didiRide), "наш замер 31.10.2026");
+assert.equal(lineCheckLabel(amapRide), "наш замер 31.10.2026");
 assert.equal(didiRide.zone, "yellow");
 assert.equal(amapRide.zone, "yellow");
 
@@ -1046,7 +1058,7 @@ const pairScreen = renderShell(shellState({
 }));
 assert.match(pairScreen, /по 3 замерам/);
 assert.match(pairScreen, /Google Maps/);
-assert.match(pairScreen, /Наш замер · 14\.12\.2026/);
+assert.match(pairScreen, /наш замер 14\.12\.2026/);
 assert.match(pairScreen, /14\.12\.2026/);
 assert.match(pairScreen, /срок сверки истёк · последняя сверка 28\.03\.2025/);
 assert.equal(pairScreen.includes("сверено 28.03.2025"), false);
@@ -1067,7 +1079,7 @@ assert.match(pairTransit, /срок сверки истёк · последня�
 assert.match(pairTransit, /срок сверки истёк · последняя сверка 31\.03\.2026/);
 assert.match(pairTransit, /срок сверки истёк · последняя сверка 28\.03\.2025/);
 assert.match(pairTransit, /Общественный транспорт PVG → SHA по Amap, Airport Link: 59 минут/);
-assert.match(pairTransit, /Наш замер · 14\.12\.2026/);
+assert.match(pairTransit, /наш замер 14\.12\.2026/);
 assert.equal(pairTransit.includes("Общественный транспорт в картах пока не проверено"), false);
 
 const pairBack = renderShell(shellState({
@@ -1078,7 +1090,7 @@ const pairBack = renderShell(shellState({
 }));
 assert.equal(pairBack.includes("короче: 55"), false);
 assert.match(pairBack, /40 минут/);
-assert.match(pairBack, /Наш замер · 14\.12\.2026/);
+assert.match(pairBack, /наш замер 14\.12\.2026/);
 assert.equal(pairBack.includes("пока не проверено"), false);
 
 const centerScreen = renderShell(shellState({
@@ -1125,7 +1137,7 @@ assert.match(busesScreen, /Линия Airport Link между PVG и SHA: 40 м�
 assert.equal(busesScreen.split("полный проезд").length - 1, 1);
 assert.match(busesScreen, /Общественный транспорт PVG → SHA по Amap, Airport Link: 59 минут/);
 assert.equal(busesScreen.split("Airport Link: 59 минут").length - 1, 1);
-assert.match(busesScreen, /Наш замер · 14\.12\.2026/);
+assert.match(busesScreen, /наш замер 14\.12\.2026/);
 assert.equal(busesScreen.includes("свой замер"), false);
 assert.match(busesScreen, /ut-dot-yellow/);
 assert.match(busesScreen, /english\.shanghai\.gov\.cn · время Airport Link Line/);
@@ -1145,7 +1157,7 @@ const googleTransit = transportDerived.transfers.facts.find((item) => item.id ==
 assert.equal(googleTransit.sourceKind, "own_measurement");
 assert.equal(googleTransit.zone, "yellow");
 assert.equal(googleTransit.checked, "2026-12-14");
-assert.equal(lineCheckLabel(googleTransit), "Наш замер · 14.12.2026");
+assert.equal(lineCheckLabel(googleTransit), "наш замер 14.12.2026");
 assert.equal(transportDerived.transfers.unknown.some((item) => item.id === "pvg_sha_google_transit"), false);
 const busesBeijing = renderShell(shellState({
   route: parseShellRoute("#/trip/transport/buses"),
@@ -1158,7 +1170,7 @@ assert.equal(busesBeijing.includes("пока не проверено"), false);
 assert.equal(busesBeijing.includes("Airport Link"), false);
 assert.equal(busesBeijing.includes("40 минут"), false);
 assert.equal(busesBeijing.includes("26 юаней"), false);
-assert.equal(busesBeijing.includes("Наш замер · 14.12.2026"), false);
+assert.equal(busesBeijing.includes("наш замер 14.12.2026"), false);
 const busesGuide = renderShell(shellState({
   route: parseShellRoute("#/guide/china/transport/buses"),
   trips: [{ ...DEMO_TRIP, destination: "Пекин" }],
@@ -1534,11 +1546,14 @@ const promoScreen = renderShell(shellState({
 assert.equal(promoScreen.includes("Яндекс Путешествия"), false);
 assert.equal(promoScreen.includes("SHARJAH26"), false);
 assert.equal(promoScreen.includes("31.03.2027"), false);
-assert.match(promoScreen, /30\.06\.2027/);
-assert.match(promoScreen, /Пример, не сверено\. Оплаты здесь нет\./);
+assert.equal(promoScreen.includes("30.06.2027"), false);
+assert.equal(promoScreen.includes("1 500"), false);
+assert.equal(promoScreen.includes("5 000"), false);
+assert.match(promoScreen, /Сверенных примеров промокодов нет/);
+assert.equal(promoScreen.includes("не сверено"), false);
 assert.equal(promoScreen.includes("Новый пользователь"), false);
 assert.equal(promoScreen.includes("вы: новый"), false);
-assert.match(promoScreen, /только новым/);
+assert.equal(promoScreen.includes("только новым"), false);
 assert.equal(promoScreen.includes("Показать промокод"), false);
 const esim = renderShell(shellState({
   route: parseShellRoute("#/promo"),
@@ -1573,7 +1588,7 @@ assert.equal(memoText.includes("пока не проверено"), false);
 assert.match(memoText, /Собираем данные по этому городу — добавим, как только сверим/);
 assert.match(memoText, /срок сверки истёк · последняя сверка 04\.06\.2026/);
 assert.match(memoText, /сверено 27\.10\.2026/);
-assert.match(memoText, /Наш замер · 31\.10\.2026/);
+assert.match(memoText, /наш замер 31\.10\.2026/);
 assert.equal(memoText.includes("свой замер"), false);
 assert.match(memoText, /50 000 ¥/);
 assert.match(memoText, /03\.12\.2026/);
@@ -1605,7 +1620,7 @@ assert.equal(read.links.some((url) => url.includes("gov.cn")), true);
 assert.equal(read.text.includes("пока не проверено"), false);
 assert.match(read.text, /Собираем данные/);
 assert.match(read.text, /сверено/);
-assert.match(read.text, /Наш замер/);
+assert.match(read.text, /наш замер/);
 assert.equal(read.text.includes("свой замер"), false);
 assert.match(read.text, /срок сверки истёк/);
 assert.equal(read.text.includes("источник от 11.04.2024"), false);
@@ -1632,13 +1647,15 @@ const expiredPromos = filterPromos(
 );
 assert.equal(expiredPromos.length, 0);
 assert.equal(filterPromos(PROMOS, "esim", "", null, "2026-12-14").length, 0);
-assert.equal(promoStamp({ zone: "yellow", checked: "" }).label, "не сверено");
-assert.equal(promoStamp({ zone: "green", checked: "2026-11-02" }).label, "сверено 02.11.2026");
-assert.equal(promoStamp({ zone: "green", checked: "" }).label, "не сверено");
+assert.equal(promoStamp({ zone: "yellow", checked: "" }).label, "");
+assert.equal(promoStamp({ zone: "green", checked: "2026-11-02", sourceUrl: "https://example.com/promo" }).label, "сверено 02.11.2026");
+assert.equal(promoStamp({ zone: "green", checked: "2026-11-02" }).label, "");
+assert.equal(promoStamp({ zone: "green", checked: "" }).label, "");
 
 const homeBanner = renderShell(shellState({ route: parseShellRoute("#/home"), trips: [DEMO_TRIP] }));
-assert.match(homeBanner, /до 30\.06\.2027/);
-assert.match(homeBanner, /не сверено/);
+assert.equal(homeBanner.includes("до 30.06.2027"), false);
+assert.equal(homeBanner.includes("не сверено"), false);
+assert.equal(homeBanner.includes("1 500"), false);
 assert.equal(homeBanner.includes("SHARJAH26"), false);
 assert.equal(homeBanner.includes("Яндекс Путешествия"), false);
 assert.equal(homeBanner.includes("сверено 01.11.2026"), false);
@@ -1665,7 +1682,8 @@ assert.match(chinaHub, /Сопоставьте сохранённые спосо
 assert.match(chinaHub, /Сверить с моими способами/);
 assert.match(chinaHub, /data-path="\/guide\/china\/pay"/);
 assert.match(chinaHub, /официальный источник/);
-assert.match(chinaHub, /Безвиз 30 дней, паспорт от 6 мес\./);
+assert.match(chinaHub, /Условия въезда и проверка паспорта/);
+assert.equal(chinaHub.includes("паспорт от 6 мес"), false);
 assert.match(chinaHub, /сверено 08\.12\.2026/);
 assert.match(chinaHub, /срок сверки истёк · последняя сверка 03\.12\.2026/);
 assert.match(chinaHub, /срок сверки истёк · последняя сверка 14\.12\.2026/);
@@ -1698,6 +1716,13 @@ assert.equal(sectionStamp([{
   zone: "red",
   sourceKind: "media",
   checked: "2026-10-13",
+}]).label, "нужна проверка");
+assert.equal(sectionStamp([{
+  text: "Риск",
+  zone: "red",
+  sourceKind: "media",
+  sourceUrl: "https://example.com/risk",
+  checked: "2026-12-01",
 }]).zone, "red");
 const stale = sectionStamp([{
   text: "Правило",

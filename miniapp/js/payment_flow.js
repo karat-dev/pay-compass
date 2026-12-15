@@ -1,5 +1,6 @@
 /** Payment methods, local experience and country match. Values stay on the device. */
 
+import { shouldShowFact } from "./fact_stamp.js";
 import {
   countryByName,
   countryFlag,
@@ -55,8 +56,25 @@ export const MATCH_CHANNELS = [
 export const MATCH_LABELS = {
   known: "есть сведения",
   partial: "работает не везде, по отзывам",
-  unverified: "не сверено",
+  unverified: "мало данных",
 };
+
+const SYSTEM_NEEDLES = {
+  unionpay: /unionpay/i,
+  alipay: /alipay/i,
+  wechat: /wechat/i,
+  visa: /visa/i,
+  mastercard: /mastercard/i,
+  mir: /мир/i,
+  cash: /наличн/i,
+};
+
+function supportingFact(slug, system) {
+  const needle = SYSTEM_NEEDLES[system];
+  if (!needle) return false;
+  const lines = (PAYMENT_CATALOG[slug] && PAYMENT_CATALOG[slug].lines) || [];
+  return lines.some((fact) => needle.test(String(fact.text || "")) && shouldShowFact(fact));
+}
 
 const FORBIDDEN_KEYS = ["number", "pan", "card", "cardNumber", "expiry", "exp", "cvv", "cvc"];
 
@@ -183,8 +201,11 @@ export function matchMethod(method, slug) {
     return true;
   });
   const channels = {};
+  const backed = supportingFact(slug, source.system);
   for (const [id] of MATCH_CHANNELS) {
-    channels[id] = rule && rule.channels && rule.channels[id] ? rule.channels[id] : "unverified";
+    let status = rule && rule.channels && rule.channels[id] ? rule.channels[id] : "unverified";
+    if ((status === "known" || status === "partial") && !backed) status = "unverified";
+    channels[id] = status;
   }
   return channels;
 }

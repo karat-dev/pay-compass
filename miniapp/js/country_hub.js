@@ -13,7 +13,7 @@ export const COUNTRY_COVERS = {
 
 /** China mockup descriptions. Other countries get no description: do not copy these facts. */
 const CHINA_TILE_TEXT = {
-  entry: "Безвиз 30 дней, паспорт от 6 мес.",
+  entry: "Условия въезда и проверка паспорта",
   pay: "Alipay, WeChat Pay, какие карты работают",
   link: "eSIM или роуминг, что с VPN",
   insurance: "Обязательна ли, что покрывает",
@@ -157,7 +157,8 @@ function verifiedLabel(fact, asOf) {
 
 /**
  * Tile stamp from visible facts.
- * Green only when every fact is an official «сверено» line. The section date is the latest check.
+ * Green only when every fact is an official «сверено» line. The section date is the earliest check,
+ * so the tile does not claim a later verification than the oldest fact still on screen.
  * Red when any visible fact is a risk and none of the checks have expired.
  * Yellow mix label when official sources and our measurements both appear.
  * Any fact whose own check is past its type threshold makes the section stamp stale.
@@ -177,7 +178,7 @@ export function sectionStamp(facts, asOf) {
   const verified = visible.map((fact) => verifiedLabel(fact, asOf));
   if (verified.every(Boolean) && visible.every(isOfficial)) {
     const dates = visible.map(lastCheckIso).filter(Boolean).sort();
-    const date = dates.length ? dotDate(dates[dates.length - 1]) : "";
+    const date = dates.length ? dotDate(dates[0]) : "";
     if (date) return { zone: "green", label: `сверено ${date}`, stale: false };
   }
   const official = visible.some(isOfficial);
