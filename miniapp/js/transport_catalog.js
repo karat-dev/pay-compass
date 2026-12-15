@@ -1,3 +1,5 @@
+import { LIVE_TRANSPORT } from "./live_country_catalogs.js";
+
 /** China transport facts for the Mini App.
  *  Public copy is derived from the checked source files. Personal data is not here.
  */
@@ -13,6 +15,11 @@ const OFFICIAL_RIDE_HOSTS = {
   Amap: ["amap.com"],
   "AMap Global": ["itunes.apple.com", "apps.apple.com", "amap.com"],
   "Welcome Pickups": ["welcomepickups.com"],
+  Bolt: ["bolt.eu"],
+  Grab: ["grab.com"],
+  Careem: ["careem.com"],
+  BiTaksi: ["bitaksi.com"],
+  Yango: ["yango.com"],
 };
 const DRIVE_IDS = ["pvg_sha_drive_shorter", "pvg_sha_drive_middle", "pvg_sha_drive_longer"];
 const VALUE_IDS = ["pvg_sha_link_minutes", "pvg_sha_fare_cny", "pvg_sha_interval", "ceair_pvg_sha_minutes"];
@@ -964,6 +971,388 @@ export function deriveTransportCatalog(input) {
   };
 }
 
+const LIVE_ISO = {
+  turkey: "TR",
+  thailand: "TH",
+  uae: "AE",
+  georgia: "GE",
+  hong_kong: "HK",
+};
+
+const LIVE_CITIES = {
+  TR: { istanbul: "istanbul" },
+  TH: { bangkok: "bangkok", phuket: "phuket" },
+  AE: { dubai: "dubai", sharjah: "sharjah" },
+  GE: { tbilisi: "tbilisi" },
+  HK: { "hong kong": "hong_kong", hongkong: "hong_kong" },
+};
+
+const AIRPORT_CITY = {
+  IST: "istanbul",
+  SAW: "istanbul",
+  BKK: "bangkok",
+  DMK: "bangkok",
+  HKT: "phuket",
+  DXB: "dubai",
+  DWC: "dubai",
+  AUH: "abudhabi",
+  TBS: "tbilisi",
+  HKG: "hong_kong",
+};
+
+const GEORGIA_ENTRY = {
+  id: "entry:georgia|insurance",
+  airport: "—",
+  topic: "entry",
+  text: "С 01.01.2026 на весь срок пребывания нужна медицинская страховка от несчастных случаев, покрытие не менее 30 000 лари. Полис грузинской или иностранной компании, на бумаге или электронно, на грузинском или английском; пограничники вправе проверить (постановление правительства Грузии №602 от 26.12.2025).",
+  checked: "2026-12-14",
+  sourceUrl: "https://matsne.gov.ge/ka/document/view/6728816",
+  sourceLabel: "matsne.gov.ge",
+  sourceKind: "official",
+  zone: "green",
+  samples: 0,
+};
+
+function dropTicketPrices(text) {
+  const money = "(?:TRY|THB|HKD|GEL|AED|USD|EUR)";
+  return String(text || "")
+    .replace(new RegExp(`(?:≈\\s*)?\\d+(?:[.,]\\d+)?(?:\\s*[–/\\-]\\s*\\d+(?:[.,]\\d+)?)+\\s*${money}\\b`, "gi"), "")
+    .replace(new RegExp(`(?:≈\\s*)?\\d+(?:[.,]\\d+)?\\s*${money}\\b`, "gi"), "")
+    .replace(/\(\s*разовый[^)]*\)/gi, "")
+    .replace(/\(\s*\)/g, "")
+    .replace(/\(\s+/g, "(")
+    .replace(/\s+\)/g, ")")
+    .replace(/\s+,/g, ",")
+    .replace(/,\s*,/g, ",")
+    .replace(/,\s*;/g, ";")
+    .replace(/:\s*;/g, ":")
+    .replace(/,\s*\(/g, " (")
+    .replace(/\s+([.;])/g, "$1")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+function liveFact(row) {
+  const sourceUrl = publicUrl(row.source);
+  const sourceKind = String(row.sourceKind || "");
+  const text = String(row.text || "").replace(/\s+/g, " ").trim();
+  return {
+    id: row.id,
+    text,
+    checked: String(row.checked || "").slice(0, 10),
+    sourceUrl,
+    sourceLabel: sourceLabel(sourceUrl, sourceKind),
+    sourceKind,
+    zone: row.zone || zoneForSource(sourceKind, text),
+    samples: 0,
+    topic: row.topic || "",
+    country: row.country || "",
+    scope: row.scope || "",
+    region: "",
+    city: row.city || "",
+    block: row.block || "",
+    ...(row.unverifiedStamp ? { unverifiedStamp: true } : {}),
+    ...(row.airport ? { airport: row.airport } : {}),
+  };
+}
+
+function kindFromAirport(row) {
+  const type = String(row.source_type || "").toLowerCase();
+  if (type === "official") return "official";
+  if (!row.source) return "";
+  return "media";
+}
+
+function airportCity(code) {
+  const parts = String(code || "").split("/");
+  const cities = [];
+  for (const part of parts) {
+    const city = AIRPORT_CITY[part.trim().toUpperCase()];
+    if (city && !cities.includes(city)) cities.push(city);
+  }
+  return cities.length === 1 ? cities[0] : "";
+}
+
+function sectionTransport(sections, slug) {
+  const rows = (((sections || {})["6_transport"] || {}).facts) || [];
+  const metro = [];
+  const cards = [];
+  for (const fact of rows) {
+    if (!fact || fact.fact_type !== "fact" || fact.source_user_facing === false) continue;
+    const raw = String(fact.text || "");
+    const sourceKind = String(fact.source_kind || fact.source_type || "");
+    const base = {
+      source: fact.source,
+      sourceKind,
+      checked: fact.date_verified || fact.checked_at,
+      zone: fact.zone === "green" || fact.zone === "red" || fact.zone === "yellow" ? fact.zone : "yellow",
+      country: slug,
+    };
+    const plain = raw.replace(/\s+/g, " ").trim();
+    const fare = dropTicketPrices(raw);
+    const cardName = /octopus|nol|istanbulkart|hafilat/i.test(raw);
+    const ride = /метро|автобус/i.test(raw);
+    if (cardName) {
+      cards.push(liveFact({
+        ...base,
+        id: `${slug}-card-${cards.length + 1}`,
+        text: plain,
+        topic: "physical_card",
+        scope: "country",
+        city: "",
+        block: "summary",
+      }));
+    } else if (ride) {
+      const where = /тбилиси/i.test(raw) ? "tbilisi" : "";
+      const scoped = {
+        ...base,
+        text: fare,
+        scope: where ? "city" : "country",
+        city: where,
+      };
+      metro.push(liveFact({ ...scoped, id: `${slug}-metro-${metro.length + 1}`, topic: "metro" }));
+      cards.push(liveFact({
+        ...scoped,
+        id: `${slug}-card-${cards.length + 1}`,
+        topic: "physical_card",
+        block: "summary",
+      }));
+    }
+  }
+  return { metro, cards };
+}
+
+function liveRidePlans(row, iso) {
+  const availability = String((row && row.availability) || "");
+  if (/нет в списке стран/i.test(availability) || /в списке стран/i.test(availability)) {
+    return [{ scope: "country", city: "" }];
+  }
+  const map = LIVE_CITIES[iso] || {};
+  const slugs = [];
+  for (const part of String((row && row.city) || "").split(/[/,]/)) {
+    const slug = map[part.trim().toLowerCase()];
+    if (slug && !slugs.includes(slug)) slugs.push(slug);
+  }
+  if (!slugs.length) return [{ scope: "country", city: "" }];
+  return slugs.map((city) => ({ scope: "city", city }));
+}
+
+function liveRides(rows, slug) {
+  const iso = LIVE_ISO[slug];
+  const facts = [];
+  for (const row of rows || []) {
+    if (!row || row.country === "*") continue;
+    const isos = String(row.country || "").split("/");
+    if (!isos.includes(iso)) continue;
+    const sourceUrl = publicUrl(row.source_url);
+    const availability = asFact(row.availability);
+    const pricing = asFact(row.pricing);
+    if (!availability && !pricing && !sourceUrl) continue;
+    const official = rideOfficial(row.service, sourceUrl) && row.status === RIDE_CONFIRMED;
+    const sourceKind = official
+      ? "official"
+      : (String(row.source_kind || "").trim().toLowerCase() || (sourceUrl ? "media" : "media"));
+    const interfaceLang = cleanText(row.interface_lang);
+    const airport = cleanText(row.airport);
+    const text = availability || pricing || interfaceLang || String(row.service || "");
+    const plans = liveRidePlans(row, iso);
+    for (const plan of plans) {
+      const id = plans.length === 1
+        ? `ride:${row.service}|${iso}|${plan.city || slug}`
+        : `ride:${row.service}|${iso}|${plan.city}`;
+      facts.push({
+        id,
+        service: row.service,
+        category: row.category || "",
+        country: slug,
+        scope: plan.scope,
+        region: "",
+        city: plan.city,
+        key: rideKey(row.service),
+        block: "source",
+        text,
+        checked: String(row.check_date || "").slice(0, 10),
+        sourceUrl,
+        sourceKind,
+        sourceLabel: sourceLabel(sourceUrl, sourceKind),
+        zone: rideZone(row.status, official),
+        availability,
+        pricing,
+        interfaceLang,
+        airport,
+        samples: 0,
+        topic: "ride",
+        ...(!sourceUrl && sourceKind === "media" ? { unverifiedStamp: true } : {}),
+      });
+    }
+  }
+  return facts;
+}
+
+function liveAirports(rows, slug, visa) {
+  const airports = [];
+  const transfers = [];
+  const tariffs = [];
+  for (const row of rows || []) {
+    if (!row || row.country !== slug) continue;
+    const topic = String(row.topic || "");
+    const sourceKind = kindFromAirport(row);
+    const text = topic === "taxi"
+      ? String(row.text || "").replace(/\s+/g, " ").trim()
+      : dropTicketPrices(row.text);
+    if (!text) continue;
+    const city = airportCity(row.airport);
+    const zone = sourceKind === "official" ? zoneForSource(sourceKind, text) : "yellow";
+    const fact = liveFact({
+      id: `airport:${slug}|${row.airport}|${topic}`,
+      text,
+      checked: row.checked_at,
+      source: row.source,
+      sourceKind: sourceKind || "media",
+      zone,
+      topic: topic === "taxi" ? "taxi" : (topic === "metro" || topic === "rail" || topic === "bus" || topic === "bus_time" ? "transport" : topic),
+      country: slug,
+      scope: city ? "city" : "country",
+      city,
+      airport: row.airport,
+      unverifiedStamp: !row.source,
+    });
+    if (!sourceKind) fact.sourceKind = "media";
+    if (topic === "taxi") {
+      tariffs.push({ ...fact, block: "cost", key: "airport_taxi" });
+    } else {
+      airports.push(fact);
+      transfers.push({
+        ...fact,
+        id: `transfer:${slug}|${row.airport}|${topic}`,
+        topic: "airport_city",
+        measure: "travel_time",
+        direction: String(row.airport || ""),
+      });
+    }
+  }
+  if (visa && visa.user_wording_ru) {
+    airports.push(liveFact({
+      id: `airport:${slug}|—|visa`,
+      airport: "—",
+      topic: "visa",
+      text: `Паспорт РФ: ${visa.user_wording_ru}.`,
+      checked: visa.last_checked,
+      source: visa.source_url,
+      sourceKind: visa.source_is_official ? "official" : "media",
+      zone: "green",
+      country: slug,
+      scope: "country",
+    }));
+  }
+  return { airports, transfers, tariffs };
+}
+
+function unverifiedTransport(slug, partial) {
+  const row = {
+    country: slug,
+    scope: partial.scope || "country",
+    city: partial.city || "",
+    checked: "2026-12-15",
+    sourceKind: "media",
+    zone: "yellow",
+    unverifiedStamp: true,
+    block: partial.block || "",
+    topic: partial.topic || "",
+    text: partial.text,
+    id: partial.id,
+  };
+  return liveFact(row);
+}
+
+const UNVERIFIED_TRANSPORT = {
+  turkey: {
+    cards: [unverifiedTransport("turkey", {
+      id: "tr_istanbulkart",
+      scope: "city",
+      city: "istanbul",
+      block: "summary",
+      topic: "physical_card",
+      text: "В Стамбуле метро, трамвай, автобус и паром обычно оплачивают транспортной картой Istanbulkart.",
+    })],
+    rental: [unverifiedTransport("turkey", {
+      id: "tr_rental",
+      block: "can_drive",
+      topic: "licence",
+      text: "Аренда машины в Турции для туриста обычно идёт по загранпаспорту и водительским правам. Точный набор документов зависит от города и прокатчика.",
+    })],
+  },
+  thailand: {
+    cards: [unverifiedTransport("thailand", {
+      id: "th_bangkok_card",
+      scope: "city",
+      city: "bangkok",
+      block: "summary",
+      topic: "physical_card",
+      text: "В Бангкоке метро MRT и надземное BTS обычно оплачивают транспортной картой или разовым жетоном.",
+    })],
+    rental: [unverifiedTransport("thailand", {
+      id: "th_rental",
+      block: "can_drive",
+      topic: "licence",
+      text: "Аренда машины в Таиланде для туриста обычно идёт по загранпаспорту и водительским правам. Международное удостоверение просят не все прокатчики.",
+    })],
+  },
+  uae: {
+    rental: [unverifiedTransport("uae", {
+      id: "ae_rental",
+      block: "can_drive",
+      topic: "licence",
+      text: "Аренда машины в ОАЭ для туриста обычно идёт по загранпаспорту и водительским правам. Международное удостоверение просят не все прокатчики.",
+    })],
+  },
+  georgia: {
+    rental: [unverifiedTransport("georgia", {
+      id: "ge_rental",
+      block: "can_drive",
+      topic: "licence",
+      text: "Аренда машины в Грузии для туриста обычно идёт по загранпаспорту и водительским правам. Точный набор документов зависит от города и прокатчика.",
+    })],
+  },
+  hong_kong: {},
+};
+
+/** Country transport block in the same shape as China. Ticket fares are left out. */
+export function deriveLiveTransport(slug, input) {
+  const source = input || {};
+  const fromSection = sectionTransport(source.sections, slug);
+  const fromAirports = liveAirports(source.airports, slug, source.visa);
+  const extra = UNVERIFIED_TRANSPORT[slug] || {};
+  const airports = fromAirports.airports.slice();
+  if (slug === "georgia") airports.unshift({ ...GEORGIA_ENTRY });
+  return {
+    metro: fromSection.metro.concat(extra.metro || []),
+    tariffs: fromAirports.tariffs.concat(extra.tariffs || []),
+    rides: liveRides(source.rides, slug).concat(extra.rides || []),
+    airports,
+    transfers: { facts: fromAirports.transfers.concat(extra.transfers || []), unknown: [] },
+    cards: fromSection.cards.concat(extra.cards || []),
+    rental: (extra.rental || []).concat(slug === "hong_kong" ? [{
+      id: "hk_visitor_can_drive_on_home_or_idp",
+      country: "hong_kong",
+      scope: "country",
+      region: "",
+      city: "",
+      key: "",
+      block: "can_drive",
+      text: "Посетителю можно ехать по своим действующим правам или по международному удостоверению, если он приехал не для проживания дольше 12 месяцев.",
+      checked: "2026-12-01",
+      sourceUrl: HK_VISITOR,
+      sourceLabel: "td.gov.hk",
+      sourceKind: "official",
+      source_type: "official",
+      zone: "green",
+      samples: 0,
+      topic: "licence",
+    }] : []),
+  };
+}
+
 export const TRANSPORT_CATALOG = {
   china: {
     "metro": [
@@ -1360,20 +1749,5 @@ export const TRANSPORT_CATALOG = {
     "cards": CARD_FACTS,
     "rental": RENTAL_FACTS
   },
-  georgia: {
-    airports: [
-      {
-        id: "entry:georgia|insurance",
-        airport: "—",
-        topic: "entry",
-        text: "С 01.01.2026 на весь срок пребывания нужна медицинская страховка от несчастных случаев, покрытие не менее 30 000 лари. Полис грузинской или иностранной компании, на бумаге или электронно, на грузинском или английском; пограничники вправе проверить (постановление правительства Грузии №602 от 26.12.2025).",
-        checked: "2026-12-14",
-        sourceUrl: "https://matsne.gov.ge/ka/document/view/6728816",
-        sourceLabel: "matsne.gov.ge",
-        sourceKind: "official",
-        zone: "green",
-        samples: 0
-      }
-    ]
-  },
+  ...LIVE_TRANSPORT,
 };

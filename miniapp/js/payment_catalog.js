@@ -1,3 +1,5 @@
+import { LIVE_PAYMENT } from "./live_country_catalogs.js";
+
 /** Payment facts for the Mini App. China block stays in step with database/data/countries.json.
  *  Public copy names a payment system and an issuing country only — never a bank.
  */
@@ -225,8 +227,123 @@ export const CHINA_LINES = [
   },
 ];
 
+const EXTRA_BANK_NAMES = ["Mashreq", "TBC", "HSBC", "BoCom", "VakıfBank", "Ziraat", "Halkbank", "Bangkok Bank", "Krungsri", "Bank of Georgia"];
+
+function namesExtraBank(text) {
+  return namesBank(text) || EXTRA_BANK_NAMES.some((token) => text.includes(token));
+}
+
+/** Public lines for any country. Facts that name a bank stay out of the copy. */
+export function publishPaymentLines(sections) {
+  return paymentFactLines(sections).filter((line) => !namesExtraBank(line.text)).map((line) => {
+    if (line.sourceKind === "official" && !String(line.sourceUrl || "").startsWith("http")) {
+      return { ...line, sourceKind: "media" };
+    }
+    return line;
+  });
+}
+
+function sharedGuide(partial) {
+  return {
+    payNote: CHINA_GUIDE.payNote,
+    cashGap: CHINA_GUIDE.cashGap,
+    backup: CHINA_GUIDE.backup,
+    before: CHINA_GUIDE.before,
+    disclaimer: CHINA_GUIDE.disclaimer,
+    ...partial,
+  };
+}
+
+export const COUNTRY_GUIDES = {
+  turkey: sharedGuide({
+    payChips: ["QR TR", "Наличные лиры", "Карта иностранного банка"],
+    payText: "Турецкий QR и наличные закрывают большую часть точек. Иностранная карта может не подойти — держите запасной способ.",
+    cashText: "Держите запас наличных лир. В банкоматах с логотипом вашей сети можно снять наличные. Свои лимиты могут быть у банкомата и у банка-эмитента. Курс в банкомате и в обменном пункте может отличаться.",
+  }),
+  thailand: sharedGuide({
+    payChips: ["Thai QR", "Наличные баты", "Карта при терминале"],
+    payText: "Оплата по тайскому QR и наличные баты — основные способы. Карта — если виден логотип сети. Иностранная карта может не подойти.",
+    cashText: "В банкоматах с логотипом вашей сети можно снять баты. У банкомата и у банка-эмитента могут быть свои комиссия и лимит. Курс в банкомате и в обменном пункте может отличаться.",
+  }),
+  uae: sharedGuide({
+    payChips: ["Карта при терминале", "Наличные дирхамы"],
+    payText: "В городах чаще платят картой. Иностранная карта может не подойти — держите наличные дирхамы.",
+    cashText: "Дирхамы снимают в банкоматах с логотипом вашей сети. Свои лимиты могут быть у банкомата и у банка-эмитента. Курс обмена долларов на дирхамы смотрите на месте.",
+  }),
+  georgia: sharedGuide({
+    payChips: ["Карта местного банка", "Наличные лари", "Карта иностранного банка"],
+    payText: "Российские карты, по нашим сведениям, здесь не проходят. В городах платят картой местного банка или наличными.",
+    cashText: "Лари снимают с местной карты. Чужой банкомат может взять свою комиссию. Курс обмена долларов и евро смотрите на месте.",
+  }),
+  hong_kong: sharedGuide({
+    payChips: ["Наличные HKD", "Octopus", "Карта при терминале"],
+    payText: "Наличные гонконгские доллары и транспортная карта закрывают повседневные оплаты. Карта — если виден логотип сети.",
+    cashText: "В банкоматах с логотипом вашей сети можно снять гонконгские доллары. Свои лимиты могут быть у банкомата и у банка-эмитента.",
+  }),
+};
+
+function unverifiedPaymentLine(slug, block, text) {
+  return {
+    id: `pay:${slug}:unverified:${block}`,
+    text,
+    checked: "2026-12-15",
+    dateField: "checked",
+    date_verified: "",
+    checked_at: "",
+    source_date: "",
+    sourceKind: "media",
+    sourceUrl: "",
+    unverifiedStamp: true,
+    zone: "yellow",
+    block,
+    subsection: "",
+  };
+}
+
+/** Stable public lines for points the repo does not already record. */
+export const UNVERIFIED_PAYMENT = {
+  turkey: [
+    unverifiedPaymentLine("turkey", "pay", "В магазинах и кафе обычно принимают местные карты и наличные лиры. Иностранная карта может не пройти."),
+  ],
+  thailand: [
+    unverifiedPaymentLine("thailand", "pay", "В магазинах и кафе обычно принимают местные карты и наличные баты. Иностранная карта может не пройти."),
+  ],
+  uae: [
+    unverifiedPaymentLine("uae", "pay", "В магазинах, кафе и такси обычно принимают Visa и Mastercard. Наличные дирхамы остаются запасным способом."),
+  ],
+  georgia: [],
+  hong_kong: [
+    unverifiedPaymentLine("hong_kong", "pay", "В магазинах и на транспорте часто принимают Visa и Mastercard. Наличные гонконгские доллары остаются запасным способом."),
+  ],
+};
+
+function localUnionPayEvidence(sections) {
+  return sectionFacts(sections).some((fact) => {
+    if (!fact || fact.fact_type !== "fact" || fact.source_user_facing === false) return false;
+    const text = String(fact.text || "");
+    if (namesExtraBank(text)) return false;
+    if (!/unionpay/i.test(text) || /потолок снятия|за рубежом|открытие/i.test(text)) return false;
+    return /терминал|банкомат|снят/i.test(text);
+  });
+}
+
+/** Same block shape as China. The shared UnionPay cap is a line, not local acceptance. */
+export function derivePaymentBlock(sections, slug) {
+  const derived = deriveChinaPayment(sections);
+  const rules = localUnionPayEvidence(sections)
+    ? derived.rules.filter((rule) => rule.system === "unionpay")
+    : [];
+  return {
+    checked: derived.checked,
+    rules,
+    guide: { ...COUNTRY_GUIDES[slug], checked: derived.checked },
+    lines: publishPaymentLines(sections).concat(UNVERIFIED_PAYMENT[slug] || []),
+  };
+}
+
 export const PAYMENT_CATALOG = {
   china: { checked: PAYMENT_CHECKED, rules: CHINA_RULES, guide: CHINA_GUIDE, lines: CHINA_LINES },
+  ...LIVE_PAYMENT,
 };
 
 const PAYMENT_SECTION_KEYS = ["2_pay_on_site", "3_local_wallets_cards", "4_cash_exchange", "5_atms"];

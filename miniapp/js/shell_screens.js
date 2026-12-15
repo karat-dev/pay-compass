@@ -822,7 +822,7 @@ function renderCountryPay(state) {
         ${facts}
         <div class="ut-divider"></div>
         ${rows}
-        <p class="ut-note ut-note-tight">${esc(CHINA_GUIDE.disclaimer)}</p>
+        <p class="ut-note ut-note-tight">${esc((guide && guide.guide && guide.guide.disclaimer) || CHINA_GUIDE.disclaimer)}</p>
       </section>
       <p class="ut-fine ut-foot">Имеющиеся сведения не подтверждают приём везде.</p>
     </div>`;
