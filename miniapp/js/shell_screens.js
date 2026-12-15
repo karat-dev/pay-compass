@@ -64,13 +64,15 @@ import { renderSave } from "./save_screen.js";
 import { renderTransport } from "./transport_screens.js";
 import {
   TRIP_CHECKS,
+  airlineCodeFromNumber,
   assessFlightRows,
   checklistCaption,
   flightsWord,
   guideSlugFor,
   tripChecks,
 } from "./trip_flow.js";
-import { TICKET_NOTE, legTicketButton, renderTicketButtons } from "./ticket_link.js";
+import { airlineByCode, renderAirlineNotices, renderAttention, renderSanctionBadge } from "./attention.js";
+import { TICKET_NOTE, legTicketButton, renderTicketButtons, separateTickets } from "./ticket_link.js";
 
 export const DEMO_TRIP = {
   id: "demo-shanghai-2026",
@@ -416,6 +418,7 @@ function renderTrip(state) {
     </section>
     ${renderFlightList(flights)}
     ${renderTicketButtons(trip)}
+    ${renderAttention(trip, { separate: separateTickets(trip) })}
     <button type="button" class="ut-primary ut-save" data-shell="save-trip">Сохранить поездку</button>
     <p class="ut-caption">Выберите разделы и поездку</p>
     <div class="ut-tiles" data-slot="trip-steps">${cards}</div>`;
@@ -427,11 +430,16 @@ function renderFlightList(flights) {
     const when = formatDotDate(flight.date) || String(flight.date || "");
     const route = flight.from && flight.to ? `${flight.from} — ${flight.to}` : "";
     const sample = flight.sample ? " Пример, не расписание." : "";
+    const carrier = airlineByCode(airlineCodeFromNumber(flight.number));
+    const sanction = renderSanctionBadge(carrier);
+    const carrierName = sanction && carrier ? `<p>${esc(carrier.airline)}</p>` : "";
     return `<article class="ut-flight" data-flight-number="${esc(flight.number || "")}" data-flight-date="${esc(flight.date || "")}">
       <div>
         <b>${esc(flight.number || "Рейс")} · ${esc(when)}</b>
         ${route ? `<p>${esc(route)}</p>` : ""}
+        ${carrierName}
         <p class="ut-ver"><i class="ut-dot ut-dot-yellow"></i>сведения не сверены.${sample ? esc(sample) : ""}</p>
+        ${sanction}
       </div>
       <button type="button" class="ut-flight-del" data-shell="flight-delete" data-id="${esc(flight.id || "")}">Удалить</button>
     </article>`;
@@ -569,6 +577,8 @@ function flightRowHtml(row, assessed) {
       `<button type="button" class="ut-opt${leg.id === row.selectedLegId ? " is-on" : ""}" data-shell="flight-leg" data-index="${row.index}" data-leg="${esc(leg.id)}" aria-pressed="${leg.id === row.selectedLegId ? "true" : "false"}"><span class="ut-radio" aria-hidden="true"></span>${esc(leg.from)} — ${esc(leg.to)}</button>${legTicketButton(leg.from, leg.to, row.iso)}`
     )).join("")}`
     : "";
+  const carrier = airlineByCode(airlineCodeFromNumber(row.number));
+  const sanction = renderSanctionBadge(carrier);
   const status = row.unverified ? `<p class="ut-ver"><i class="ut-dot ut-dot-yellow"></i>сведения не сверены</p>` : "";
   const outside = row.outside ? `<p class="ut-warnbox">${esc(assessed.outsideText)}</p>` : "";
   const duplicate = row.duplicate ? `<p class="ut-soft">Этот рейс уже есть в поездке</p>` : "";
@@ -587,7 +597,7 @@ function flightRowHtml(row, assessed) {
         <input class="ut-field${row.dateError ? " is-bad" : ""}" data-shell-field="flight-date" data-index="${row.index}" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="ДД.ММ.ГГГГ" value="${esc(row.dateRaw)}">
       </label>
     </div>
-    ${hint}${errors}${status}${outside}${legs}${duplicate}${drop}
+    ${hint}${errors}${status}${sanction}${outside}${legs}${duplicate}${drop}
   </section>`;
 }
 
@@ -1350,6 +1360,7 @@ function renderLoyaltyRef(state) {
     return `<button type="button" class="ut-chip${on ? " is-on" : ""}" data-shell="alliance" data-id="${id}" aria-pressed="${on ? "true" : "false"}">${label}</button>`;
   }).join("");
   const hits = filterLoyalty(query, alliance);
+  const notices = renderAirlineNotices(query, alliance);
   let body = "";
   if (query.trim()) {
     body = hits.length
@@ -1359,16 +1370,17 @@ function renderLoyaltyRef(state) {
         const claim = allied
           ? `<p class="ut-claim">Мили за перелёт можно копить на любую карту этого альянса</p><p>В наших данных в ${esc(allianceLabel(item.allianceId))}: ${esc(members)}. Начисление зависит от тарифа — уточните в правилах программы.</p>`
           : `<p>Вне альянсов. Общей договорённости о милях в наших данных нет.</p>`;
-        return `<article class="ut-result"><div class="ut-ref-row">${loyaltyHead(item)}<span class="ut-tag">${esc(allianceLabel(item.allianceId))}</span></div>${claim}<p>Сведения на ${esc(formatDotDate(LOYALTY_CHECKED))}</p></article>`;
+        return `<article class="ut-result"><div class="ut-ref-row">${loyaltyHead(item)}<span class="ut-tag">${esc(allianceLabel(item.allianceId))}</span></div>${claim}<p>Сведения на ${esc(formatDotDate(LOYALTY_CHECKED))}</p>${renderSanctionBadge(item)}</article>`;
       }).join("")
-      : `<p class="ut-lead">Ничего не нашли. Проверьте название авиакомпании, программы или альянса.</p>`;
+      : (notices ? "" : `<p class="ut-lead">Ничего не нашли. Проверьте название авиакомпании, программы или альянса.</p>`);
+    body += notices;
   } else {
     body = ["star", "sky", "one", "out"].map((id) => {
       if (alliance && alliance !== id) return "";
       const items = filterLoyalty("", id);
       if (!items.length) return "";
-      return `<h2 class="ut-group">${esc(allianceLabel(id))}</h2><div class="ut-ref-list">${items.map((item) => `<div class="ut-ref-row">${loyaltyHead(item)}</div>`).join("")}</div>`;
-    }).join("");
+      return `<h2 class="ut-group">${esc(allianceLabel(id))}</h2><div class="ut-ref-list">${items.map((item) => `<div class="ut-ref-row">${loyaltyHead(item)}</div>${renderSanctionBadge(item)}`).join("")}</div>`;
+    }).join("") + notices;
   }
   return `${headerBar("Авиакомпании и мили", true)}
     ${searchField("Авиакомпания или программа", query)}

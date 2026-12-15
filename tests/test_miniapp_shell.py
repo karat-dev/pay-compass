@@ -61,6 +61,14 @@ def test_shell_scripts_parse_and_cover_routes():
         text=True,
     )
     assert offers.returncode == 0, offers.stderr or offers.stdout
+    attention = subprocess.run(
+        ["node", str(ROOT / "tests" / "check_attention.mjs")],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert attention.returncode == 0, attention.stderr or attention.stdout
 
 
 def test_dev_server_serves_the_shell():

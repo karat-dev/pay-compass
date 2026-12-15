@@ -51,6 +51,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: node tests/check_ticket_link.mjs
 
+      - name: Route attention
+        if: ${{ !cancelled() }}
+        run: node tests/check_attention.mjs
+
       - name: Fact catalog guard
         if: ${{ !cancelled() }}
         run: node tests/check_fact_catalog.mjs
