@@ -27,6 +27,10 @@ export function parseShellRoute(hash) {
   if (path.startsWith("/")) path = path.slice(1);
   const parts = path.split("/").filter(Boolean);
   const head = parts[0] || "home";
+  if (head === "guide" && parts[1] === "airlines" && parts[2]) {
+    const slug = /^[a-z0-9-]{1,48}$/.test(parts[2]) ? parts[2] : "";
+    return { name: "airline", tab: "guide", inner: true, slug };
+  }
   if (head === "guide" && parts[1] === "airlines") {
     return { name: "loyalty-ref", tab: "guide", inner: true, slug: "" };
   }
@@ -111,6 +115,7 @@ export function backTarget(route) {
   if (route.name === "trip-transport-section" || route.name === "trip-transport-transfer") return "/trip/transport";
   if (route.name === "offers" && route.slug) return `/guide/${route.slug}`;
   if (route.name === "offers") return "/guide";
+  if (route.name === "airline") return "/guide/airlines";
   if (route.name === "country" || route.name === "loyalty-ref") return "/guide";
   if (route.name === "country-pay" || route.name === "country-section") return `/guide/${route.slug || ""}`;
   if (route.name === "loyalty-add") return "/loyalty";

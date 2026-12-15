@@ -126,8 +126,31 @@ export function ticketVariants(trip) {
   return built;
 }
 
-function ticketButton(url) {
+export function renderTicketButton(url) {
+  if (!url) return "";
   return `<button type="button" class="ut-primary ut-save" data-shell="ticket-link" data-url="${esc(url)}">${TICKET_BUTTON}</button>`;
+}
+
+/** Partner wrapper when the screen has no route to search. Same marker as a trip search. */
+export function partnerSearchUrl(target = "https://www.aviasales.ru/") {
+  const page = String(target || "");
+  if (!page.startsWith("https://")) return "";
+  const link = TICKET_PARTNER;
+  const pairs = [
+    ["campaign_id", link.campaign_id],
+    ["erid", link.erid],
+    ["marker", link.marker],
+    ["p", link.p],
+    ["sub_id", TICKET_SUB_ID],
+    ["trs", link.trs],
+    ["u", page],
+  ];
+  const query = pairs.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join("&");
+  return `${link.base}?${query}`;
+}
+
+function ticketButton(url) {
+  return renderTicketButton(url);
 }
 
 export function renderTicketButtons(trip) {

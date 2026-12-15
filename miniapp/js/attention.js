@@ -36,12 +36,20 @@ export const AIRPORT_PAIRS = [
   { id: "bkk-dmk", codes: ["BKK", "DMK"], label: "BKK и DMK", city: "Бангкок", places: ["бангкок"], countries: ["таиланд"], countryWide: true },
 ];
 
-/** One object adds a carrier. flag without an https source does not mark the airline. */
+/** One object adds a carrier. flag without an https source does not mark the airline.
+ *  Bonuses and stopovers need their own https source. Empty checked means the owner has not verified the line.
+ *  Rating parts stay null when we have no figure: the page says «мало данных» and does not invent a score.
+ */
 export const AIRLINE_RECORDS = [
   {
     id: "mahan-air",
     airline: "Mahan Air",
     iata: "W5",
+    sourceUrl: "",
+    checked: "",
+    rating: { punctuality: null, safety: null, convenience: null },
+    stopover: null,
+    bonuses: [],
     sanction: {
       flag: true,
       sourceUrl: "https://sanctionssearch.ofac.treas.gov/Details.aspx?id=12927",
@@ -50,6 +58,55 @@ export const AIRLINE_RECORDS = [
       sourceKind: "official",
       meaning: "Mahan Air указана в списке SDN (Specially Designated Nationals) Управления по контролю за иностранными активами США (OFAC). По пояснению к этому списку активы таких лиц под юрисдикцией США блокируются, а лицам США обычно нельзя вести с ними дела. В карточке OFAC также стоит пометка о вторичных санкциях.",
     },
+  },
+  {
+    id: "turkish-airlines",
+    airline: "Turkish Airlines",
+    iata: "TK",
+    sourceUrl: "https://www.turkishairlines.com/en-int/flights/stopover/",
+    checked: "",
+    rating: { punctuality: null, safety: null, convenience: null },
+    stopover: {
+      title: "Отель на стыковке в Стамбуле",
+      text: "Бесплатная ночь в отеле, если вы летите Turkish Airlines туда и обратно одной бронью через Стамбул: стыковка от 20 часов и не дольше 7 дней, номер билета начинается с 235. Подайте заявку не позже чем за 72 часа. В экономе одна ночь, в бизнесе две. Условия зависят от страны вылета. На той же стыковке услуга не совмещается с Touristanbul.",
+      sourceUrl: "https://www.turkishairlines.com/en-int/flights/stopover/",
+      checked: "",
+      exclusiveSite: false,
+      viaAviasales: false,
+    },
+    bonuses: [
+      {
+        id: "touristanbul",
+        type: "transit",
+        title: "Touristanbul",
+        text: "Бесплатная экскурсия по Стамбулу при стыковке от 6 до 24 часов, если оба международных рейса в одной брони, а билет Turkish Airlines начинается с 235. Записаться можно заранее или на стойке в аэропорту. На той же стыковке экскурсия не совмещается с отелем Stopover.",
+        sourceUrl: "https://www.turkishairlines.com/en-us/flights/fly-different/touristanbul/",
+        checked: "",
+        exclusiveSite: false,
+        viaAviasales: false,
+      },
+    ],
+  },
+  {
+    id: "emirates",
+    airline: "Emirates",
+    iata: "EK",
+    sourceUrl: "https://www.emirates.com/english/before-you-fly/dubai-international-airport/dubai-connect/",
+    checked: "",
+    rating: { punctuality: null, safety: null, convenience: null },
+    stopover: null,
+    bonuses: [
+      {
+        id: "dubai-connect",
+        type: "hotel",
+        title: "Отель на стыковке в Дубае",
+        text: "Бесплатные отель, трансфер и питание, если стыковка в Дубае от 6 до 26 часов и более короткого варианта нет. Добавьте услугу на сайте Emirates заранее. Подходит не каждому тарифу: смотрите условия по ссылке.",
+        sourceUrl: "https://www.emirates.com/english/before-you-fly/dubai-international-airport/dubai-connect/",
+        checked: "",
+        exclusiveSite: true,
+        viaAviasales: false,
+      },
+    ],
   },
 ];
 
@@ -276,6 +333,6 @@ function noticeMatches(record, query) {
 export function renderAirlineNotices(query, alliance) {
   if (alliance && alliance !== "out") return "";
   return AIRLINE_RECORDS.filter((item) => confirmedSanction(item) && noticeMatches(item, query)).map((item) => (
-    `<article class="ut-result" data-airline-notice="${esc(item.id)}"><div class="ut-ref-row"><span class="ut-ini">${esc(codesOf(item)[0] || "")}</span><span class="ut-ref-copy"><b>${esc(item.airline)}</b><span>${esc(item.iata)}</span></span></div>${renderSanctionBadge(item)}</article>`
+    `<article class="ut-result" data-airline-notice="${esc(item.id)}"><button type="button" class="ut-ref-row ut-ref-open" data-shell="route" data-path="/guide/airlines/${esc(item.id)}" data-airline="${esc(item.id)}"><span class="ut-ini">${esc(codesOf(item)[0] || "")}</span><span class="ut-ref-copy"><b>${esc(item.airline)}</b><span>${esc(item.iata)}</span></span></button>${renderSanctionBadge(item)}</article>`
   )).join("");
 }

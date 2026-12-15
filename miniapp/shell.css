@@ -84,6 +84,7 @@ body.ut-shell {
 }
 .ut-header-tools { display: flex; align-items: center; gap: 8px; }
 .ut-theme, .ut-sos, .ut-linkish, .ut-inline-link, .ut-replay, .ut-chip, .ut-primary, .ut-secondary,
+.ut-ref-open,
 .ut-country, .ut-row, .ut-useful, .ut-trip, .ut-promo-btn, .ut-nav-btn, .ut-support, .ut-toast-go, .ut-toast-x,
 .ut-sheet-cancel, .ut-sheet-ok, .ut-privacy-btn, .ut-back, .ut-demo button,
 .ut-tile, .ut-opt, .ut-more, .ut-flight-del, .ut-check {
@@ -998,6 +999,25 @@ button.ut-tile {
 .ut-result { margin-top: 10px; padding: 14px; }
 .ut-result p { margin: 8px 0 0; font-size: 12px; color: #697488; line-height: 1.45; }
 .ut-ref-row { display: flex; align-items: flex-start; gap: 10px; min-width: 0; padding: 10px 12px; border-top: 1px solid #eef0f5; }
+button.ut-ref-open { width: 100%; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.ut-rating-help { margin: 8px 0 0; }
+.ut-rating-help > summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid #dce4ef;
+  background: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  color: #5c6b82;
+  cursor: pointer;
+  list-style: none;
+}
+.ut-rating-help > summary::-webkit-details-marker { display: none; }
+.ut-rating-help p { margin: 8px 0 0; font-size: 12px; color: #697488; line-height: 1.45; }
 .ut-ref-list .ut-ref-row:first-child, .ut-result .ut-ref-row { border-top: 0; padding: 0; }
 .ut-ref-list .ut-ref-row { padding: 10px 12px; }
 .ut-ref-copy { min-width: 0; flex: 1; }
