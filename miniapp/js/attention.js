@@ -30,10 +30,10 @@ const PVG_SHA_BUFFER = {
 
 /** Hubs already present in route data. countryWide fires only when the trip names the country, not another city. */
 export const AIRPORT_PAIRS = [
-  { id: "pek-pkx", codes: ["PEK", "PKX"], label: "PEK и PKX", city: "Пекин", places: ["пекин"], countries: ["китай"], countryWide: true, addon: { min: 500, max: 2500, checked: "" } },
-  { id: "pvg-sha", codes: ["PVG", "SHA"], label: "PVG и SHA", city: "Шанхай", places: ["шанхай"], countries: ["китай"], countryWide: true, buffer: PVG_SHA_BUFFER, addon: { min: 400, max: 3000, checked: "" } },
-  { id: "ist-saw", codes: ["IST", "SAW"], label: "IST и SAW", city: "Стамбул", places: ["стамбул"], countries: ["турция"], countryWide: false, addon: { min: 800, max: 3000, checked: "" } },
-  { id: "bkk-dmk", codes: ["BKK", "DMK"], label: "BKK и DMK", city: "Бангкок", places: ["бангкок"], countries: ["таиланд"], countryWide: true, addon: { min: 400, max: 1800, checked: "" } },
+  { id: "pek-pkx", codes: ["PEK", "PKX"], label: "PEK и PKX", city: "Пекин", places: ["пекин"], countries: ["китай"], countryWide: true },
+  { id: "pvg-sha", codes: ["PVG", "SHA"], label: "PVG и SHA", city: "Шанхай", places: ["шанхай"], countries: ["китай"], countryWide: true, buffer: PVG_SHA_BUFFER },
+  { id: "ist-saw", codes: ["IST", "SAW"], label: "IST и SAW", city: "Стамбул", places: ["стамбул"], countries: ["турция"], countryWide: false },
+  { id: "bkk-dmk", codes: ["BKK", "DMK"], label: "BKK и DMK", city: "Бангкок", places: ["бангкок"], countries: ["таиланд"], countryWide: true },
 ];
 
 /** One object adds a carrier. flag without an https source does not mark the airline.
@@ -58,7 +58,6 @@ export const AIRLINE_RECORDS = [
       sourceKind: "official",
       meaning: "Mahan Air указана в списке SDN (Specially Designated Nationals) Управления по контролю за иностранными активами США (OFAC). По пояснению к этому списку активы таких лиц под юрисдикцией США блокируются, а лицам США обычно нельзя вести с ними дела. В карточке OFAC также стоит пометка о вторичных санкциях.",
     },
-    baggage: { included: true, checked: "" },
   },
   {
     id: "turkish-airlines",
@@ -87,7 +86,6 @@ export const AIRLINE_RECORDS = [
         viaAviasales: false,
       },
     ],
-    baggage: { included: false, min: 4500, max: 10000, checked: "" },
   },
   {
     id: "emirates",
@@ -109,7 +107,6 @@ export const AIRLINE_RECORDS = [
         viaAviasales: false,
       },
     ],
-    baggage: { included: false, min: 7000, max: 15000, checked: "" },
   },
 ];
 
