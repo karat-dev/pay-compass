@@ -1,0 +1,239 @@
+/** Airline page: rating scale and the airline-site link rule. */
+
+import assert from "node:assert/strict";
+
+import { bonusOffer, buySource, rateAirline, renderAirlineBody } from "../miniapp/js/airline_page.js";
+import { AIRLINE_RECORDS } from "../miniapp/js/attention.js";
+import { pinStaleAsOf } from "../miniapp/js/fact_freshness.js";
+import { renderShell, shellState } from "../miniapp/js/shell_screens.js";
+import { backTarget, parseShellRoute } from "../miniapp/js/shell_router.js";
+import { TICKET_BUTTON, TICKET_PARTNER } from "../miniapp/js/ticket_link.js";
+
+pinStaleAsOf("2026-12-15");
+
+const full = { punctuality: 3, safety: 2, convenience: 2 };
+const none = rateAirline({ rating: full, bonuses: [], stopover: null });
+assert.equal(none.reliability.missing, false);
+assert.equal(none.reliability.value, 7);
+assert.equal(none.bonuses.value, 0);
+
+const withBonuses = rateAirline({
+  rating: full,
+  stopover: { type: "stopover", sourceUrl: "https://airline.example/stop" },
+  bonuses: [
+    { type: "transit", sourceUrl: "https://airline.example/tour" },
+    { type: "hotel", sourceUrl: "https://airline.example/hotel" },
+    { type: "lounge", sourceUrl: "https://airline.example/lounge" },
+    { type: "baggage", sourceUrl: "https://airline.example/bag" },
+    { type: "other", sourceUrl: "http://airline.example/skip" },
+  ],
+});
+assert.equal(withBonuses.reliability.value, none.reliability.value);
+assert.equal(withBonuses.bonuses.value, 3);
+
+const zeros = rateAirline({ rating: { punctuality: 0, safety: 0, convenience: 0 }, bonuses: [] });
+assert.equal(zeros.reliability.missing, false);
+assert.equal(zeros.reliability.value, 0);
+assert.equal(zeros.bonuses.value, 0);
+
+const low = rateAirline({ rating: { punctuality: 3, safety: 2 }, bonuses: [] });
+assert.equal(low.reliability.missing, true);
+assert.equal(low.reliability.value, null);
+assert.equal(low.reliability.parts.find((part) => part.id === "convenience").missing, true);
+assert.equal(low.bonuses.value, 0);
+
+const wild = rateAirline({ rating: { punctuality: 4, safety: 2, convenience: 2 }, bonuses: [] });
+assert.equal(wild.reliability.missing, true);
+assert.equal(wild.reliability.value, null);
+
+assert.deepEqual(bonusOffer({ exclusiveSite: true, sourceUrl: "http://airline.example/only" }), {
+  visible: false,
+  siteUrl: "",
+  tickets: false,
+  viaAviasales: false,
+});
+assert.deepEqual(bonusOffer({ exclusiveSite: true, viaAviasales: true, sourceUrl: "https://airline.example/only" }), {
+  visible: true,
+  siteUrl: "https://airline.example/only",
+  tickets: false,
+  viaAviasales: false,
+});
+assert.deepEqual(bonusOffer({ exclusiveSite: false, viaAviasales: true, sourceUrl: "https://airline.example/agent" }), {
+  visible: true,
+  siteUrl: "",
+  tickets: true,
+  viaAviasales: true,
+});
+assert.equal(buySource({ sourceUrl: "https://airline.example/home" }), null);
+assert.equal(buySource({ buy: { sourceUrl: "https://airline.example/where", text: "На сайте авиакомпании." } }).sourceUrl, "https://airline.example/where");
+
+const ticketUrl = `https://tp.media/r?marker=${TICKET_PARTNER.marker}`;
+const fixture = renderAirlineBody({
+  id: "fixture",
+  airline: "Fixture Air",
+  iata: "ZZ",
+  program: null,
+  record: {
+    rating: { punctuality: null, safety: null, convenience: null },
+    stopover: null,
+    bonuses: [
+      {
+        id: "site-only",
+        type: "hotel",
+        title: "Только на сайте",
+        text: "Бонус дают только на сайте авиакомпании.",
+        sourceUrl: "https://airline.example/only",
+        exclusiveSite: true,
+        checked: "2026-12-15",
+      },
+      {
+        id: "via",
+        type: "transit",
+        title: "Стыковка",
+        text: "Бонус на пересадке.",
+        sourceUrl: "https://airline.example/agent",
+        exclusiveSite: false,
+        viaAviasales: true,
+        checked: "",
+      },
+      {
+        id: "hidden",
+        type: "lounge",
+        title: "Скрытый зал",
+        text: "Без ссылки.",
+        sourceUrl: "",
+        exclusiveSite: true,
+      },
+    ],
+    buy: { text: "Официальная касса авиакомпании.", sourceUrl: "https://airline.example/where", checked: "" },
+  },
+}, { ticketUrl });
+
+assert.match(fixture, /мало данных/);
+assert.match(fixture, /data-reliability="low"/);
+assert.match(fixture, /data-bonus-score="2"/);
+assert.match(fixture, /Надёжность и удобство/);
+assert.match(fixture, /Бонусы — 2 из 3/);
+assert.match(fixture, /data-airline-site="true"/);
+assert.match(fixture, /https:\/\/airline\.example\/only/);
+assert.equal(fixture.includes("https://airline.example/agent"), false);
+assert.match(fixture, /работает через Aviasales/);
+assert.match(fixture, /сверено 15\.12\.2026/);
+assert.match(fixture, /не сверено/);
+assert.equal(fixture.includes("Скрытый зал"), false);
+assert.match(fixture, /Где покупать выгоднее/);
+assert.match(fixture, /data-slot="airline-buy"/);
+assert.equal([...fixture.matchAll(new RegExp(TICKET_BUTTON, "g"))].length, 1);
+assert.match(fixture, new RegExp(`data-url="${ticketUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`));
+assert.equal(fixture.includes("перк"), false);
+assert.equal(fixture.includes("плюшк"), false);
+assert.equal(fixture.includes("₽"), false);
+
+const noBuy = renderAirlineBody({
+  id: "plain",
+  airline: "Plain Air",
+  iata: "QQ",
+  program: { id: "plain", airline: "Plain Air", iata: "QQ", allianceId: "out", program: "Plain Club", zone: "yellow", tag: "" },
+  record: { rating: full, bonuses: [], stopover: null },
+}, { ticketUrl });
+assert.equal(noBuy.includes("Где покупать выгоднее"), false);
+assert.equal(noBuy.includes("data-airline-site"), false);
+assert.equal(noBuy.includes(TICKET_BUTTON), false);
+assert.match(noBuy, /Надёжность и удобство — 7 из 7/);
+assert.match(noBuy, /Бонусы — 0 из 3/);
+assert.match(noBuy, /Plain Club/);
+
+assert.equal(parseShellRoute("#/guide/airlines").name, "loyalty-ref");
+assert.equal(parseShellRoute("#/guide/airlines/turkish-airlines").name, "airline");
+assert.equal(parseShellRoute("#/guide/airlines/turkish-airlines").slug, "turkish-airlines");
+assert.equal(backTarget(parseShellRoute("#/guide/airlines/turkish-airlines")), "/guide/airlines");
+
+const turkish = renderShell(shellState({ route: parseShellRoute("#/guide/airlines/turkish-airlines") }));
+assert.match(turkish, /data-slot="airline-page"/);
+assert.match(turkish, /data-airline="turkish-airlines"/);
+assert.match(turkish, /Touristanbul/);
+assert.match(turkish, /Стоповеры/);
+assert.match(turkish, /Бонусы авиакомпании/);
+assert.match(turkish, /Miles&amp;Smiles/);
+assert.match(turkish, /не сверено/);
+assert.equal(turkish.includes("сверено "), false);
+assert.equal(turkish.includes("turkishairlines.com"), false);
+assert.match(turkish, /marker=765617/);
+assert.match(turkish, new RegExp(TICKET_BUTTON));
+assert.equal(turkish.includes("Где покупать выгоднее"), false);
+assert.equal(turkish.includes("перк"), false);
+assert.equal(turkish.includes("плюшк"), false);
+assert.equal(turkish.includes("₽"), false);
+assert.equal(turkish.includes("USD"), false);
+
+const emirates = renderShell(shellState({ route: parseShellRoute("#/guide/airlines/emirates") }));
+assert.match(emirates, /data-airline-site="true"/);
+assert.match(emirates, /emirates\.com/);
+assert.match(emirates, /не сверено/);
+assert.equal(emirates.includes(TICKET_BUTTON), false);
+assert.match(emirates, /Skywards/);
+assert.equal(emirates.includes("USD"), false);
+assert.equal(emirates.includes("$"), false);
+
+const mahan = renderShell(shellState({ route: parseShellRoute("#/guide/airlines/mahan-air") }));
+assert.match(mahan, /data-sanction="W5"/);
+assert.match(mahan, /санкционный список/i);
+assert.match(mahan, /сверено 15\.12\.2026/);
+assert.match(mahan, /Подтверждённых бонусов/);
+assert.match(mahan, /мало данных/);
+assert.equal(mahan.includes("перк"), false);
+
+const aeroflot = renderShell(shellState({ route: parseShellRoute("#/guide/airlines/aeroflot") }));
+assert.match(aeroflot, /data-reliability="low"/);
+assert.match(aeroflot, /Бонусы — 0 из 3/);
+assert.match(aeroflot, /Аэрофлот Бонус/);
+assert.equal(aeroflot.includes("Где покупать выгоднее"), false);
+assert.equal(aeroflot.includes('data-sanction="'), false);
+
+const missing = renderShell(shellState({ route: parseShellRoute("#/guide/airlines/no-such-carrier") }));
+assert.match(missing, /Такой авиакомпании в справочнике нет/);
+
+const directory = renderShell(shellState({ route: parseShellRoute("#/guide/airlines"), query: "Turkish" }));
+assert.match(directory, /data-path="\/guide\/airlines\/turkish-airlines"/);
+assert.match(directory, /Miles&amp;Smiles/);
+const ajet = renderShell(shellState({ route: parseShellRoute("#/guide/airlines"), query: "AJet" }));
+assert.equal(ajet.includes("не сверено"), false);
+
+const trip = renderShell(shellState({
+  route: parseShellRoute("#/trip"),
+  trips: [{
+    id: "codes",
+    origin: "Москва",
+    destination: "Шанхай",
+    country: "Китай",
+    depart: "2026-12-12",
+    ret: "2026-12-20",
+    checks: [],
+    flights: [
+      { id: "su", number: "SU 204", date: "2026-12-12", from: "Москва", to: "Шанхай" },
+      { id: "w5", number: "W5 108", date: "2026-12-13", from: "Шанхай", to: "Москва" },
+    ],
+  }],
+}));
+assert.match(trip, /data-path="\/guide\/airlines\/aeroflot"/);
+assert.match(trip, /data-path="\/guide\/airlines\/mahan-air"/);
+assert.match(trip, /data-sanction="W5"/);
+
+const outside = renderShell(shellState({
+  route: parseShellRoute("#/trip/flight-add"),
+  trips: [{
+    id: "draft",
+    origin: "Москва",
+    destination: "Шанхай",
+    country: "Китай",
+    depart: "2026-12-12",
+    ret: "2026-12-20",
+    checks: [],
+    flights: [],
+  }],
+  flightDraft: [{ number: "EK 132", date: "12.12.2026", legId: "" }],
+}));
+assert.match(outside, /data-path="\/guide\/airlines\/emirates"/);
+
+assert.equal(AIRLINE_RECORDS.some((item) => item.id === "turkish-airlines"), true);
+assert.equal(AIRLINE_RECORDS.some((item) => item.id === "emirates"), true);

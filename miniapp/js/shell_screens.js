@@ -72,7 +72,8 @@ import {
   tripChecks,
 } from "./trip_flow.js";
 import { airlineByCode, renderAirlineNotices, renderAttention, renderSanctionBadge } from "./attention.js";
-import { TICKET_NOTE, legTicketButton, renderTicketButtons, separateTickets } from "./ticket_link.js";
+import { airlineModel, renderAirlineBody } from "./airline_page.js";
+import { TICKET_NOTE, legTicketButton, partnerSearchUrl, renderTicketButtons, separateTickets, ticketVariants } from "./ticket_link.js";
 
 export const DEMO_TRIP = {
   id: "demo-shanghai-2026",
@@ -424,6 +425,13 @@ function renderTrip(state) {
     <div class="ut-tiles" data-slot="trip-steps">${cards}</div>`;
 }
 
+function carrierCardLink(number) {
+  const code = airlineCodeFromNumber(number);
+  const known = code ? airlineByCode(code) : null;
+  if (!known || !known.id) return "";
+  return `<p><button type="button" class="ut-inline-link" data-shell="route" data-path="/guide/airlines/${esc(known.id)}" data-airline="${esc(known.id)}">Авиакомпания ${esc(code)}</button></p>`;
+}
+
 function renderFlightList(flights) {
   if (!flights.length) return "";
   const items = flights.map((flight) => {
@@ -437,6 +445,7 @@ function renderFlightList(flights) {
       <div>
         <b>${esc(flight.number || "Рейс")} · ${esc(when)}</b>
         ${route ? `<p>${esc(route)}</p>` : ""}
+        ${carrierCardLink(flight.number)}
         ${carrierName}
         <p class="ut-ver"><i class="ut-dot ut-dot-yellow"></i>сведения не сверены.${sample ? esc(sample) : ""}</p>
         ${sanction}
@@ -579,6 +588,7 @@ function flightRowHtml(row, assessed) {
     : "";
   const carrier = airlineByCode(airlineCodeFromNumber(row.number));
   const sanction = renderSanctionBadge(carrier);
+  const carrierLink = carrierCardLink(row.number);
   const status = row.unverified ? `<p class="ut-ver"><i class="ut-dot ut-dot-yellow"></i>сведения не сверены</p>` : "";
   const outside = row.outside ? `<p class="ut-warnbox">${esc(assessed.outsideText)}</p>` : "";
   const duplicate = row.duplicate ? `<p class="ut-soft">Этот рейс уже есть в поездке</p>` : "";
@@ -597,7 +607,7 @@ function flightRowHtml(row, assessed) {
         <input class="ut-field${row.dateError ? " is-bad" : ""}" data-shell-field="flight-date" data-index="${row.index}" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="ДД.ММ.ГГГГ" value="${esc(row.dateRaw)}">
       </label>
     </div>
-    ${hint}${errors}${status}${sanction}${outside}${legs}${duplicate}${drop}
+    ${hint}${errors}${status}${carrierLink}${sanction}${outside}${legs}${duplicate}${drop}
   </section>`;
 }
 
@@ -1338,6 +1348,10 @@ function renderLoyaltyAdd(state) {
     </form>`;
 }
 
+function loyaltyOpen(item, inner) {
+  return `<button type="button" class="ut-ref-row ut-ref-open" data-shell="route" data-path="/guide/airlines/${esc(item.id)}" data-airline="${esc(item.id)}">${inner}</button>`;
+}
+
 function loyaltyHead(item) {
   const zone = item.zone === "green" ? "green" : "yellow";
   const tagText = shownTag(item.tag);
@@ -1370,7 +1384,7 @@ function renderLoyaltyRef(state) {
         const claim = allied
           ? `<p class="ut-claim">Мили за перелёт можно копить на любую карту этого альянса</p><p>В наших данных в ${esc(allianceLabel(item.allianceId))}: ${esc(members)}. Начисление зависит от тарифа — уточните в правилах программы.</p>`
           : `<p>Вне альянсов. Общей договорённости о милях в наших данных нет.</p>`;
-        return `<article class="ut-result"><div class="ut-ref-row">${loyaltyHead(item)}<span class="ut-tag">${esc(allianceLabel(item.allianceId))}</span></div>${claim}<p>Сведения на ${esc(formatDotDate(LOYALTY_CHECKED))}</p>${renderSanctionBadge(item)}</article>`;
+        return `<article class="ut-result">${loyaltyOpen(item, `${loyaltyHead(item)}<span class="ut-tag">${esc(allianceLabel(item.allianceId))}</span>`)}${claim}<p>Сведения на ${esc(formatDotDate(LOYALTY_CHECKED))}</p>${renderSanctionBadge(item)}</article>`;
       }).join("")
       : (notices ? "" : `<p class="ut-lead">Ничего не нашли. Проверьте название авиакомпании, программы или альянса.</p>`);
     body += notices;
@@ -1379,7 +1393,7 @@ function renderLoyaltyRef(state) {
       if (alliance && alliance !== id) return "";
       const items = filterLoyalty("", id);
       if (!items.length) return "";
-      return `<h2 class="ut-group">${esc(allianceLabel(id))}</h2><div class="ut-ref-list">${items.map((item) => `<div class="ut-ref-row">${loyaltyHead(item)}</div>${renderSanctionBadge(item)}`).join("")}</div>`;
+      return `<h2 class="ut-group">${esc(allianceLabel(id))}</h2><div class="ut-ref-list">${items.map((item) => `${loyaltyOpen(item, loyaltyHead(item))}${renderSanctionBadge(item)}`).join("")}</div>`;
     }).join("") + notices;
   }
   return `${headerBar("Авиакомпании и мили", true)}
@@ -1390,8 +1404,21 @@ function renderLoyaltyRef(state) {
       <p class="ut-lead">Альянс — договорённость авиакомпаний о совместных полётах и милях. По нашим данным, мили за рейс участника часто можно начислить на карту любой программы этого альянса. Начисление зависит от тарифа; в альянс включаем только компании из наших сведений.</p>
     </details>
     ${legend()}
+    <p class="ut-lead">Откройте авиакомпанию: бонусы, стоповеры и программа лояльности на одной странице.</p>
     <p class="ut-date">Справочник по данным на ${esc(formatDotDate(LOYALTY_CHECKED))}</p>
     <div data-slot="loyalty-ref">${body}</div>`;
+}
+
+function renderAirline(state) {
+  const model = airlineModel(state.route.slug);
+  if (!model) {
+    return `${headerBar("Авиакомпания", true)}
+      <p class="ut-lead">Такой авиакомпании в справочнике нет.</p>`;
+  }
+  const trip = activeTrip(state);
+  const fromTrip = trip ? ticketVariants(trip)[0] : null;
+  const ticketUrl = (fromTrip && fromTrip.url) || partnerSearchUrl();
+  return `${headerBar(model.airline, true)}${renderAirlineBody(model, { ticketUrl })}`;
 }
 
 function renderScreen(state) {
@@ -1425,6 +1452,7 @@ function renderScreen(state) {
   if (name === "loyalty") return renderWallet(state);
   if (name === "loyalty-add") return renderLoyaltyAdd(state);
   if (name === "loyalty-ref") return renderLoyaltyRef(state);
+  if (name === "airline") return renderAirline(state);
   if (name === "chat") return renderChat(state);
   if (name === "achievements") {
     return renderFrame("Достижения", "achievements", "Отзывы и находки появятся здесь, когда вы захотите их добавить.");
