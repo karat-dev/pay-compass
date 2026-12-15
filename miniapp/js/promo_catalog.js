@@ -134,9 +134,17 @@ function promoOpen(state, id) {
   return Boolean(map && map[id]);
 }
 
+function examplesLink() {
+  return `<section class="ut-promo" data-slot="home-promo">
+      <p class="ut-fine">Сверенных примеров промокодов нет.</p>
+      <button type="button" class="ut-linkish" data-shell="route" data-path="/promo">Промокоды ›</button>
+    </section>`;
+}
+
 export function renderHomePromo(state, promos = PROMOS) {
-  const promo = bannerPromo(promos);
-  if (!promo || !promoVisible(promo)) return "";
+  const list = Array.isArray(promos) ? promos : [];
+  const promo = bannerPromo(list);
+  if (!promo || !promoVisible(promo)) return list.length ? examplesLink() : "";
   const stamp = promoStamp(promo);
   const until = dotDate(promo.until);
   const value = promo.bannerValue || promo.value;

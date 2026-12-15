@@ -1653,6 +1653,8 @@ assert.equal(promoStamp({ zone: "green", checked: "2026-11-02" }).label, "");
 assert.equal(promoStamp({ zone: "green", checked: "" }).label, "");
 
 const homeBanner = renderShell(shellState({ route: parseShellRoute("#/home"), trips: [DEMO_TRIP] }));
+assert.match(homeBanner, /data-path="\/promo"/);
+assert.equal(homeBanner.includes("Avito"), false);
 assert.equal(homeBanner.includes("до 30.06.2027"), false);
 assert.equal(homeBanner.includes("не сверено"), false);
 assert.equal(homeBanner.includes("1 500"), false);
