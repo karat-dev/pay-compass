@@ -67,6 +67,7 @@ function isMeasured(value) {
  */
 function baseLineCheckLabel(fact) {
   const source = fact || {};
+  if (source.unverifiedStamp === true) return "не сверено";
   const kind = kindOf(source);
   const type = typeOf(source);
   const review = isReview(kind) || isReview(type);

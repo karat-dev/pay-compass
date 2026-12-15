@@ -92,10 +92,9 @@ function transportFacts(catalog) {
 
 function keepForSlug(fact, slug) {
   const region = norm(fact.region);
-  if (slug === "hong_kong") return region === "hongkong";
-  if (fact.catalog !== slug) return false;
-  if (region === "hongkong") return false;
-  return true;
+  if (region === "hongkong" && slug !== "hong_kong") return false;
+  if (fact.catalog === slug) return true;
+  return slug === "hong_kong" && region === "hongkong";
 }
 
 /** Facts that belong to this country. Hong Kong keeps only region "hongkong"; mainland facts stay on China. */

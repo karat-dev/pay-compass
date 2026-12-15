@@ -10,10 +10,109 @@ import {
 } from "./transport_catalog.js";
 import { esc } from "./ui.js";
 
-const AIRPORTS = {
-  PVG: "Пудун",
-  SHA: "Хунцяо",
+const PLACE_GUIDES = {
+  china: {
+    country: "china",
+    homeRegion: "mainland",
+    airports: { PVG: "Пудун", SHA: "Хунцяо" },
+    defaultAirport: "PVG",
+    centerPlace: "Народная площадь",
+    centerHint: "Ориентиры времени и стоимости до центра",
+    pairLabel: "🔁 Пудун → Хунцяо",
+    pairHint: "Между аэропортами · сколько закладывать",
+    taxiNote: "DiDi · как заказать и чем платить",
+    cardNote: "🎫 Транспортная карта · скидки по карте и QR",
+    example: "shanghai",
+    cities: [["beijing", "Пекин"], ["shanghai", "Шанхай"], ["guangzhou", "Гуанчжоу"]],
+    cardCities: [["shanghai", "Шанхай"], ["beijing", "Пекин"]],
+    aliases: [["пекин", "beijing"], ["beijing", "beijing"], ["шанхай", "shanghai"], ["shanghai", "shanghai"], ["гуанчжоу", "guangzhou"], ["guangzhou", "guangzhou"]],
+  },
+  turkey: {
+    country: "turkey",
+    homeRegion: "",
+    airports: { IST: "Стамбул", SAW: "Сабиха Гёкчен" },
+    defaultAirport: "IST",
+    centerPlace: "Таксим",
+    centerHint: "Ориентиры времени до центра",
+    pairLabel: "🔁 Стамбул → Сабиха Гёкчен",
+    pairHint: "Между аэропортами",
+    taxiNote: "Как заказать и чем платить",
+    cardNote: "🎫 Транспортная карта · как оплатить проезд",
+    example: "istanbul",
+    cities: [["istanbul", "Стамбул"], ["antalya", "Анталья"]],
+    cardCities: [["istanbul", "Стамбул"], ["antalya", "Анталья"]],
+    aliases: [["стамбул", "istanbul"], ["istanbul", "istanbul"], ["анталь", "antalya"], ["antalya", "antalya"]],
+  },
+  thailand: {
+    country: "thailand",
+    homeRegion: "",
+    airports: { BKK: "Суварнабхуми", DMK: "Донмыанг", HKT: "Пхукет" },
+    defaultAirport: "BKK",
+    centerPlace: "Пхая Тхай",
+    centerHint: "Ориентиры времени до центра",
+    pairLabel: "🔁 Суварнабхуми → Донмыанг",
+    pairHint: "Между аэропортами",
+    taxiNote: "Как заказать и чем платить",
+    cardNote: "🎫 Транспортная карта · как оплатить проезд",
+    example: "bangkok",
+    cities: [["bangkok", "Бангкок"], ["phuket", "Пхукет"]],
+    cardCities: [["bangkok", "Бангкок"], ["phuket", "Пхукет"]],
+    aliases: [["бангкок", "bangkok"], ["bangkok", "bangkok"], ["пхукет", "phuket"], ["phuket", "phuket"]],
+  },
+  uae: {
+    country: "uae",
+    homeRegion: "",
+    airports: { DXB: "Дубай", DWC: "Аль-Мактум", AUH: "Заид" },
+    defaultAirport: "DXB",
+    centerPlace: "центр",
+    centerHint: "Ориентиры времени до центра",
+    pairLabel: "🔁 Дубай → Аль-Мактум",
+    pairHint: "Между аэропортами",
+    taxiNote: "Как заказать и чем платить",
+    cardNote: "🎫 Транспортная карта · как оплатить проезд",
+    example: "dubai",
+    cities: [["dubai", "Дубай"], ["abudhabi", "Абу-Даби"], ["sharjah", "Шарджа"]],
+    cardCities: [["dubai", "Дубай"], ["abudhabi", "Абу-Даби"]],
+    aliases: [["дубай", "dubai"], ["dubai", "dubai"], ["абу-даби", "abudhabi"], ["abudhabi", "abudhabi"], ["шарджа", "sharjah"], ["sharjah", "sharjah"]],
+  },
+  georgia: {
+    country: "georgia",
+    homeRegion: "",
+    airports: { TBS: "Тбилиси" },
+    defaultAirport: "TBS",
+    centerPlace: "центр",
+    centerHint: "Ориентиры времени до центра",
+    pairLabel: "",
+    pairHint: "",
+    taxiNote: "Как заказать и чем платить",
+    cardNote: "🎫 Транспортная карта · как оплатить проезд",
+    example: "tbilisi",
+    cities: [["tbilisi", "Тбилиси"], ["batumi", "Батуми"]],
+    cardCities: [["tbilisi", "Тбилиси"], ["batumi", "Батуми"]],
+    aliases: [["тбилиси", "tbilisi"], ["tbilisi", "tbilisi"], ["батуми", "batumi"], ["batumi", "batumi"]],
+  },
+  hong_kong: {
+    country: "hong_kong",
+    homeRegion: "",
+    airports: { HKG: "Чек Лап Кок" },
+    defaultAirport: "HKG",
+    centerPlace: "Центральный",
+    centerHint: "Ориентиры времени до центра",
+    pairLabel: "",
+    pairHint: "",
+    taxiNote: "Как заказать и чем платить",
+    cardNote: "🎫 Транспортная карта · как оплатить проезд",
+    example: "hong_kong",
+    cities: [["hong_kong", "Гонконг"]],
+    cardCities: [["hong_kong", "Гонконг"]],
+    aliases: [["гонконг", "hong_kong"], ["hong kong", "hong_kong"], ["hongkong", "hong_kong"]],
+  },
 };
+
+function placeGuide(state) {
+  const slug = contextSlug(state) || "china";
+  return PLACE_GUIDES[slug] || null;
+}
 
 function safeSlug(slug) {
   return /^[a-z0-9_-]{1,40}$/i.test(String(slug || "")) ? String(slug) : "";
@@ -40,9 +139,11 @@ function rootPath(state) {
   return "/trip/transport";
 }
 
-function chinaCatalog(state) {
+function countryCatalog(state) {
   const slug = contextSlug(state);
-  return slug === "china" ? TRANSPORT_CATALOG.china : null;
+  const guide = placeGuide(state);
+  if (!slug || !guide || guide.country !== slug) return null;
+  return TRANSPORT_CATALOG[slug] || null;
 }
 
 function payPath(state) {
@@ -51,7 +152,10 @@ function payPath(state) {
 }
 
 function airportCode(state) {
-  return state.transportAirport === "SHA" ? "SHA" : "PVG";
+  const place = placeGuide(state);
+  const current = state.transportAirport;
+  if (place && place.airports[current]) return current;
+  return (place && place.defaultAirport) || "PVG";
 }
 
 function popSource(label) {
@@ -101,7 +205,7 @@ function payFold(state, title, extra) {
 }
 
 function kicker(state) {
-  if (chinaCatalog(state)) {
+  if (countryCatalog(state)) {
     return `<p class="ut-lead ut-tr-kicker">${esc(cardSelection(state).place)}</p>`;
   }
   const trip = state.trips && state.trips[0];
@@ -123,23 +227,30 @@ function header(title) {
 }
 
 function renderOverview(state) {
-  const catalog = chinaCatalog(state);
-  if (!catalog) {
+  const catalog = countryCatalog(state);
+  const place = placeGuide(state);
+  if (!catalog || !place) {
     return `${header("Транспорт")}<div data-slot="${state.route.tab === "guide" ? "guide-transport" : "trip-transport"}">${missing("Транспорт")}</div>`;
   }
   const code = airportCode(state);
-  const name = AIRPORTS[code];
+  const name = place.airports[code];
   const base = rootPath(state);
   const open = Boolean(state.transportAirportOpen);
   const menu = open
-    ? `<div class="ut-tr-menu">${["PVG", "SHA"].map((id) => (
-      `<button type="button" data-shell="transport-airport" data-id="${id}">${esc(AIRPORTS[id])}</button>`
+    ? `<div class="ut-tr-menu">${Object.entries(place.airports).map(([id, label]) => (
+      `<button type="button" data-shell="transport-airport" data-id="${id}">${esc(label)}</button>`
     )).join("")}</div>`
     : "";
   const slot = state.route.tab === "guide" ? "guide-transport" : "trip-transport";
-  const sources = catalog.airports.filter((item) => item.topic !== "visa").map((item) => (
+  const sources = (catalog.airports || []).filter((item) => item.topic !== "visa" && item.topic !== "entry").map((item) => (
     factLine(state, item, `${item.airport === "PEK/PKX" ? "Пекин. " : ""}${item.text}`)
   )).join("");
+  const pair = place.pairLabel
+    ? `<button type="button" class="ut-tr-item" data-shell="route" data-path="${esc(`${base}/transfers/pair`)}">
+          <span class="ut-tr-copy"><b>${esc(place.pairLabel)} <span class="ut-tr-swap">⇄</span></b><span>${esc(place.pairHint)}</span></span>
+          <span class="ut-chev" aria-hidden="true">›</span>
+        </button>`
+    : "";
   return `${header("Транспорт")}
     <div data-slot="${slot}">
       ${kicker(state)}
@@ -147,22 +258,19 @@ function renderOverview(state) {
       ${menu}
       <section class="ut-tr-group is-blue">
         <button type="button" class="ut-tr-item" data-shell="route" data-path="${esc(`${base}/transfers/center`)}">
-          <span class="ut-tr-copy"><b>🛬 ${esc(name)} → Народная площадь <span class="ut-tr-swap">⇄</span></b><span>Ориентиры времени и стоимости до центра</span></span>
+          <span class="ut-tr-copy"><b>🛬 ${esc(name)} → ${esc(place.centerPlace)} <span class="ut-tr-swap">⇄</span></b><span>${esc(place.centerHint)}</span></span>
           <span class="ut-chev" aria-hidden="true">›</span>
         </button>
-        <button type="button" class="ut-tr-item" data-shell="route" data-path="${esc(`${base}/transfers/pair`)}">
-          <span class="ut-tr-copy"><b>🔁 Пудун → Хунцяо <span class="ut-tr-swap">⇄</span></b><span>Между аэропортами · сколько закладывать</span></span>
-          <span class="ut-chev" aria-hidden="true">›</span>
-        </button>
+        ${pair}
       </section>
       <div class="ut-tr-heading">🏙 По городу</div>
       <section class="ut-tr-group">
         <button type="button" class="ut-tr-item" data-shell="route" data-path="${esc(`${base}/metro`)}"><span class="ut-tr-copy"><b>🚇 Метро</b><span>Схема, оплата и правила проезда</span></span><span class="ut-chev" aria-hidden="true">›</span></button>
-        <button type="button" class="ut-tr-item" data-shell="route" data-path="${esc(`${base}/taxi`)}"><span class="ut-tr-copy"><b>🚕 Такси</b><span>DiDi · как заказать и чем платить</span></span><span class="ut-chev" aria-hidden="true">›</span></button>
+        <button type="button" class="ut-tr-item" data-shell="route" data-path="${esc(`${base}/taxi`)}"><span class="ut-tr-copy"><b>🚕 Такси</b><span>${esc(place.taxiNote)}</span></span><span class="ut-chev" aria-hidden="true">›</span></button>
         <button type="button" class="ut-tr-item" data-shell="route" data-path="${esc(`${base}/buses`)}"><span class="ut-tr-copy"><b>🚌 Автобусы и поезда</b><span>В городе и между городами</span></span><span class="ut-chev" aria-hidden="true">›</span></button>
       </section>
       <div class="ut-tr-heading">💡 Полезно знать</div>
-      <div class="ut-tr-minor is-green"><button type="button" data-shell="route" data-path="${esc(`${base}/card`)}"><span>🎫 Транспортная карта · скидки по карте и QR</span><span aria-hidden="true">›</span></button></div>
+      <div class="ut-tr-minor is-green"><button type="button" data-shell="route" data-path="${esc(`${base}/card`)}"><span>${esc(place.cardNote)}</span><span aria-hidden="true">›</span></button></div>
       <div class="ut-tr-minor is-lilac"><button type="button" data-shell="route" data-path="${esc(`${base}/rental`)}"><span>🚗 Аренда авто</span><span aria-hidden="true">›</span></button></div>
       <button type="button" class="ut-tr-minor is-blue" data-shell="route" data-path="${esc(payPath(state))}"><span>🔗 Сервисы и оплата · Справочник</span><span aria-hidden="true">›</span></button>
       ${fold("Источники", sources || gatheringCard(), false)}
@@ -205,29 +313,35 @@ function rideLines(state, facts) {
     .join("");
 }
 
-function taxiCityId(selected) {
-  if (selected.city === "shanghai" || selected.city === "beijing" || selected.city === "guangzhou") {
-    return selected.city;
-  }
+function listedCityId(selected, guide) {
+  const cities = (guide && guide.cities) || [];
+  if (cities.some(([id]) => id === selected.city)) return selected.city;
   const place = String(selected.place || "").toLowerCase();
-  if (place.includes("пекин") || place.includes("beijing")) return "beijing";
-  if (place.includes("шанхай") || place.includes("shanghai")) return "shanghai";
-  if (place.includes("гуанчжоу") || place.includes("guangzhou")) return "guangzhou";
+  for (const [alias, id] of (guide && guide.aliases) || []) {
+    if (place.includes(alias)) return id;
+  }
   return "";
 }
 
 function taxiFoldBody(state, facts, block) {
-  if (block === "cost") return tariffBlock(state, facts);
+  if (block === "cost") {
+    const priced = tariffBlock(state, facts);
+    const notes = facts
+      .filter((fact) => fact.block === "cost" && !(fact.topic === "taxi" && Array.isArray(fact.lines)))
+      .map((fact) => factLine(state, fact))
+      .join("");
+    return `${priced}${notes}`;
+  }
   if (block === "source") return rideLines(state, facts);
   return facts.filter((fact) => fact.block === block).map((fact) => factLine(state, fact)).join("");
 }
 
 function renderTaxi(state, catalog) {
   const selected = cardSelection(state);
-  const region = rentalRegion(selected);
-  const city = taxiCityId(selected);
+  const region = rentalRegion(state, selected);
+  const city = listedCityId(selected, placeGuide(state));
   const facts = factsFor(((catalog && catalog.tariffs) || []).concat((catalog && catalog.rides) || []), {
-    country: "china",
+    country: (placeGuide(state) && placeGuide(state).country) || "china",
     region,
     city,
   });
@@ -297,12 +411,9 @@ const SOURCE_CAPTIONS = {
 
 function selectedCity(state) {
   const route = state.route || {};
-  if (route.tab === "guide") return contextSlug(state) === "china" ? "shanghai" : "";
-  const trip = state.trips && state.trips[0];
-  const name = String((trip && trip.destination) || "").trim().toLowerCase();
-  if (name.includes("пекин") || name.includes("beijing")) return "beijing";
-  if (name.includes("шанхай") || name.includes("shanghai")) return "shanghai";
-  return "";
+  if (route.tab === "guide" && contextSlug(state) === "china") return "shanghai";
+  const selected = cardSelection(state);
+  return listedCityId(selected, placeGuide(state));
 }
 
 function factCity(fact) {
@@ -415,18 +526,6 @@ function renderBuses(state, catalog) {
     </div>`;
 }
 
-const CARD_CITIES = [
-  ["shanghai", "Шанхай"],
-  ["beijing", "Пекин"],
-];
-
-/** No trip-city picker exists. These are the China cities already listed for the product. */
-const CHINA_CITY_LIST = [
-  ["beijing", "Пекин"],
-  ["shanghai", "Шанхай"],
-  ["guangzhou", "Гуанчжоу"],
-];
-
 const CARD_BLOCKS = [
   ["pay", "<span class=\"ut-tr-bi\">💳</span>Как оплатить", true],
   ["deposit", "<span class=\"ut-tr-bi\">💴</span>Залог и возврат", false],
@@ -441,41 +540,55 @@ function tripDestination(state) {
   return String((trip && trip.destination) || "").trim();
 }
 
-function knownCardCity(name) {
+function cityPlace(guide, id) {
+  const row = ((guide && guide.cities) || []).find(([city]) => city === id);
+  return row ? { city: row[0], place: row[1] } : null;
+}
+
+function knownCardCity(name, guide) {
   const low = String(name || "").toLowerCase();
-  if (low.includes("пекин") || low.includes("beijing")) return "beijing";
-  if (low.includes("шанхай") || low.includes("shanghai")) return "shanghai";
+  if (!low || !guide) return "";
+  const allowed = new Set((guide.cardCities || []).map(([id]) => id));
+  for (const [alias, id] of guide.aliases || []) {
+    if (allowed.has(id) && low.includes(alias)) return id;
+  }
   return "";
 }
 
 function cardSelection(state) {
+  const guide = placeGuide(state);
   const destination = tripDestination(state);
-  const known = knownCardCity(destination);
+  const known = knownCardCity(destination, guide);
   const picked = state.transportCardCity;
+  const pickedPlace = cityPlace(guide, picked);
   if (!destination) {
-    if (picked === "beijing") return { city: "beijing", place: "Пекин" };
-    if (picked === "guangzhou") return { city: "guangzhou", place: "Гуанчжоу" };
-    return { city: "shanghai", place: "Шанхай" };
+    if (pickedPlace) return pickedPlace;
+    return cityPlace(guide, guide && guide.example) || { city: "shanghai", place: "Шанхай" };
   }
-  if (picked === "beijing" || picked === "shanghai") {
-    return { city: picked, place: picked === "beijing" ? "Пекин" : "Шанхай" };
-  }
-  if (known) return { city: known, place: known === "beijing" ? "Пекин" : "Шанхай" };
+  const switchable = new Set(((guide && guide.cardCities) || []).map(([id]) => id));
+  if (pickedPlace && switchable.has(picked)) return pickedPlace;
+  if (known) return cityPlace(guide, known);
   return { city: "trip", place: destination };
 }
 
 function cardFacts(catalog, city) {
   return ((catalog && catalog.cards) || []).filter((fact) => (
-    fact && fact.city === city && fact.block !== "catalog" && shouldShowFact(fact)
+    fact
+    && fact.block !== "catalog"
+    && shouldShowFact(fact)
+    && (fact.scope === "country" || fact.city === city)
   ));
 }
 
 function cardSwitch(state, city) {
+  const guide = placeGuide(state);
   const destination = tripDestination(state);
-  const extra = destination && !knownCardCity(destination)
+  const known = knownCardCity(destination, guide);
+  const switchIds = new Set(((guide && guide.cardCities) || []).map(([id]) => id));
+  const extra = destination && !known
     ? [["trip", destination]]
-    : (!destination && (city === "guangzhou" || state.transportCardCity === "guangzhou") ? [["guangzhou", "Гуанчжоу"]] : []);
-  const buttons = extra.concat(CARD_CITIES).map(([id, label]) => (
+    : (!destination && city && !switchIds.has(city) ? [[city, (cityPlace(guide, city) || {}).place || city]] : []);
+  const buttons = extra.concat((guide && guide.cardCities) || []).map(([id, label]) => (
     `<button type="button" class="ut-chip${city === id ? " is-on" : ""}" data-shell="transport-card-city" data-id="${id}" aria-pressed="${city === id ? "true" : "false"}">${esc(label)}</button>`
   )).join("");
   return `<p class="ut-tr-short">Набор сведений зависит от выбранного города.</p><div class="ut-tr-chips" role="tablist" aria-label="Город">${buttons}</div>`;
@@ -483,15 +596,17 @@ function cardSwitch(state, city) {
 
 function exampleCityNote(state, city) {
   if (tripDestination(state) || state.transportCardChosen) return "";
+  if (city !== "beijing" && city !== "shanghai") return "";
   const place = city === "beijing" ? "Пекин" : "Шанхай";
   return `<p class="ut-tr-hint">${place} для примера — данные настоящие и сверены</p>`;
 }
 
 function cityPicker(state) {
   if (tripDestination(state)) return "";
+  const guide = placeGuide(state);
   const open = Boolean(state.transportCardCityOpen);
   const list = open
-    ? `<div class="ut-tr-menu" role="listbox" aria-label="Город">${CHINA_CITY_LIST.map(([id, label]) => (
+    ? `<div class="ut-tr-menu" role="listbox" aria-label="Город">${((guide && guide.cities) || []).map(([id, label]) => (
       `<button type="button" data-shell="transport-card-choose" data-id="${id}">${label}</button>`
     )).join("")}</div>`
     : "";
@@ -528,9 +643,7 @@ function cardFolds(state, facts) {
 
 export function renderTransportCard(state, catalog) {
   const selected = cardSelection(state);
-  const facts = selected.city === "shanghai" || selected.city === "beijing"
-    ? cardFacts(catalog, selected.city)
-    : [];
+  const facts = cardFacts(catalog, selected.city);
   const summary = facts.find((fact) => fact.block === "summary");
   const folds = cardFolds(state, facts);
   const body = facts.length
@@ -562,18 +675,16 @@ const RENTAL_FOLDS = [
 
 const RENTAL_CITY_BLOCKS = new Set(["how_to_get", "where", "limits"]);
 
-function rentalRegion(selected) {
+function rentalRegion(state, selected) {
   const blob = `${selected.city} ${selected.place}`.toLowerCase();
   if (blob.includes("hongkong") || blob.includes("hong kong") || blob.includes("гонконг")) return "hongkong";
   if (blob.includes("macau") || blob.includes("macao") || blob.includes("макао")) return "macau";
-  return "mainland";
+  const guide = placeGuide(state);
+  return (guide && guide.homeRegion) || "";
 }
 
-function rentalCityId(selected) {
-  if (selected.city === "shanghai" || selected.city === "beijing" || selected.city === "guangzhou") {
-    return selected.city;
-  }
-  return "";
+function rentalCityId(state, selected) {
+  return listedCityId(selected, placeGuide(state));
 }
 
 function rentalSummary(city, hasCity) {
@@ -620,10 +731,10 @@ function rentalFoldBody(state, facts, block, city) {
 
 function renderRental(state, catalog) {
   const selected = cardSelection(state);
-  const region = rentalRegion(selected);
-  const city = rentalCityId(selected);
+  const region = rentalRegion(state, selected);
+  const city = rentalCityId(state, selected);
   const facts = factsFor((catalog && catalog.rental) || [], {
-    country: "china",
+    country: (placeGuide(state) && placeGuide(state).country) || "china",
     region,
     city,
   });
@@ -634,10 +745,10 @@ function renderRental(state, catalog) {
       return body ? fold(title, body, open) : "";
     }).join("")
     : "";
-  const summary = region === "mainland" && facts.length
-    ? `<section class="ut-tr-summary"><h2><span class="ut-tr-bi">🚗</span>Коротко об аренде авто</h2><p>${esc(rentalSummary(city, hasCity))}</p></section>`
+  const summary = facts.length
+    ? `<section class="ut-tr-summary"><h2><span class="ut-tr-bi">🚗</span>Коротко об аренде авто</h2><p>${region === "mainland" ? esc(rentalSummary(city, hasCity)) : "Ниже — что уже известно по стране. Городские шаги, если их нет, ещё собираем."}</p></section>`
     : "";
-  const gap = region === "mainland" && facts.length && !hasCity
+  const gap = facts.length && !hasCity
     ? `<p class="ut-tr-short">По этому городу ещё нет местных сведений — где оформить разрешение, какие документы принимают на месте и какая пошлина.</p>${gatheringCard()}`
     : "";
   const empty = facts.length ? "" : gatheringCard();
@@ -680,6 +791,38 @@ function modeChips(state) {
   )).join("")}</div>`;
 }
 
+function renderCountryTransfer(state, catalog) {
+  const guide = placeGuide(state);
+  const selected = cardSelection(state);
+  const city = listedCityId(selected, guide);
+  const ref = state.route.ref === "pair" ? "pair" : "center";
+  const facts = factsFor((catalog.transfers && catalog.transfers.facts) || [], {
+    country: (guide && guide.country) || "",
+    region: "",
+    city,
+  });
+  const lines = facts.map((fact) => factLine(state, fact)).join("");
+  const code = airportCode(state);
+  const airportName = guide && guide.airports[code] ? guide.airports[code] : "";
+  const origin = ref === "pair" ? (guide && guide.pairLabel ? guide.pairLabel.replace(/^🔁\s*/, "").split("→")[0].trim() : airportName) : airportName;
+  const destination = ref === "pair"
+    ? (guide && guide.pairLabel ? guide.pairLabel.replace(/^🔁\s*/, "").split("→").slice(1).join("→").trim() : "")
+    : (guide && guide.centerPlace) || "";
+  const reverse = Boolean(state.transportReverse);
+  const from = reverse ? destination : origin;
+  const to = reverse ? origin : destination;
+  const base = rootPath(state);
+  return `${header("Трансфер")}
+    <div data-slot="transport-transfer" data-transport-ref="${esc(ref)}">
+      <p class="ut-tr-route"><span class="ut-tr-bi">✈️</span>${esc(from)}<br><span class="ut-tr-down">↓</span> ${esc(to)}</p>
+      <p class="ut-tr-short">${ref === "center" ? "До вашего адреса время может отличаться." : "Между аэропортами. Обратные цифры не копируем из прямого направления."}</p>
+      <div class="ut-tr-actions"><button type="button" data-shell="transport-static" data-text="Маршрут на карте из приложения не открываем.">Показать маршрут на карте ↗</button><button type="button" data-shell="transport-reverse" aria-pressed="${reverse ? "true" : "false"}">Развернуть маршрут ⇄</button></div>
+      ${lines || gatheringCard()}
+      <button type="button" class="ut-tr-linkrow" data-shell="route" data-path="${esc(base)}"><span>🔗 Все варианты</span><span>›</span></button>
+      <button type="button" class="ut-tr-linkrow" data-shell="route" data-path="${esc(`${base}/taxi`)}"><span>❓ Что это за сервисы?</span><span>›</span></button>
+    </div>`;
+}
+
 function pairFacts(state, catalog, reverse, mode) {
   const facts = catalog.transfers.facts.filter((fact) => {
     if (fact.id === "pvg_sha_google_transit") return mode === "transit";
@@ -693,11 +836,13 @@ function pairFacts(state, catalog, reverse, mode) {
 }
 
 function renderTransfer(state, catalog) {
+  if ((contextSlug(state) || "") !== "china") return renderCountryTransfer(state, catalog);
   const ref = state.route.ref === "pair" ? "pair" : "center";
   const reverse = Boolean(state.transportReverse);
   const mode = state.transportMode === "transit" ? "transit" : "taxi";
   const code = airportCode(state);
-  const origin = ref === "pair" ? "Пудун · PVG" : `${AIRPORTS[code]} · ${code}${code === "PVG" ? ", терминал 2" : ""}`;
+  const airportName = PLACE_GUIDES.china.airports[code];
+  const origin = ref === "pair" ? "Пудун · PVG" : `${airportName} · ${code}${code === "PVG" ? ", терминал 2" : ""}`;
   const destination = ref === "pair" ? "Хунцяо · SHA" : "Народная площадь · Шанхай";
   const from = reverse ? destination : origin;
   const to = reverse ? origin : destination;
@@ -721,7 +866,7 @@ function renderTransfer(state, catalog) {
 
 export function renderTransport(state) {
   const route = state.route || {};
-  const catalog = chinaCatalog(state);
+  const catalog = countryCatalog(state);
   if (!catalog) return missing("Транспорт");
   if (route.name === "trip-transport" || route.name === "country-transport") return renderOverview(state);
   if (route.name === "trip-transport-transfer" || route.name === "country-transport-transfer") return renderTransfer(state, catalog);

@@ -1283,7 +1283,12 @@ assert.match(guideTransport, /Метро/);
 const unknownCountry = renderShell(shellState({
   route: parseShellRoute("#/guide/turkey/transport"),
 }));
-assert.match(unknownCountry, /Собираем данные по этому городу — добавим, как только сверим/);
+assert.match(unknownCountry, /data-slot="guide-transport"/);
+assert.match(unknownCountry, /Метро/);
+assert.match(unknownCountry, /Стамбул/);
+assert.equal(unknownCountry.includes("Пудун"), false);
+assert.equal(unknownCountry.includes(GATHERING_COUNTRY_TEXT), false);
+assert.equal(unknownCountry.includes("Собираем данные по этому городу — добавим, как только сверим"), false);
 assert.equal(unknownCountry.includes("пока не проверено"), false);
 assert.equal(unknownCountry.includes("ещё не собран"), false);
 
@@ -1716,14 +1721,14 @@ const linkScreen = renderShell(shellState({ route: parseShellRoute("#/guide/thai
 assert.match(linkScreen, new RegExp(GATHERING_COUNTRY_TEXT.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
 assert.equal(linkScreen.includes("по этому городу"), false);
 
-assert.equal(countryHasFacts("hong_kong"), false);
+assert.equal(countryHasFacts("hong_kong"), true);
 assert.equal(countryCover("hong_kong"), "Гонконг — отдельный регион. Правила материкового Китая здесь не действуют.");
 const hongKong = renderShell(shellState({ route: parseShellRoute("#/guide/hong_kong") }));
-assert.match(hongKong, new RegExp(GATHERING_COUNTRY_TEXT.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+assert.equal(hongKong.includes(GATHERING_COUNTRY_TEXT), false);
 assert.equal(hongKong.includes("Материковый Китай"), false);
-assert.equal(hongKong.includes("Гонконг — отдельный регион"), false);
+assert.match(hongKong, /Гонконг — отдельный регион/);
 assert.equal(hongKong.includes("Безвиз"), false);
-assert.equal(hongKong.includes("class=\"ut-tile\""), false);
+assert.match(hongKong, /class="ut-tile/);
 assert.equal(hongKong.includes("по этому городу"), false);
 const georgia = renderShell(shellState({ route: parseShellRoute("#/guide/georgia") }));
 assert.match(georgia, /data-path="\/guide\/georgia\/entry"/);
