@@ -74,6 +74,7 @@ import {
 import { airlineByCode, renderAirlineNotices, renderAttention, renderSanctionBadge } from "./attention.js";
 import { airlineModel, renderAirlineBody } from "./airline_page.js";
 import { TICKET_NOTE, legTicketButton, partnerSearchUrl, renderTicketButtons, separateTickets, ticketVariants } from "./ticket_link.js";
+import { renderTicketAddons } from "./ticket_addons.js";
 
 export const DEMO_TRIP = {
   id: "demo-shanghai-2026",
@@ -244,6 +245,7 @@ export function shellState(extra = {}) {
     passportDraft: null,
     loyaltyDraft: null,
     editingId: "",
+    addonBaggage: "without",
     ...extra,
     settings: { ...defaultSettings(), ...(extra.settings || {}) },
     route,
@@ -419,6 +421,7 @@ function renderTrip(state) {
     </section>
     ${renderFlightList(flights)}
     ${renderTicketButtons(trip)}
+    ${renderTicketAddons(trip, { withBaggage: state.addonBaggage === "with" })}
     ${renderAttention(trip, { separate: separateTickets(trip) })}
     <button type="button" class="ut-primary ut-save" data-shell="save-trip">Сохранить поездку</button>
     <p class="ut-caption">Выберите разделы и поездку</p>

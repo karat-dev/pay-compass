@@ -62,7 +62,9 @@ assert.ok(tripUrl);
 const decoded = tripUrl[1].replaceAll("&amp;", "&");
 assert.match(decoded, /marker=765617/);
 assert.equal(inner(decoded), "https://www.aviasales.ru/search/MOW1212SHA1");
-assert.equal(trip.includes("₽"), false);
+const tripWithoutAddons = trip.replace(/<section class="ut-seg" data-slot="ticket-addons">[\s\S]*?<\/section>/, "");
+assert.match(trip, /data-slot="ticket-addons"/);
+assert.equal(tripWithoutAddons.includes("₽"), false);
 assert.equal(/\d[\s\u00a0]?(руб|USD|EUR)/.test(trip), false);
 
 const china = ticketVariants({

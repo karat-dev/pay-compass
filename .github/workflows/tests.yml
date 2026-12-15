@@ -59,6 +59,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: node tests/check_airline_page.mjs
 
+      - name: Ticket addons
+        if: ${{ !cancelled() }}
+        run: node tests/check_ticket_addons.mjs
+
       - name: Fact catalog guard
         if: ${{ !cancelled() }}
         run: node tests/check_fact_catalog.mjs

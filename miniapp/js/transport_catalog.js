@@ -6,6 +6,18 @@ import { LIVE_TRANSPORT } from "./live_country_catalogs.js";
 
 export const TRANSPORT_UNKNOWN = "пока не проверено";
 
+/** Typical airport-to-city add-on in ₽, keyed by an existing airport-taxi fact.
+ *  A city with no key stays «мало данных» and is not added to the sum.
+ *  Shanghai, Beijing and Tbilisi have no city total here: their taxi lines are a gap or a meter without a trip price.
+ */
+export const AIRPORT_CITY_ADDON = {
+  "airport:turkey|IST/SAW|taxi": { min: 1500, max: 4500, places: ["стамбул"] },
+  "airport:uae|DXB/DWC|taxi": { min: 1500, max: 4000, places: ["дубай"] },
+  "airport:thailand|BKK|taxi": { min: 500, max: 1800, places: ["бангкок"] },
+  "airport:thailand|DMK|taxi": { min: 500, max: 1800, places: ["бангкок"] },
+  "airport:hong_kong|HKG|taxi": { min: 700, max: 2200, places: ["гонконг"] },
+};
+
 const BLOCKED = ["OA" + "G", "CA" + "AC"];
 const PRIVATE_MARKERS = ["t.me/", "telegram.me/", "telegram.org/", "forum.awd.ru", "/forum"];
 const RIDE_CONFIRMED = "подтверждено";
