@@ -1097,6 +1097,7 @@ button.ut-ref-open { width: 100%; border: 0; background: transparent; color: inh
 .ut-note-tight { margin: 6px 0 0; }
 .ut-chips-tight { margin: 6px 0 0; }
 .ut-addon-row { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; margin: 10px 0 0; }
+.ut-addon-row.is-out { color: #697488; }
 .ut-addon-sum { font-weight: 750; white-space: nowrap; }
 .ut-addon-total { font-weight: 750; margin: 12px 0 0; }
 .ut-seg .ut-chips, .ut-slot .ut-chips, .ut-form .ut-chips { margin-left: 0; margin-right: 0; }

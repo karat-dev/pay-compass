@@ -1,5 +1,5 @@
 /** Add-ons on top of a ticket. Not the ticket price.
- *  Baggage comes from the airline record. A city transfer uses AIRPORT_CITY_ADDON
+ *  Baggage and a cabin seat come from the airline record. A paid seat stays on the row and out of the total. A city transfer uses AIRPORT_CITY_ADDON
  *  only when that id is already an airport-taxi fact. An airport change comes from AIRPORT_PAIRS
  *  and only when the saved flights name both airports. Empty checked stays «не сверено».
  */
@@ -14,12 +14,11 @@ export const ADDON_TITLE = "Сверху к билету";
 export const BAGGAGE_HINT = "проверьте тариф с багажом в выдаче";
 export const BAGGAGE_INCLUDED = "включён в эконом";
 export const SEAT_NOTE = "можно не покупать";
+export const SEAT_FREE = "бесплатно";
+export const SEAT_OUT = "не входит в итог";
 export const LOW_DATA = "мало данных";
 export const CARD_NOTE = "доплаты на сайте авиакомпании могут требовать зарубежную карту — проверь заранее";
 export const BAGGAGE_LINK = "Подробнее о багаже";
-
-/** Cabin seat is not in the transport or airline tariffs. One typical range for any route. */
-export const SEAT_ADDON = { min: 600, max: 2800, checked: "" };
 
 function norm(value) {
   return String(value || "").trim().toLowerCase().replaceAll("ё", "е");
@@ -80,6 +79,42 @@ function baggageLine(record, withBaggage, named) {
   };
 }
 
+function seatLine(record, named) {
+  const policy = record && record.seat;
+  const base = named && record && record.airline ? `Место в салоне · ${record.airline}` : "Место в салоне";
+  const id = `seat:${(record && record.id) || "carrier"}`;
+  if (!policy || policy.free == null) {
+    return { id, kind: "seat", title: base, gap: "место в салоне", low: true, airlineId: record && record.id };
+  }
+  if (policy.free === true) {
+    return {
+      id,
+      kind: "seat",
+      title: `${base} — ${SEAT_FREE}`,
+      rub: { min: 0, max: 0 },
+      counted: true,
+      checked: policy.checked || "",
+      airlineId: record.id,
+    };
+  }
+  const min = Number(policy.min);
+  const max = Number(policy.max);
+  if (!Number.isFinite(min) || !Number.isFinite(max)) {
+    return { id, kind: "seat", title: base, gap: "место в салоне", low: true, airlineId: record.id };
+  }
+  return {
+    id,
+    kind: "seat",
+    title: base,
+    rub: { min, max },
+    caption: SEAT_NOTE,
+    aside: SEAT_OUT,
+    counted: false,
+    checked: policy.checked || "",
+    airlineId: record.id,
+  };
+}
+
 function endPlaces(trip) {
   const flights = flightsOf(trip);
   const last = flights.length ? flights[flights.length - 1] : null;
@@ -125,15 +160,11 @@ export function ticketAddonQuote(trip, options = {}) {
   } else {
     for (const record of carriers) lines.push(baggageLine(record, withBaggage, carriers.length > 1));
   }
-  lines.push({
-    id: "seat",
-    kind: "seat",
-    title: "Место в салоне",
-    rub: { min: SEAT_ADDON.min, max: SEAT_ADDON.max },
-    caption: SEAT_NOTE,
-    counted: true,
-    checked: SEAT_ADDON.checked || "",
-  });
+  if (!carriers.length) {
+    lines.push({ id: "seat", kind: "seat", title: "Место в салоне", gap: "место в салоне", low: true });
+  } else {
+    for (const record of carriers) lines.push(seatLine(record, carriers.length > 1));
+  }
   const transfer = cityTransferAddon(trip);
   if (!transfer) {
     lines.push({
@@ -202,9 +233,11 @@ function rowHtml(line) {
     ? LOW_DATA
     : formatRubRange(line.rub.min, line.rub.max);
   const caption = line.caption ? `<p class="ut-sub">${esc(line.caption)}</p>` : "";
+  const aside = line.aside ? `<p class="ut-sub" data-addon-aside="true">${esc(line.aside)}</p>` : "";
   const stamp = line.low ? "" : stampHtml();
-  return `<div class="ut-addon-row" data-addon="${esc(line.id)}" data-low="${line.low ? "true" : "false"}" data-counted="${line.counted ? "true" : "false"}">
-    <div><b>${esc(line.title)}</b>${caption}${stamp}</div>
+  const outside = line.aside ? " is-out" : "";
+  return `<div class="ut-addon-row${outside}" data-addon="${esc(line.id)}" data-low="${line.low ? "true" : "false"}" data-counted="${line.counted ? "true" : "false"}">
+    <div><b>${esc(line.title)}</b>${caption}${aside}${stamp}</div>
     <span class="ut-addon-sum">${esc(money)}</span>
   </div>`;
 }
