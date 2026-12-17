@@ -1,6 +1,30 @@
-/** Loyalty directory shown in the Mini App. Kept in step with database/data/loyalty_programs.json. */
+/** Loyalty directory shown in the Mini App. Kept in step with database/data/loyalty_programs.json.
+ *  PROGRAM_SOURCES copies enrolment_url and checked already stored in that JSON.
+ *  No new URLs or dates are added here.
+ */
+
+import { lineCheckLabel } from "./fact_stamp.js";
 
 export const LOYALTY_CHECKED = "2026-10-28";
+
+const PROGRAM_CHECKED = "2026-10-28";
+
+/** https enrolment page and the check date already recorded for that program. */
+const PROGRAM_SOURCES = {
+  "turkish-airlines": "https://www.turkishairlines.com/ru-int/miles-and-smiles/",
+  pegasus: "https://www.flypgs.com/en/bolbol",
+  emirates: "https://www.emirates.com/ru/russian/skywards/registration/",
+  flydubai: "https://www.emirates.com/ru/russian/skywards/registration/",
+  "qatar-airways": "https://www.qatarairways.com/ru-ru/Privilege-Club/signup.html",
+  etihad: "https://www.etihad.com/en/etihadguest",
+  "air-china": "https://ffp.airchina.com.cn/",
+  "china-southern": "https://skypearl.csair.com/en/",
+  "china-eastern": "https://www.ceair.com/global/easternmiles/",
+  "hainan-airlines": "https://www.hainanairlines.com/",
+  aeroflot: "https://www.aeroflot.ru/ru-ru/afl_bonus",
+  "thai-airways": "https://www.thaiairways.com/",
+  "cathay-pacific": "https://www.cathaypacific.com/",
+};
 
 export const LOYALTY_ALLIANCES = [
   { id: "star", name: "Star Alliance", members: ["Turkish", "Air China", "Thai"] },
@@ -62,6 +86,21 @@ export function shownTag(tag) {
   const text = String(tag || "").trim();
   if (text === "не сверено") return "";
   return text;
+}
+
+/** Program name and alliance are facts. They need the enrolment URL and the check date from the JSON. */
+export function programFact(program) {
+  const url = PROGRAM_SOURCES[program && program.id] || "";
+  return {
+    sourceUrl: url,
+    sourceKind: program && program.zone === "green" ? "official" : "media",
+    checked: url ? PROGRAM_CHECKED : "",
+    zone: program && program.zone,
+  };
+}
+
+export function programVisible(program) {
+  return Boolean(lineCheckLabel(programFact(program)));
 }
 
 export function allianceLabel(id) {

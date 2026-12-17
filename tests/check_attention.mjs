@@ -67,7 +67,7 @@ assert.equal(shanghai.includes('data-sanction="'), false);
 const chinaNames = matchedPairs({ destination: "Китай", country: "Китай" }).map((item) => item.id);
 assert.deepEqual(chinaNames, ["pek-pkx", "pvg-sha"]);
 const beijing = attentionPoints({ destination: "Пекин", country: "Китай" }).map((item) => item.id);
-assert.equal(beijing.includes("pair-pek-pkx"), true);
+assert.equal(beijing.includes("pair-pek-pkx"), false);
 assert.equal(beijing.includes("pair-pvg-sha"), false);
 assert.equal(beijing.includes("buffer-pvg-sha"), false);
 const istanbul = matchedPairs({ destination: "Стамбул", country: "Турция" }).map((item) => item.id);

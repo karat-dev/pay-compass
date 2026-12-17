@@ -9,7 +9,7 @@ import { airlineCodeFromNumber } from "./trip_flow.js";
 import { esc } from "./ui.js";
 
 export const ATTENTION_TITLE = "На что обратить внимание";
-export const SELF_TRANSFER_TEXT = "Два отдельных билета: при задержке первого рейса второй сгорает, багаж перебрасываете сами";
+export const SELF_TRANSFER_TEXT = "При раздельных билетах уточните условия пересадки и багажа у перевозчиков";
 export const MEANING_TITLE = "Что это значит для вас";
 export const NOT_LEGAL = "Это не юридическая консультация.";
 
@@ -188,9 +188,9 @@ function sanctionFact(record, notice) {
 
 function stampHtml(fact) {
   const label = fact ? lineCheckLabel(fact) : "";
-  const text = label || "не сверено";
-  const dot = label ? factDot(fact) : "yellow";
-  return `<p class="ut-ver"><i class="ut-dot ut-dot-${dot}"></i>${esc(text)}</p>`;
+  if (!label) return "";
+  const dot = factDot(fact);
+  return `<p class="ut-ver"><i class="ut-dot ut-dot-${dot}"></i>${esc(label)}</p>`;
 }
 
 export function renderSanctionBadge(record) {
@@ -230,7 +230,7 @@ function generalPoints(separate) {
     {
       id: "self-transfer",
       title: "Самостоятельная пересадка",
-      text: "В выдаче это два билета или пометка «самостоятельная пересадка» (self-transfer): пересадка не входит в один билет. Авиакомпания первого рейса за второй не отвечает.",
+      text: "В выдаче это два билета или пометка «самостоятельная пересадка» (self-transfer). При раздельных билетах уточните условия пересадки и багажа у перевозчиков.",
       active,
       badge: SELF_TRANSFER_TEXT,
     },
@@ -242,7 +242,7 @@ function generalPoints(separate) {
     {
       id: "airport-change",
       title: "Смена аэропорта",
-      text: "Разные коды одного города в маршруте билета — это не соседние терминалы. Между аэропортами нужен отдельный переезд. В наших данных так устроены пары PEK/PKX, PVG/SHA, IST/SAW и BKK/DMK.",
+      text: "Разные коды одного города — это разные аэропорты, проверьте коды в билете.",
     },
     {
       id: "sanctioned-carrier",
@@ -250,14 +250,6 @@ function generalPoints(separate) {
       text: "Рейс такой авиакомпании остаётся в выдаче. Плашка есть только если в данных перевозчика указана ссылка на санкционный список госоргана. Что запись значит для поездки — в блоке «Что это значит для вас» и по ссылке на источник.",
     },
   ];
-}
-
-function pairPoint(pair) {
-  return {
-    id: `pair-${pair.id}`,
-    title: `Смена аэропорта: ${pair.label}`,
-    text: `В данных этого направления есть аэропорты ${pair.label} (${pair.city}). Если в билете оба кода, это смена аэропорта: между ними переезд по городу, не переход между терминалами.`,
-  };
 }
 
 function bufferPoint(pair) {
@@ -288,8 +280,7 @@ export function attentionPoints(trip, extras = {}) {
   const separate = Boolean(extras.separate);
   const points = generalPoints(separate);
   for (const pair of matchedPairs(trip)) {
-    points.push(pairPoint(pair));
-    if (pair.buffer) points.push(bufferPoint(pair));
+    if (pair.buffer && lineCheckLabel(pair.buffer)) points.push(bufferPoint(pair));
   }
   for (const record of carriersOnTrip(trip)) points.push(carrierPoint(record));
   return points;

@@ -180,7 +180,7 @@ async function exerciseTrip(client) {
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='trip-transport']") ? "transport" : ""`);
   await evaluate(client, `document.querySelector("[data-path='/trip/transport/taxi']").click()`);
-  await waitFor(client, `document.body.innerText.includes("Коротко о такси") && document.body.innerText.includes("Пекин") && !document.body.innerText.includes("от 35 CNY") && !document.body.innerText.includes("Хунцяо") && !document.body.innerText.includes("ХУНЦЯО") && !document.body.innerText.includes("Собираем данные по этому городу — добавим, как только сверим") && !document.body.innerText.includes("Заказ без местного номера") && !document.body.innerText.includes("пример шаблона") && document.body.innerText.includes("Выберите разделы и поездку") && document.body.innerText.includes("Наш замер") ? "taxi" : ""`);
+  await waitFor(client, `document.body.innerText.includes("Коротко о такси") && document.body.innerText.includes("Пекин") && !document.body.innerText.includes("от 35 CNY") && !document.body.innerText.includes("Хунцяо") && !document.body.innerText.includes("ХУНЦЯО") && !document.body.innerText.includes("Собираем данные по этому городу — добавим, как только сверим") && !document.body.innerText.includes("Заказ без местного номера") && !document.body.innerText.includes("пример шаблона") && document.body.innerText.includes("Выберите разделы и поездку") && document.body.innerText.includes("наш замер") ? "taxi" : ""`);
   await assertNoOverflow(client, "taxi");
   const taxiLayout = await evaluate(client, `(() => {
     const slot = document.querySelector("[data-slot='transport-taxi']");
@@ -565,7 +565,7 @@ async function exercisePayments(client) {
   await waitFor(client, `document.body.innerText.includes("Чем платить") && document.body.innerText.includes("Выберите разделы и поездку") ? "pay" : ""`);
   await assertNoOverflow(client, "trip-pay");
   await evaluate(client, `document.querySelector("[data-path='/guide/china/pay']").click()`);
-  await waitFor(client, `document.body.innerText.includes("работает не везде, по отзывам") && document.body.innerText.includes("есть сведения") && document.body.innerText.includes("не сверено") ? "match" : ""`);
+  await waitFor(client, `document.body.innerText.includes("работает не везде, по отзывам") && document.body.innerText.includes("есть сведения") && document.body.innerText.includes("мало данных") && !document.body.innerText.includes("не сверено") ? "match" : ""`);
   await assertNoOverflow(client, "country-pay");
 }
 
@@ -583,7 +583,7 @@ async function exerciseMemo(client) {
   await evaluate(client, `document.querySelector(".ut-nav [data-path='/home']").click()`);
   await waitFor(client, `document.querySelector("[data-path='/promo']") ? "promo" : ""`);
   await evaluate(client, `document.querySelector("[data-path='/promo']").click()`);
-  await waitFor(client, `document.body.innerText.includes("Avito Путешествия") && document.body.innerText.includes("30.06.2027") && !document.body.innerText.includes("SHARJAH26") ? "cards" : ""`);
+  await waitFor(client, `document.body.innerText.includes("Сверенных примеров промокодов нет") && !document.body.innerText.includes("SHARJAH26") && !document.body.innerText.includes("1 500") ? "cards" : ""`);
   await assertNoOverflow(client, "promo");
   await evaluate(client, `document.querySelector("[data-shell='promo-kind'][data-id='esim']").click()`);
   await waitFor(client, `document.body.innerText.includes("нет промокодов eSIM") ? "empty" : ""`);
@@ -685,7 +685,7 @@ try {
   await waitFor(client, `document.querySelector("[data-slot='guide-transport']") && document.body.innerText.includes("Пудун") ? "transport" : ""`);
   await assertNoOverflow(client, "guide-transport");
   await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-path='/guide/china/transport/buses']").click()` });
-  await waitFor(client, `document.body.innerText.includes("Автобус по городу") && document.body.innerText.includes("Линия Airport Link между PVG и SHA: 40 минут, полный проезд 26 юаней, поезда каждые 15 минут") && document.body.innerText.includes("Наш замер · 14.12.2026") && !document.body.innerText.includes("пока не проверено") ? "buses" : ""`);
+  await waitFor(client, `document.body.innerText.includes("Автобус по городу") && document.body.innerText.includes("Линия Airport Link между PVG и SHA: 40 минут, полный проезд 26 юаней, поезда каждые 15 минут") && document.body.innerText.includes("наш замер 14.12.2026") && !document.body.innerText.includes("пока не проверено") ? "buses" : ""`);
   await assertNoOverflow(client, "buses");
   await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-shell='back']").click()` });
   await waitFor(client, `document.querySelector("[data-slot='guide-transport']") ? "transport" : ""`);

@@ -1,7 +1,13 @@
-/** Per-line check label. Dates come from the fact; this file does not invent one.
- *  A fact we cannot stamp (no date, or no public source) returns "". Callers omit that line.
- *  A red risk with no stamp is still shown: the red dot stays, without an unverified label.
- *  A stale check stays visible with a yellow dot and «срок сверки истёк · последняя сверка ДД.ММ.ГГГГ».
+/** One display rule for every fact on every screen.
+ *  A fact, figure, price, range or rule is shown only when the record has an
+ *  https source and a check date, or it is our own measurement and the
+ *  measurement date is in the data. Otherwise the label is "" and callers omit the line.
+ *  «не сверено» is not a label and does not make a fact visible.
+ *  A red zone without a source is not shown.
+ *  A bank-site URL kept only as sourceHeld still counts: the public label is the
+ *  date, and the link is not shown.
+ *  A stale check stays visible: «срок сверки истёк · последняя сверка ДД.ММ.ГГГГ».
+ *  Old field names are read here. There is no database migration.
  */
 
 import { isFactStale, lastCheckIso } from "./fact_freshness.js";
@@ -56,40 +62,64 @@ function isMeasured(value) {
     || value.includes("map estimate");
 }
 
-/**
- * official + public URL + our check date → «сверено DD.MM.YYYY»
- * date_verified older than checked_at and equal to source_date → «источник от DD.MM.YYYY»
- * owner/own measurement or map estimate + date → «Наш замер · DD.MM.YYYY»
- * community/traveller report + date → «По опыту путешественников · DD.MM.YYYY»
- * official with no public URL, or no date → "" (do not render the line)
- * another public source + date → the date only
- * http source kept internally but stripped only by the bank-host filter (sourceHeld) + date → the date only, no link
+function httpsUrl(value) {
+  const token = String(value || "").trim().split(/\s+/)[0] || "";
+  return /^https:\/\//i.test(token) ? token : "";
+}
+
+/** Unified record: source (https), checkedAt, and whether this is our measurement.
+ *  sourceHeld means the https URL is in the data but withheld (bank host).
  */
-function baseLineCheckLabel(fact) {
+export function normalizeFactRecord(fact) {
   const source = fact || {};
-  if (source.unverifiedStamp === true) return "не сверено";
   const kind = kindOf(source);
   const type = typeOf(source);
-  const review = isReview(kind) || isReview(type);
   const measured = isMeasured(kind) || isMeasured(type);
+  const review = isReview(kind) || isReview(type);
   const official = kind === "official" || type === "official";
-  const url = String(source.sourceUrl || source.source_url || "");
-  const hasUrl = url.startsWith("http");
-  const bankHeld = source.sourceHeld === true && !hasUrl;
-  const hasSource = (official && hasUrl) || review || measured || (!official && hasUrl) || bankHeld;
+  const sourceUrl = httpsUrl(source.sourceUrl || source.source_url || source.source);
+  const sourceHeld = source.sourceHeld === true;
+  const checkedAt = isoDate(source.checked_at || source.checkedAt)
+    || isoDate(source.date_verified || source.verified_at)
+    || isoDate(source.checked);
+  const hasHttps = Boolean(sourceUrl);
+  const qualifies = Boolean(checkedAt) && (hasHttps || sourceHeld || measured);
+  return {
+    source: sourceUrl,
+    checkedAt,
+    measured,
+    review,
+    official,
+    sourceHeld,
+    hasHttps,
+    qualifies,
+  };
+}
+
+/**
+ * https + check date → «сверено DD.MM.YYYY» for an official source, otherwise the date.
+ * date_verified older than checked_at and equal to source_date → «источник от DD.MM.YYYY»
+ * our measurement + date, with or without https → «наш замер DD.MM.YYYY»
+ * community report + https + date → «По опыту путешественников · DD.MM.YYYY»
+ * sourceHeld + date → the date only, no link
+ * unverifiedStamp, a red zone, or a missing https/date → ""
+ */
+function baseLineCheckLabel(fact) {
+  const record = normalizeFactRecord(fact);
+  if (!record.qualifies) return "";
+  const date = dotDate(record.checkedAt);
+  if (!date) return "";
+  if (record.measured) return `наш замер ${date}`;
+  const source = fact || {};
+  if (record.review) return `По опыту путешественников · ${date}`;
+  if (record.sourceHeld && !record.hasHttps) return date;
   const verified = isoDate(source.date_verified || source.verified_at);
   const packageChecked = isoDate(source.checked_at || source.checkedAt);
   const sourceDate = isoDate(source.source_date || source.sourceDate || source.published || source.published_at);
-  const shown = isoDate(source.checked) || verified || packageChecked || sourceDate;
-  const date = dotDate(shown);
-  if (!date || !hasSource) return "";
-  if (measured) return `Наш замер · ${date}`;
-  if (review) return `По опыту путешественников · ${date}`;
-  if (bankHeld) return date;
   if (verified && sourceDate && packageChecked && verified === sourceDate && verified < packageChecked) {
     return `источник от ${dotDate(verified)}`;
   }
-  if (official) return `сверено ${date}`;
+  if (record.official) return `сверено ${date}`;
   return date;
 }
 
@@ -101,11 +131,10 @@ export function staleCheckLabel(fact) {
 
 export function lineCheckLabel(fact, asOf) {
   const base = baseLineCheckLabel(fact);
+  if (!base) return "";
   if (!isFactStale(fact, asOf)) return base;
   const stale = staleCheckLabel(fact);
-  if (!stale) return base;
-  if (!base && String((fact && fact.zone) || "") !== "red") return base;
-  return stale;
+  return stale || base;
 }
 
 /** Yellow while the check is stale. Otherwise the fact zone, with yellow as the fallback. */
@@ -116,9 +145,8 @@ export function factDot(fact, asOf) {
   return "yellow";
 }
 
-/** Red risk stays visible even when there is no stamp. Other unstamped lines are gaps. */
+/** Shown only when lineCheckLabel has a source and a date. A red dot does not override that. */
 export function shouldShowFact(fact, asOf) {
   if (!fact || fact.unknown) return false;
-  if (lineCheckLabel(fact, asOf)) return true;
-  return String(fact.zone || "") === "red";
+  return Boolean(lineCheckLabel(fact, asOf));
 }

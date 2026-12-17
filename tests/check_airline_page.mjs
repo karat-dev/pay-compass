@@ -19,15 +19,20 @@ assert.equal(none.bonuses.value, 0);
 
 const withBonuses = rateAirline({
   rating: full,
-  stopover: { type: "stopover", sourceUrl: "https://airline.example/stop" },
+  stopover: { type: "stopover", sourceUrl: "https://airline.example/stop", checked: "2026-12-01" },
   bonuses: [
-    { type: "transit", sourceUrl: "https://airline.example/tour" },
-    { type: "hotel", sourceUrl: "https://airline.example/hotel" },
-    { type: "lounge", sourceUrl: "https://airline.example/lounge" },
-    { type: "baggage", sourceUrl: "https://airline.example/bag" },
-    { type: "other", sourceUrl: "http://airline.example/skip" },
+    { type: "transit", sourceUrl: "https://airline.example/tour", checked: "2026-12-01" },
+    { type: "hotel", sourceUrl: "https://airline.example/hotel", checked: "2026-12-01" },
+    { type: "lounge", sourceUrl: "https://airline.example/lounge", checked: "2026-12-01" },
+    { type: "baggage", sourceUrl: "https://airline.example/bag", checked: "2026-12-01" },
+    { type: "other", sourceUrl: "http://airline.example/skip", checked: "2026-12-01" },
   ],
 });
+assert.equal(rateAirline({
+  rating: full,
+  stopover: { type: "stopover", sourceUrl: "https://airline.example/stop" },
+  bonuses: [{ type: "hotel", sourceUrl: "https://airline.example/hotel" }],
+}).bonuses.value, 0);
 assert.equal(withBonuses.reliability.value, none.reliability.value);
 assert.equal(withBonuses.bonuses.value, 3);
 
@@ -53,19 +58,38 @@ assert.deepEqual(bonusOffer({ exclusiveSite: true, sourceUrl: "http://airline.ex
   viaAviasales: false,
 });
 assert.deepEqual(bonusOffer({ exclusiveSite: true, viaAviasales: true, sourceUrl: "https://airline.example/only" }), {
+  visible: false,
+  siteUrl: "",
+  tickets: false,
+  viaAviasales: false,
+});
+assert.deepEqual(bonusOffer({
+  exclusiveSite: true,
+  viaAviasales: true,
+  sourceUrl: "https://airline.example/only",
+  checked: "2026-12-15",
+}), {
   visible: true,
   siteUrl: "https://airline.example/only",
   tickets: false,
   viaAviasales: false,
 });
-assert.deepEqual(bonusOffer({ exclusiveSite: false, viaAviasales: true, sourceUrl: "https://airline.example/agent" }), {
+assert.deepEqual(bonusOffer({
+  exclusiveSite: false,
+  viaAviasales: true,
+  sourceUrl: "https://airline.example/agent",
+  checked: "2026-12-15",
+}), {
   visible: true,
   siteUrl: "",
   tickets: true,
   viaAviasales: true,
 });
 assert.equal(buySource({ sourceUrl: "https://airline.example/home" }), null);
-assert.equal(buySource({ buy: { sourceUrl: "https://airline.example/where", text: "На сайте авиакомпании." } }).sourceUrl, "https://airline.example/where");
+assert.equal(buySource({ buy: { sourceUrl: "https://airline.example/where", text: "На сайте авиакомпании." } }), null);
+assert.equal(buySource({
+  buy: { sourceUrl: "https://airline.example/where", text: "На сайте авиакомпании.", checked: "2026-12-15" },
+}).sourceUrl, "https://airline.example/where");
 
 const ticketUrl = `https://tp.media/r?marker=${TICKET_PARTNER.marker}`;
 const fixture = renderAirlineBody({
@@ -111,20 +135,21 @@ const fixture = renderAirlineBody({
 
 assert.match(fixture, /мало данных/);
 assert.match(fixture, /data-reliability="low"/);
-assert.match(fixture, /data-bonus-score="2"/);
+assert.match(fixture, /data-bonus-score="1"/);
 assert.match(fixture, /Надёжность и удобство/);
-assert.match(fixture, /Бонусы — 2 из 3/);
+assert.match(fixture, /Бонусы — 1 из 3/);
 assert.match(fixture, /data-airline-site="true"/);
 assert.match(fixture, /https:\/\/airline\.example\/only/);
 assert.equal(fixture.includes("https://airline.example/agent"), false);
-assert.match(fixture, /работает через Aviasales/);
+assert.equal(fixture.includes("работает через Aviasales"), false);
 assert.match(fixture, /сверено 15\.12\.2026/);
-assert.match(fixture, /не сверено/);
+assert.equal(fixture.includes("не сверено"), false);
 assert.equal(fixture.includes("Скрытый зал"), false);
-assert.match(fixture, /Где покупать выгоднее/);
-assert.match(fixture, /data-slot="airline-buy"/);
-assert.equal([...fixture.matchAll(new RegExp(TICKET_BUTTON, "g"))].length, 1);
-assert.match(fixture, new RegExp(`data-url="${ticketUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`));
+assert.equal(fixture.includes("Стыковка"), false);
+assert.equal(fixture.includes("Где покупать выгоднее"), false);
+assert.equal(fixture.includes("data-slot=\"airline-buy\""), false);
+assert.equal([...fixture.matchAll(new RegExp(TICKET_BUTTON, "g"))].length, 0);
+assert.equal(fixture.includes(ticketUrl), false);
 assert.equal(fixture.includes("перк"), false);
 assert.equal(fixture.includes("плюшк"), false);
 assert.equal(fixture.includes("₽"), false);
@@ -141,7 +166,8 @@ assert.equal(noBuy.includes("data-airline-site"), false);
 assert.equal(noBuy.includes(TICKET_BUTTON), false);
 assert.match(noBuy, /Надёжность и удобство — 7 из 7/);
 assert.match(noBuy, /Бонусы — 0 из 3/);
-assert.match(noBuy, /Plain Club/);
+assert.match(noBuy, /мало данных/);
+assert.equal(noBuy.includes("Plain Club"), false);
 
 assert.equal(parseShellRoute("#/guide/airlines").name, "loyalty-ref");
 assert.equal(parseShellRoute("#/guide/airlines/turkish-airlines").name, "airline");
@@ -151,15 +177,19 @@ assert.equal(backTarget(parseShellRoute("#/guide/airlines/turkish-airlines")), "
 const turkish = renderShell(shellState({ route: parseShellRoute("#/guide/airlines/turkish-airlines") }));
 assert.match(turkish, /data-slot="airline-page"/);
 assert.match(turkish, /data-airline="turkish-airlines"/);
-assert.match(turkish, /Touristanbul/);
+assert.equal(turkish.includes("Touristanbul"), false);
+assert.equal(turkish.includes("Бесплатная ночь"), false);
 assert.match(turkish, /Стоповеры/);
+assert.match(turkish, /мало данных/);
 assert.match(turkish, /Бонусы авиакомпании/);
+assert.match(turkish, /Подтверждённых бонусов/);
 assert.match(turkish, /Miles&amp;Smiles/);
-assert.match(turkish, /не сверено/);
+assert.equal(turkish.includes("не сверено"), false);
 assert.equal(turkish.includes("сверено "), false);
-assert.equal(turkish.includes("turkishairlines.com"), false);
-assert.match(turkish, /marker=765617/);
-assert.match(turkish, new RegExp(TICKET_BUTTON));
+assert.match(turkish, /turkishairlines\.com/);
+assert.equal(turkish.includes("/flights/stopover/"), false);
+assert.equal(turkish.includes("marker=765617"), false);
+assert.equal(turkish.includes(TICKET_BUTTON), false);
 assert.equal(turkish.includes("Где покупать выгоднее"), false);
 assert.equal(turkish.includes("перк"), false);
 assert.equal(turkish.includes("плюшк"), false);
@@ -167,9 +197,11 @@ assert.equal(turkish.includes("₽"), false);
 assert.equal(turkish.includes("USD"), false);
 
 const emirates = renderShell(shellState({ route: parseShellRoute("#/guide/airlines/emirates") }));
-assert.match(emirates, /data-airline-site="true"/);
+assert.equal(emirates.includes("data-airline-site"), false);
 assert.match(emirates, /emirates\.com/);
-assert.match(emirates, /не сверено/);
+assert.equal(emirates.includes("не сверено"), false);
+assert.equal(emirates.includes("Бесплатные отель"), false);
+assert.match(emirates, /мало данных/);
 assert.equal(emirates.includes(TICKET_BUTTON), false);
 assert.match(emirates, /Skywards/);
 assert.equal(emirates.includes("USD"), false);

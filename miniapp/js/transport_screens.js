@@ -161,14 +161,14 @@ function airportCode(state) {
 function popSource(label) {
   const text = String(label || "").trim();
   if (!text || text === "пока не проверено") return "";
-  if (text === "свой замер") return "Наш замер";
+  if (text === "свой замер") return "наш замер";
   return text;
 }
 
 function factStamp(state, fact) {
   const zone = factDot(fact, state.today);
   const label = lineCheckLabel(fact, state.today);
-  if (!label && zone !== "red") return "";
+  if (!label) return "";
   const open = state.factPop === fact.id;
   const samples = samplesLabel(fact.samples);
   const source = popSource(fact.sourceLabel);

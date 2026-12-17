@@ -1,16 +1,15 @@
 /** Airline card. Reliability and bonuses are separate scores.
  *  Change RATING_SCALE to retune the draft marks. Missing parts stay «мало данных».
- *  A bonus without an https source is not shown. The airline site is linked only when the bonus is exclusive to that site.
+ *  A bonus is shown only with an https source and a check date. The airline site is linked only when the bonus is exclusive to that site.
  */
 
 import { AIRLINE_RECORDS, confirmedSanction, renderSanctionBadge } from "./attention.js";
-import { dotDate, factDot, lineCheckLabel } from "./fact_stamp.js";
+import { factDot, lineCheckLabel } from "./fact_stamp.js";
 import {
-  LOYALTY_CHECKED,
   LOYALTY_PROGRAMS,
   allianceLabel,
+  programFact,
   programLabel,
-  shownTag,
 } from "./loyalty_catalog.js";
 import { renderTicketButton } from "./ticket_link.js";
 import { esc } from "./ui.js";
@@ -86,10 +85,14 @@ function stopoverItems(record) {
   return list.map((item) => ({ ...item, type: item.type || "stopover" }));
 }
 
+function checkedIso(value) {
+  return /^\d{4}-\d{2}-\d{2}/.test(String(value || ""));
+}
+
 function sourcedItems(record) {
   return stopoverItems(record)
     .concat(Array.isArray(record && record.bonuses) ? record.bonuses : [])
-    .filter((item) => httpsUrl(item && item.sourceUrl));
+    .filter((item) => httpsUrl(item && item.sourceUrl) && checkedIso(item && item.checked));
 }
 
 export function rateAirline(record) {
@@ -129,7 +132,7 @@ export function rateAirline(record) {
 
 /** Site link only for an exclusive bonus with an https source. Otherwise the ticket button. */
 export function bonusOffer(item) {
-  if (!item || !httpsUrl(item.sourceUrl)) {
+  if (!item || !httpsUrl(item.sourceUrl) || !checkedIso(item.checked)) {
     return { visible: false, siteUrl: "", tickets: false, viaAviasales: false };
   }
   const exclusive = item.exclusiveSite === true;
@@ -143,7 +146,7 @@ export function bonusOffer(item) {
 
 export function buySource(record) {
   const buy = record && record.buy;
-  if (!buy || !httpsUrl(buy.sourceUrl)) return null;
+  if (!buy || !httpsUrl(buy.sourceUrl) || !checkedIso(buy.checked)) return null;
   return buy;
 }
 
@@ -164,9 +167,9 @@ function stampFor(item) {
     zone: item && item.checked ? "green" : "yellow",
   };
   const label = lineCheckLabel(fact);
-  const text = label || "не сверено";
-  const dot = label ? factDot(fact) : "yellow";
-  return `<p class="ut-ver"><i class="ut-dot ut-dot-${dot}"></i>${esc(text)}</p>`;
+  if (!label) return "";
+  const dot = factDot(fact);
+  return `<p class="ut-ver"><i class="ut-dot ut-dot-${dot}"></i>${esc(label)}</p>`;
 }
 
 function scoreLine(score) {
@@ -210,16 +213,27 @@ function loyaltyHtml(program) {
   if (!program) {
     return `<section class="ut-seg" data-slot="airline-loyalty"><div class="ut-seg-head"><h2>Программа лояльности</h2></div><p>В справочнике нет программы лояльности этой авиакомпании.</p></section>`;
   }
-  const tag = shownTag(program.tag);
-  const tagHtml = tag ? `<p>${esc(tag)}</p>` : "";
-  const dot = program.zone === "green" ? "green" : "yellow";
+  const fact = programFact(program);
+  const label = lineCheckLabel(fact);
+  if (!label) {
+    return `<section class="ut-seg" data-slot="airline-loyalty">
+      <div class="ut-seg-head"><h2>Программа лояльности</h2></div>
+      <p>${esc(program.airline)}</p>
+      <p>мало данных</p>
+    </section>`;
+  }
+  const dot = factDot(fact);
   const meaning = dot === "green" ? "официальный источник" : "неофициальный источник";
+  const link = fact.sourceUrl
+    ? `<p><a href="${esc(fact.sourceUrl)}" data-shell="source-link" data-url="${esc(fact.sourceUrl)}">Сайт программы</a></p>`
+    : "";
   return `<section class="ut-seg" data-slot="airline-loyalty">
     <div class="ut-seg-head"><h2>Программа лояльности</h2></div>
     <p><i class="ut-dot ut-dot-${dot}" title="${meaning}"></i>${esc(programLabel(program.program))}</p>
     <p>Альянс: ${esc(allianceLabel(program.allianceId))}</p>
-    ${tagHtml}
-    <p>Сведения на ${esc(dotDate(LOYALTY_CHECKED))}</p>
+    ${link}
+    <p class="ut-ver"><i class="ut-dot ut-dot-${dot}"></i>${esc(label)}</p>
+    <p>Правила начисления — на сайте программы.</p>
   </section>`;
 }
 
