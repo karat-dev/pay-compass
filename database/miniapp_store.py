@@ -1,4 +1,4 @@
-"""Mini App profile, trip, checklist progress and inaccuracy reports.
+"""Mini App profile, trip, checklist progress, inaccuracy reports and memo feedback.
 
 Production writes go to the existing Supabase project with the service-role key.
 Local runs without that key use a JSON file so the app still works against the
@@ -75,6 +75,34 @@ def trip_row(telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
         "depart_date": fields.get("depart_date"),
         "return_date": fields.get("return_date"),
         "updated_at": _now(),
+    }
+
+
+MEMO_FEEDBACK_CATEGORY = "pdf"
+MEMO_FEEDBACK_TEMPLATE = "v4_branded"
+MEMO_FEEDBACK_MAX_CHARS = 2000
+
+
+def memo_feedback_row(telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "id": str(fields.get("id") or uuid4()),
+        "telegram_id": telegram_id,
+        "category": MEMO_FEEDBACK_CATEGORY,
+        "template_version": MEMO_FEEDBACK_TEMPLATE,
+        "body": fields.get("body") or "",
+        "trip_id": fields.get("trip_id") or None,
+        "country_slug": fields.get("country_slug") or None,
+        "created_at": fields.get("created_at") or _now(),
+    }
+
+
+def public_memo_feedback(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    if not row:
+        return None
+    return {
+        "id": row.get("id"),
+        "category": row.get("category") or MEMO_FEEDBACK_CATEGORY,
+        "template_version": row.get("template_version") or MEMO_FEEDBACK_TEMPLATE,
     }
 
 
@@ -288,10 +316,16 @@ class SupabaseMiniappStore:
         saved = await self.rest.insert("miniapp_fact_reports", row)
         return {"id": saved.get("id") or row["id"], "fact_id": row["fact_id"]}
 
+    async def add_memo_feedback(self, telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
+        row = memo_feedback_row(telegram_id, fields)
+        saved = await self.rest.insert("miniapp_memo_feedback", row)
+        return public_memo_feedback(saved) or public_memo_feedback(row)
+
     async def delete_user(self, telegram_id: int) -> None:
         eq = {"telegram_id": f"eq.{telegram_id}"}
         await self.rest.delete("miniapp_progress", eq)
         await self.rest.delete("miniapp_fact_reports", eq)
+        await self.rest.delete("miniapp_memo_feedback", eq)
         await self.rest.delete("miniapp_trips", eq)
         await self.rest.delete("miniapp_profiles", eq)
 
@@ -303,11 +337,13 @@ class FileMiniappStore:
 
     def _read(self) -> Dict[str, Any]:
         if not self.path.exists():
-            return {"profiles": {}, "trips": {}, "progress": {}, "reports": []}
+            return {"profiles": {}, "trips": {}, "progress": {}, "reports": [], "feedback": []}
         try:
-            return json.loads(self.path.read_text(encoding="utf-8"))
+            data = json.loads(self.path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             raise StoreError("Локальное хранилище повреждено.") from exc
+        data.setdefault("feedback", [])
+        return data
 
     def _write(self, data: Dict[str, Any]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -397,6 +433,14 @@ class FileMiniappStore:
             self._write(data)
         return {"id": row["id"], "fact_id": row["fact_id"]}
 
+    async def add_memo_feedback(self, telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
+        row = memo_feedback_row(telegram_id, fields)
+        with self._lock:
+            data = self._read()
+            data["feedback"].append(row)
+            self._write(data)
+        return public_memo_feedback(row)
+
     async def delete_user(self, telegram_id: int) -> None:
         key = str(telegram_id)
         with self._lock:
@@ -405,11 +449,16 @@ class FileMiniappStore:
             data["trips"].pop(key, None)
             data["progress"].pop(key, None)
             data["reports"] = [row for row in data["reports"] if str(row.get("telegram_id")) != key]
+            data["feedback"] = [row for row in data.get("feedback") or [] if str(row.get("telegram_id")) != key]
             self._write(data)
 
     def raw_reports(self) -> List[Dict[str, Any]]:
         with self._lock:
             return list(self._read()["reports"])
+
+    def raw_feedback(self) -> List[Dict[str, Any]]:
+        with self._lock:
+            return list(self._read().get("feedback") or [])
 
 
 _store: Any = None
