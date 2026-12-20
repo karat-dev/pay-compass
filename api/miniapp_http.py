@@ -19,7 +19,12 @@ from database.miniapp_catalog import (
     known_city_ids,
     known_country_slugs,
 )
-from database.miniapp_store import StoreError, citizenship_value, get_store
+from database.miniapp_store import (
+    MEMO_FEEDBACK_MAX_CHARS,
+    StoreError,
+    citizenship_value,
+    get_store,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +35,7 @@ WRITE_ROUTES = {
     "miniapp/trip",
     "miniapp/progress",
     "miniapp/report",
+    "miniapp/memo-feedback",
     "miniapp/onboarding",
     "miniapp/intro",
     "miniapp/review",
@@ -37,6 +43,7 @@ WRITE_ROUTES = {
     "miniapp/moderation",
 }
 MAX_BODY = 100_000
+MEMO_FEEDBACK_MAX_BODY = 16_000
 
 
 def extract_route(raw_path: str) -> str:
@@ -99,6 +106,37 @@ def _clean_profile(payload: Mapping[str, Any], *, require_complete: bool) -> Dic
         "onboarding_completed": completed,
         "intro_seen": bool(payload.get("intro_seen")),
         "citizenship": citizenship_value(payload),
+    }
+
+
+def _clean_memo_feedback(payload: Mapping[str, Any]) -> Dict[str, Any]:
+    text = payload.get("text")
+    if text is None:
+        text = payload.get("body") or ""
+    if not isinstance(text, str):
+        raise ValueError("Текст отзыва заполнен неверно.")
+    text = text.strip()
+    if len(text) > MEMO_FEEDBACK_MAX_CHARS:
+        raise ValueError("Сократите отзыв до 2000 символов.")
+    trip_id = payload.get("trip_id")
+    if trip_id in (None, ""):
+        trip_id = None
+    elif not isinstance(trip_id, str):
+        raise ValueError("Поездка указана неверно.")
+    else:
+        trip_id = trip_id.strip()[:80] or None
+    country = payload.get("country") or payload.get("country_slug")
+    if country in (None, ""):
+        country_slug = None
+    elif not isinstance(country, str):
+        raise ValueError("Страна указана неверно.")
+    else:
+        slug = country.strip()
+        country_slug = slug if slug in known_country_slugs() else None
+    return {
+        "body": text,
+        "trip_id": trip_id,
+        "country_slug": country_slug,
     }
 
 
@@ -180,6 +218,8 @@ async def _mark_consent(identity: Dict[str, Any], profile: Dict[str, Any]) -> No
 
 
 def _request_limit(route: str) -> int:
+    if route == "miniapp/memo-feedback":
+        return MEMO_FEEDBACK_MAX_BODY
     if route != "miniapp/review":
         return MAX_BODY
     from database.community import need
@@ -316,6 +356,9 @@ async def _handle(
                 "comment": comment,
             })
             return 200, {"report": saved}
+        if route == "miniapp/memo-feedback":
+            saved = await store.add_memo_feedback(telegram_id, _clean_memo_feedback(payload))
+            return 200, {"feedback": saved}
         if route == "miniapp/review":
             from database.community_service import submit_review
 

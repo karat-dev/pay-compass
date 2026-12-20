@@ -60,6 +60,9 @@ export function parseShellRoute(hash) {
   if (head === "pay" && parts[1] === "experience") {
     return { name: "pay-experience", tab: "profile", inner: true, slug: "" };
   }
+  if (head === "trips" && parts[1] === "feedback") {
+    return { name: "trips", tab: "profile", inner: true, slug: "", feedback: true };
+  }
   if (PROFILE_INNER.has(head)) return { name: head, tab: "profile", inner: true, slug: "" };
   if (head === "trip") {
     const sub = parts[1] || "";

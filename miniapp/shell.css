@@ -752,6 +752,21 @@ button.ut-tile {
 }
 .ut-sheet-cancel { background: #f1f3f7; color: var(--ut-ink); }
 .ut-sheet-ok { background: var(--ut-blue); color: #fff; }
+.ut-memo-feedback {
+  display: block;
+  margin: 8px 16px 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.ut-sheet .ut-lab { margin-top: 4px; }
+.ut-memo-feedback-text {
+  min-height: 96px;
+  resize: vertical;
+  font-weight: 500;
+}
+.ut-sheet .ut-hint { margin: 6px 0 12px; }
 
 .ut-ctx { margin: 0 16px 14px; font-size: 13px; color: var(--ut-muted); line-height: 1.4; font-weight: 500; }
 .ut-seg {

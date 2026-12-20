@@ -529,6 +529,60 @@ def test_onboarding_progress_and_report_roundtrip(local_store):
     assert status == 404
 
 
+def test_memo_feedback_roundtrip(local_store):
+    status, saved = dispatch("POST", "miniapp/memo-feedback", json.dumps({
+        "text": "  Карта метро пригодилась, не хватило такси  ",
+        "trip_id": "local-2026-12-01-2026-12-10",
+        "country": "china",
+        "category": "other",
+        "template_version": "old",
+        "passport": "4510",
+    }).encode(), _dev_headers())
+    assert status == 200, saved
+    assert saved["feedback"]["category"] == "pdf"
+    assert saved["feedback"]["template_version"] == "v4_branded"
+    stored = local_store.raw_feedback()
+    assert stored[-1]["telegram_id"] == 1001
+    assert stored[-1]["body"] == "Карта метро пригодилась, не хватило такси"
+    assert stored[-1]["category"] == "pdf"
+    assert stored[-1]["template_version"] == "v4_branded"
+    assert stored[-1]["trip_id"] == "local-2026-12-01-2026-12-10"
+    assert stored[-1]["country_slug"] == "china"
+    assert "passport" not in stored[-1]
+    assert "4510" not in json.dumps(stored[-1])
+
+    status, empty = dispatch("POST", "miniapp/memo-feedback", json.dumps({
+        "text": "   ",
+    }).encode(), _dev_headers())
+    assert status == 200, empty
+    assert local_store.raw_feedback()[-1]["body"] == ""
+
+    status, max_ok = dispatch("POST", "miniapp/memo-feedback", json.dumps({
+        "text": "а" * 2000,
+    }).encode(), _dev_headers())
+    assert status == 200, max_ok
+    assert local_store.raw_feedback()[-1]["body"] == "а" * 2000
+
+    status, too_long = dispatch("POST", "miniapp/memo-feedback", json.dumps({
+        "text": "а" * 2001,
+    }).encode(), _dev_headers())
+    assert status == 400
+    assert "2000" in too_long["error"]
+
+    status, bad = dispatch("POST", "miniapp/memo-feedback", json.dumps({
+        "text": 12,
+    }).encode(), _dev_headers())
+    assert status == 400
+
+    status, huge = dispatch(
+        "POST",
+        "miniapp/memo-feedback",
+        json.dumps({"text": "коротко", "pad": "x" * 17000}).encode(),
+        _dev_headers(),
+    )
+    assert status == 413
+
+
 def test_supabase_store_uses_service_tables():
     class Rest:
         def __init__(self):
@@ -571,6 +625,11 @@ def test_supabase_store_uses_service_tables():
             "return_date": None,
         })
         await store.add_report(7, {"fact_id": "abc", "fact_text": "факт", "comment": ""})
+        await store.add_memo_feedback(7, {
+            "body": "удобно",
+            "trip_id": "trip-1",
+            "country_slug": "china",
+        })
         await store.delete_user(7)
 
     import asyncio
@@ -583,8 +642,14 @@ def test_supabase_store_uses_service_tables():
     assert "first_name" not in stored_profile
     assert ("upsert", "miniapp_trips", "telegram_id") in [tuple(call[:3]) for call in rest.calls]
     assert any(call[1] == "miniapp_fact_reports" for call in rest.calls)
+    feedback_insert = next(call for call in rest.calls if call[0] == "insert" and call[1] == "miniapp_memo_feedback")
+    assert feedback_insert[2]["category"] == "pdf"
+    assert feedback_insert[2]["template_version"] == "v4_branded"
+    assert feedback_insert[2]["body"] == "удобно"
+    assert "passport" not in feedback_insert[2]
     assert {call[1] for call in rest.calls if call[0] == "delete"} == {
         "miniapp_profiles", "miniapp_trips", "miniapp_progress", "miniapp_fact_reports",
+        "miniapp_memo_feedback",
     }
 
 
@@ -639,6 +704,14 @@ def test_partner_links_and_bot_username(monkeypatch):
     assert "primary-token" not in json.dumps(payload)
 
     root = Path(__file__).resolve().parents[1]
+    migration = (root / "supabase" / "migrations" / "20261220000000_memo_feedback.sql").read_text(encoding="utf-8")
+    mirror = (root / "database" / "migrations" / "016_memo_feedback.sql").read_text(encoding="utf-8")
+    for text in (migration, mirror):
+        assert "CREATE TABLE IF NOT EXISTS miniapp_memo_feedback" in text
+        assert "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.miniapp_memo_feedback TO service_role" in text
+        assert "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role" in text
+        assert "TO anon" not in text
+        assert "TO authenticated" not in text
     screens = (root / "miniapp" / "js" / "screens.js").read_text(encoding="utf-8")
     assert "kiwitaxi" not in screens.lower()
     assert "airalo" not in screens.lower()

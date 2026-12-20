@@ -21,13 +21,20 @@ import {
   todayIso,
   toggleNameOrder,
 } from "./profile_flow.js";
-import { applyChecks, assessFlightRows, tripChecks } from "./trip_flow.js";
+import { applyChecks, assessFlightRows, guideSlugFor, tripChecks } from "./trip_flow.js";
 import { backTarget, parseShellRoute, readTripEdit, readTripForm } from "./shell_router.js";
 import { DEMO_TRIP, defaultSettings, formatStay, renderShell } from "./shell_screens.js";
 import { buildMemo } from "./memo_content.js";
 import { buildMemoPdf, loadMemoFont } from "./memo_pdf.js";
-import { downloadPdf, sendMemoPdf } from "./memo_send.js";
+import { downloadPdf, sendMemoFeedback, sendMemoPdf } from "./memo_send.js";
 import { ONBOARDING_KEY } from "./onboarding_stories.js";
+
+function memoTrip(trips) {
+  for (const trip of trips || []) {
+    if (trip.memos && trip.memos[0]) return trip;
+  }
+  return null;
+}
 
 function cloneDemo() {
   return {
@@ -73,6 +80,7 @@ export async function startShell(root) {
     supportOpen: false,
     supportReported: false,
     sheet: "",
+    memoFeedbackDraft: "",
     openPromos: {},
     offerOpen: "",
     offersCountriesOpen: false,
@@ -130,6 +138,9 @@ export async function startShell(root) {
     if (state.route.name === "save" && !Array.isArray(state.saveSections)) {
       state.saveSections = state.route.section ? [state.route.section] : [];
       state.saveTripId = (state.trips[0] && state.trips[0].id) || "";
+    }
+    if (state.route.feedback && memoTrip(state.trips) && state.sheet !== "memo-feedback") {
+      state.sheet = "memo-feedback";
     }
     if (document.documentElement) {
       document.documentElement.dataset.utTheme = state.settings.theme === "Тёмная" ? "dark" : "light";
@@ -263,6 +274,10 @@ export async function startShell(root) {
       draw(false);
       return;
     }
+    if (field.dataset.shellField === "memo-feedback") {
+      state.memoFeedbackDraft = field.value;
+      return;
+    }
     if (field.dataset.shellField === "latin") {
       const next = filterLatinInput(field.value);
       if (next !== field.value) {
@@ -384,6 +399,7 @@ export async function startShell(root) {
     state.supportOpen = false;
     state.supportReported = false;
     state.sheet = "";
+    state.memoFeedbackDraft = "";
     state.flightDraft = null;
     state.flightFocus = null;
     state.factPop = "";
@@ -414,13 +430,22 @@ export async function startShell(root) {
       state.saveSent = null;
       state.savePdf = null;
     }
+    if (arrived.feedback && memoTrip(state.trips)) {
+      state.sheet = "memo-feedback";
+    }
     draw(true);
   });
 
   window.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     if (state.sheet) {
+      const feedbackRoute = Boolean(state.route && state.route.feedback);
       state.sheet = "";
+      state.memoFeedbackDraft = "";
+      if (feedbackRoute) {
+        go("/trips");
+        return;
+      }
       draw(false);
       return;
     }
@@ -690,8 +715,46 @@ export async function startShell(root) {
       return;
     }
     if (action === "sheet-close") {
+      const feedbackRoute = Boolean(state.route && state.route.feedback);
       state.sheet = "";
+      state.memoFeedbackDraft = "";
+      if (feedbackRoute) {
+        go("/trips");
+        return;
+      }
       draw(false);
+      return;
+    }
+    if (action === "memo-feedback") {
+      if (!memoTrip(state.trips)) return;
+      go("/trips/feedback");
+      return;
+    }
+    if (action === "memo-feedback-send") {
+      const trip = memoTrip(state.trips);
+      if (!trip) return;
+      const field = root.querySelector("[data-shell-field='memo-feedback']");
+      const text = field ? field.value : (state.memoFeedbackDraft || "");
+      state.memoFeedbackDraft = text;
+      try {
+        const result = await sendMemoFeedback({
+          text,
+          trip_id: trip.id || "",
+          country: guideSlugFor(trip),
+        });
+        if (!result.saved) {
+          state.notice = result.error || "Не удалось отправить отзыв. Попробуйте ещё раз.";
+          draw(false);
+          return;
+        }
+      } catch {
+        state.notice = "Не удалось отправить отзыв. Попробуйте ещё раз.";
+        draw(false);
+        return;
+      }
+      state.sheet = "";
+      state.memoFeedbackDraft = "";
+      go("/trips", "Спасибо, отзыв отправлен");
       return;
     }
     if (action === "revoke") {
