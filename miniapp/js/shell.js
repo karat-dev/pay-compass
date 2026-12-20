@@ -28,6 +28,8 @@ import { buildMemo } from "./memo_content.js";
 import { buildMemoPdf, loadMemoFont } from "./memo_pdf.js";
 import { downloadPdf, sendMemoFeedback, sendMemoPdf } from "./memo_send.js";
 import { ONBOARDING_KEY } from "./onboarding_stories.js";
+import { pickSubId, rememberSubId, storedSubId } from "./flow.js";
+import { setTicketSubId } from "./ticket_link.js";
 
 function memoTrip(trips) {
   for (const trip of trips || []) {
@@ -54,8 +56,34 @@ function telegram() {
   return (globalThis.Telegram && globalThis.Telegram.WebApp) || null;
 }
 
+function captureSubId() {
+  const tg = telegram();
+  const startParam = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || "";
+  let stored = "";
+  try {
+    stored = storedSubId(globalThis.localStorage);
+  } catch {
+    stored = "";
+  }
+  const subId = pickSubId({
+    startParam,
+    search: globalThis.location && globalThis.location.search,
+    stored,
+  });
+  if (subId) {
+    try {
+      rememberSubId(globalThis.localStorage, subId);
+    } catch {
+      /* the label is optional in private mode */
+    }
+  }
+  setTicketSubId(subId);
+  return subId;
+}
+
 export async function startShell(root) {
   const outside = outsideTelegram();
+  captureSubId();
   const store = createPersonalStore();
   const tripsRaw = await store.read("trips");
   let trips = Array.isArray(tripsRaw) ? tripsRaw : null;

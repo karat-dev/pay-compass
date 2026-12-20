@@ -293,11 +293,23 @@ async def _handle(
     try:
         await _remember_user(identity)
         if route == "miniapp/session":
+            from database.attribution import clean_sub_id, is_screen_payload, persist_sub_id, stored_sub_id
+
             bundle = await store.get_bundle(telegram_id)
             bundle["telegram_id"] = telegram_id
             bundle["intro_seen"] = bool(bundle.get("intro_seen"))
             raw_screen = identity.get("start_param") or payload.get("screen") or ""
-            bundle["screen"] = normalize_screen(raw_screen) if raw_screen else None
+            incoming = clean_sub_id(payload.get("sub_id"))
+            if not incoming and raw_screen and not is_screen_payload(raw_screen):
+                incoming = clean_sub_id(raw_screen)
+            if incoming:
+                bundle["sub_id"] = await persist_sub_id(store, telegram_id, incoming)
+            else:
+                bundle["sub_id"] = bundle.get("sub_id") or await stored_sub_id(store, telegram_id)
+            if raw_screen and is_screen_payload(raw_screen):
+                bundle["screen"] = normalize_screen(raw_screen)
+            else:
+                bundle["screen"] = None
             from database.community_service import author_public
 
             bundle["community"] = author_public(telegram_id)

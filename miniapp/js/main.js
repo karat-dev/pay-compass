@@ -1,4 +1,4 @@
-import { afterPick, backPlan, beginIntroReplay, bootTarget, introExit } from "./flow.js";
+import { afterPick, backPlan, beginIntroReplay, bootTarget, introExit, pickSubId, rememberSubId, storedSubId } from "./flow.js";
 import { render, parseRoute } from "./screens.js";
 import {
   applyTheme,
@@ -1084,6 +1084,21 @@ async function boot() {
   const params = new URLSearchParams(location.search);
   if (!(params.get("preview") && isLocalHost())) {
     shellMode = true;
+    const tg = window.Telegram && window.Telegram.WebApp;
+    const startParam = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || "";
+    const subId = pickSubId({
+      startParam,
+      search: location.search,
+      stored: storedSubId(window.localStorage),
+    });
+    if (subId) rememberSubId(window.localStorage, subId);
+    if (initData()) {
+      try {
+        await postJSON("/api/miniapp/session", subId ? { sub_id: subId } : {});
+      } catch {
+        /* the shell still opens if the session ping fails */
+      }
+    }
     try {
       const { startShell } = await import("./shell.js");
       await startShell(app);

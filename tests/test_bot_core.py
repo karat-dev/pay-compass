@@ -31,6 +31,8 @@ def test_keyboards_structure():
     assert f"{settings.STARS_PRICE_90_DAYS} Stars" in kb_stars.inline_keyboard[0][0].text
 
     from bot.keyboards.menu_kb import get_main_menu_kb
+    from bot.keyboards.miniapp_kb import get_start_keyboard, miniapp_url
+    from database.attribution import attribution_from_start, clean_sub_id, screen_from_payload
     import inspect
     import bot.handlers.stars as stars
 
@@ -40,6 +42,17 @@ def test_keyboards_structure():
     assert "send_invoice" not in source
     assert "activate_subscription" not in source
     assert "ok=False" in source
+
+    assert clean_sub_id("tg_blog") == "tg_blog"
+    assert clean_sub_id("ig_bio") == "ig_bio"
+    assert clean_sub_id("bad label") == ""
+    assert attribution_from_start("/start tg_blog") == "tg_blog"
+    assert attribution_from_start("/start guide_china") == ""
+    assert screen_from_payload("/start guide_china") == "guide_china"
+    assert screen_from_payload("/start tg_blog") == ""
+    assert "sub_id=tg_blog" in miniapp_url(sub_id="tg_blog")
+    start = get_start_keyboard(None, "ig_bio")
+    assert any(item.web_app and "sub_id=ig_bio" in item.web_app.url for row in start.inline_keyboard for item in row)
 
 @pytest.mark.asyncio
 async def test_country_access_stays_open():

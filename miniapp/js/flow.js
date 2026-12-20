@@ -1,5 +1,58 @@
 /** Where to go on launch, after the intro, and how a missing date is labeled. */
 
+export const SUB_ID_KEY = "ut.sub_id";
+export const DEFAULT_PARTNER_SUB_ID = "miniapp_route";
+
+const SCREEN_NAMES = new Set(["trip", "guide", "sos", "profile", "search", "review", "moderation"]);
+
+export function cleanSubId(raw) {
+  const value = String(raw || "").trim();
+  return /^[a-zA-Z0-9_-]{1,64}$/.test(value) ? value : "";
+}
+
+export function isScreenParam(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return false;
+  if (SCREEN_NAMES.has(value)) return true;
+  return value.startsWith("guide_") || value.startsWith("instruction_") || value.startsWith("section_");
+}
+
+export function partnerSubId(raw, fallback = DEFAULT_PARTNER_SUB_ID) {
+  const cleaned = cleanSubId(raw);
+  if (!cleaned) return fallback;
+  const mapped = cleaned.toLowerCase().replace(/-/g, "_");
+  return /^[a-z0-9_]+$/.test(mapped) ? mapped : fallback;
+}
+
+export function pickSubId({ startParam, search, stored } = {}) {
+  const params = new URLSearchParams(typeof search === "string" ? search.replace(/^\?/, "") : "");
+  const fromQuery = cleanSubId(params.get("sub_id"))
+    || (!isScreenParam(params.get("start")) ? cleanSubId(params.get("start")) : "");
+  const named = startParam || params.get("startapp") || params.get("tgWebAppStartParam") || "";
+  const fromStart = !isScreenParam(named) ? cleanSubId(named) : "";
+  return fromQuery || fromStart || cleanSubId(stored) || "";
+}
+
+export function rememberSubId(storage, value) {
+  const cleaned = cleanSubId(value);
+  if (!cleaned || !storage || typeof storage.setItem !== "function") return cleaned;
+  try {
+    storage.setItem(SUB_ID_KEY, cleaned);
+  } catch {
+    /* private mode can block storage */
+  }
+  return cleaned;
+}
+
+export function storedSubId(storage) {
+  if (!storage || typeof storage.getItem !== "function") return "";
+  try {
+    return cleanSubId(storage.getItem(SUB_ID_KEY));
+  } catch {
+    return "";
+  }
+}
+
 export function bootTarget({ introSeen, deepLink, hash }) {
   if (!introSeen) return "/intro";
   const path = typeof hash === "string" && hash.startsWith("#/") ? hash.slice(1) : "";

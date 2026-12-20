@@ -10,11 +10,13 @@ from bot.keyboards.onboarding_kb import (
 )
 from bot.keyboards.menu_kb import get_main_menu_kb
 from bot.keyboards.miniapp_kb import get_start_keyboard
-from bot.notifications import MINIAPP_START_TEXT, ensure_menu_button, screen_from_start
+from bot.notifications import MINIAPP_START_TEXT, ensure_menu_button
 from texts.onboarding import (
     STEP_1_TEXT, STEP_2_TEXT, STEP_3_TEXT, STEP_4_TEXT, STEP_5_TEXT
 )
 from texts.privacy_policy import PRIVACY_POLICY_TEXT
+from database.attribution import attribution_from_start, persist_sub_id, screen_from_payload, stored_sub_id
+from database.miniapp_store import get_store
 from database.repositories.users import UserRepository
 
 logger = logging.getLogger(__name__)
@@ -69,17 +71,35 @@ async def show_step(target_step: int, message_or_cb, state: FSMContext, user_id:
 async def handle_start(message: Message, state: FSMContext):
     """Open the Mini App. Consent and the trip are collected inside it, not via inline buttons."""
     user_id = message.from_user.id
-    screen = screen_from_start(message.text)
+    screen = screen_from_payload(message.text)
+    incoming = attribution_from_start(message.text)
+    sub_id = ""
     try:
-        await UserRepository.log_event(user_id, "/start", {"screen": screen or "trip"})
+        await UserRepository.log_event(
+            user_id,
+            "/start",
+            {"screen": screen or "trip", "sub_id": incoming or None},
+        )
         await UserRepository.get_or_create_user(user_id)
     except Exception as exc:
         logger.warning("start user sync skipped: %s", exc)
     try:
+        store = get_store()
+        if incoming:
+            sub_id = await persist_sub_id(store, user_id, incoming)
+        else:
+            sub_id = await stored_sub_id(store, user_id)
+    except Exception as exc:
+        logger.warning("start sub_id skipped: %s", exc)
+        sub_id = incoming
+    try:
         await state.set_state(MainMenuStates.idle)
     except Exception as exc:
         logger.warning("start state skipped: %s", exc)
-    await message.answer(MINIAPP_START_TEXT, reply_markup=get_start_keyboard(screen or None))
+    await message.answer(
+        MINIAPP_START_TEXT,
+        reply_markup=get_start_keyboard(screen or None, sub_id or None),
+    )
     await ensure_menu_button(message.bot)
 
 

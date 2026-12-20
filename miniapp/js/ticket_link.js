@@ -1,12 +1,23 @@
 /** Partner ticket button for the live shell. Builds links only through searchTicketsUrl. */
 
 import { placeRisk } from "./attention.js";
-import { searchTicketsUrl } from "./flow.js";
+import { DEFAULT_PARTNER_SUB_ID, partnerSubId, searchTicketsUrl } from "./flow.js";
 import { esc } from "./ui.js";
 
 export const TICKET_BUTTON = "Посмотреть билеты";
 export const TICKET_NOTE = "партнёрская ссылка";
-export const TICKET_SUB_ID = "miniapp_route";
+export const TICKET_SUB_ID = DEFAULT_PARTNER_SUB_ID;
+
+let activeSubId = TICKET_SUB_ID;
+
+export function setTicketSubId(value) {
+  activeSubId = partnerSubId(value, TICKET_SUB_ID);
+  return activeSubId;
+}
+
+export function ticketSubId() {
+  return activeSubId || TICKET_SUB_ID;
+}
 
 /** Public Aviasales wrapper. Same fields as config/partners.json. */
 export const TICKET_PARTNER = {
@@ -66,7 +77,7 @@ function ticketUrl(legs) {
   return searchTicketsUrl({
     ...input,
     partner: TICKET_PARTNER,
-    subId: TICKET_SUB_ID,
+    subId: ticketSubId(),
   });
 }
 
@@ -141,7 +152,7 @@ export function partnerSearchUrl(target = "https://www.aviasales.ru/") {
     ["erid", link.erid],
     ["marker", link.marker],
     ["p", link.p],
-    ["sub_id", TICKET_SUB_ID],
+    ["sub_id", ticketSubId()],
     ["trs", link.trs],
     ["u", page],
   ];
