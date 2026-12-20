@@ -1,5 +1,8 @@
 /** Партнёрские акции Travelpayouts. Один источник — массив OFFERS.
- *  Новая акция — вызов offer(id, brand, value, line, details, type, countries, validFrom, until, url, erid).
+ *  Новая акция — вызов offer(id, brand, value, line, details, type, countries, validFrom, until, url, erid, extra).
+ *  extra (необязательно): { code, checkedAt, codeSource }. У выгрузки 14.12.2026 code пустой:
+ *  скидка применяется по ссылке. Строковый код — только из кабинета, с датой сверки.
+ *  Ручные коды живут в promo_overrides.js и не затираются при обновлении OFFERS.
  *  type: hotel | tour | avia | transfer | other. countries: ISO-коды, [] — любая страна.
  *  Даты: YYYY-MM-DD. Запись №1 не включена: срок истёк 30.11.2026.
  */
@@ -7,6 +10,9 @@
 import { esc, ruCount } from "./ui.js";
 import { moscowToday } from "./promo_catalog.js";
 import { guideSlugFor } from "./trip_flow.js";
+import { MANUAL_OFFER_CODES } from "./promo_overrides.js";
+
+export { MANUAL_OFFER_CODES };
 
 export const OFFER_TYPES = [
   { id: "hotel", label: "Отель" },
@@ -177,8 +183,43 @@ export const OFFERS = [
   offer("36", "AirHelp", "−9%", "−9% на подписки TravelPass, до 31.12.2026", "Подписки TravelPass Silver, Gold и Platinum.", "other", [], "2026-11-10", "2026-12-31", "https://airhelp.tpk.lv/WcAvq2S9?erid=2VtzqwZRouh", "2VtzqwZRouh"),
 ];
 
-function offer(id, brand, value, line, details, type, countries, validFrom, until, url, erid) {
-  return { id, brand, value, line, details, type, countries: countries.slice(), validFrom, until, url, erid };
+function offer(id, brand, value, line, details, type, countries, validFrom, until, url, erid, extra) {
+  const row = { id, brand, value, line, details, type, countries: countries.slice(), validFrom, until, url, erid, code: "" };
+  const more = extra && typeof extra === "object" ? extra : {};
+  const code = String(more.code || "").trim();
+  if (code) row.code = code;
+  if (more.checkedAt) row.checkedAt = String(more.checkedAt);
+  if (more.codeSource) row.codeSource = String(more.codeSource);
+  return row;
+}
+
+function overrideRow(overrides, id) {
+  const map = overrides && typeof overrides === "object" ? overrides : MANUAL_OFFER_CODES;
+  const row = map[String(id || "")];
+  return row && typeof row === "object" ? row : null;
+}
+
+/** Подставляет ручной код по offer.id. Остальные поля записи не меняет. */
+export function withOfferCodes(offers, overrides) {
+  return (Array.isArray(offers) ? offers : []).map((item) => {
+    if (!item || typeof item !== "object") return item;
+    const next = { ...item, countries: Array.isArray(item.countries) ? item.countries.slice() : [] };
+    next.code = String(next.code || "").trim();
+    const over = overrideRow(overrides, item.id);
+    if (!over) return next;
+    const code = String(over.code || "").trim();
+    if (!code) return next;
+    next.code = code;
+    if (over.checkedAt) next.checkedAt = String(over.checkedAt);
+    if (over.source) next.codeSource = String(over.source);
+    return next;
+  });
+}
+
+/** Промокод виден только у актуальной акции с непустым code. */
+export function offerVisibleCode(item, today) {
+  if (!item || !offerIsCurrent(item, today || moscowToday())) return "";
+  return String(item.code || "").trim();
 }
 
 function dateOk(value) {
@@ -195,9 +236,9 @@ export function offerIsCurrent(item, today) {
   return true;
 }
 
-export function activeOffers(offers, today) {
+export function activeOffers(offers, today, overrides) {
   const day = today || moscowToday();
-  return (Array.isArray(offers) ? offers : []).filter((item) => offerIsCurrent(item, day));
+  return withOfferCodes(offers, overrides).filter((item) => offerIsCurrent(item, day));
 }
 
 export function tripCountryCodes(trips) {
@@ -226,7 +267,7 @@ export function offersFor(offers, options = {}) {
   const type = options.type || "";
   const country = options.country || "";
   const tripCountries = Array.isArray(options.tripCountries) ? options.tripCountries : [];
-  const live = activeOffers(offers, options.today).filter((item) => !type || item.type === type);
+  const live = activeOffers(offers, options.today, options.overrides).filter((item) => !type || item.type === type);
   const scope = country ? [country] : (tripCountries.length ? tripCountries : null);
   if (!scope) return live.slice().sort(byUntil);
   const specific = [];
@@ -315,6 +356,51 @@ export function countryOfferCount(iso, today, offers = OFFERS) {
   return activeOffers(offers, today).filter((item) => (item.countries || []).includes(iso)).length;
 }
 
+export function bannerOffer(offers, today, overrides) {
+  const day = today || moscowToday();
+  return activeOffers(offers, day, overrides).find((item) => offerVisibleCode(item, day)) || null;
+}
+
+function offerCodeOpen(state, id) {
+  const map = state && state.openOfferCodes;
+  return Boolean(map && map[id]);
+}
+
+function offerCodeBlock(item, today, open, copied) {
+  const code = offerVisibleCode(item, today);
+  if (!code) return "";
+  const id = esc(item.id || "");
+  if (!open) {
+    return `<button type="button" class="ut-promo-btn" data-shell="offer-code" data-id="${id}">Показать промокод</button>`;
+  }
+  const copiedNote = copied ? `<p class="ut-offer-copied">Скопировано</p>` : "";
+  return `<p class="ut-code">${esc(code)}</p>
+      <button type="button" class="ut-promo-btn" data-shell="offer-copy" data-id="${id}" data-code="${esc(code)}">Скопировать</button>
+      ${copiedNote}
+      <button type="button" class="ut-promo-btn ut-offer-hide" data-shell="offer-code" data-id="${id}">Скрыть промокод</button>`;
+}
+
+export function renderHomeOfferBanner(state) {
+  const today = (state && state.today) || moscowToday();
+  const source = Array.isArray(state && state.offers) ? state.offers : OFFERS;
+  const overrides = (state && state.offerCodes) || MANUAL_OFFER_CODES;
+  const item = bannerOffer(source, today, overrides);
+  if (!item) return "";
+  const url = /^https:\/\//i.test(String(item.url || "")) ? String(item.url) : "";
+  const go = url
+    ? `<button type="button" class="ut-promo-btn" data-shell="offer-link" data-url="${esc(url)}">Перейти</button>`
+    : "";
+  const copied = String((state && state.copiedOfferId) || "") === item.id;
+  return `<section class="ut-promo" data-slot="home-offer" data-offer="${esc(item.id)}">
+      <div class="ut-promo-top"><span class="ut-partner">Партнёр</span><button type="button" class="ut-linkish" data-shell="route" data-path="/offers">Все акции ›</button></div>
+      <p class="ut-promo-value">${esc(item.value)}</p>
+      <p class="ut-promo-line">${esc(item.brand)} · ${esc(item.line)}</p>
+      <p class="ut-offer-ad">${esc(advertiserLabel(item.brand, item.erid))}</p>
+      ${offerCodeBlock(item, today, offerCodeOpen(state, item.id), copied)}
+      ${go}
+    </section>`;
+}
+
 export function countryOffersLine(slug, today, offers = OFFERS) {
   const iso = SLUG_ISO[slug] || "";
   if (!iso) return null;
@@ -350,7 +436,9 @@ function selectedCountryOf(route) {
 export function renderOffersBody(state) {
   const route = (state && state.route) || {};
   const today = (state && state.today) || moscowToday();
-  const source = Array.isArray(state && state.offers) ? state.offers : OFFERS;
+  const raw = Array.isArray(state && state.offers) ? state.offers : OFFERS;
+  const overrides = (state && state.offerCodes) || MANUAL_OFFER_CODES;
+  const source = withOfferCodes(raw, overrides);
   const pinned = Boolean(route.slug) && !route.country;
   const selectedCountry = selectedCountryOf(route);
   const selectedType = OFFER_TYPE_IDS.has(route.type) ? route.type : "";
@@ -374,6 +462,7 @@ export function renderOffersBody(state) {
     type: selectedType,
     tripCountries,
     today,
+    overrides,
   });
   const scoped = Boolean(selectedCountry || tripCountries.length);
   const countryToggle = countryView.toggle
@@ -413,6 +502,8 @@ export function renderOffersBody(state) {
     const go = url
       ? `<button type="button" class="ut-promo-btn" data-shell="offer-link" data-url="${esc(url)}">Перейти</button>`
       : "";
+    const copied = String((state && state.copiedOfferId) || "") === item.id;
+    const codeBlock = offerCodeBlock(item, today, offerCodeOpen(state, item.id), copied);
     return `<article class="ut-promo-card ut-offer-card" data-offer="${esc(item.id)}">
       <button type="button" class="ut-offer-hit" data-shell="offer-details" data-id="${esc(item.id)}" aria-expanded="${open ? "true" : "false"}">
         <span class="ut-promo-card-top"><b>${esc(item.brand)}</b><span>${esc(item.value)}</span></span>
@@ -421,6 +512,7 @@ export function renderOffersBody(state) {
       ${broad}
       <p class="ut-offer-ad">${esc(advertiserLabel(item.brand, item.erid))}</p>
       ${details}
+      ${codeBlock}
       ${go}
     </article>`;
   }).join("");
