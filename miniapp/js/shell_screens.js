@@ -1134,7 +1134,10 @@ function renderTrips(state) {
     </button>`;
   }).join("");
   const body = items || `<p class="ut-lead">Пока нет сохранённых поездок. Добавьте направление в разделе «Поездка».</p>`;
-  return `${headerBar("Мои поездки", true)}<div data-slot="trips">${body}</div>`;
+  const feedback = latestMemo(state)
+    ? `<button type="button" class="ut-linkish ut-memo-feedback" data-shell="memo-feedback">Оставить отзыв о памятке</button>`
+    : "";
+  return `${headerBar("Мои поездки", true)}<div data-slot="trips">${body}${feedback}</div>`;
 }
 
 function renderChat(state) {
@@ -1515,6 +1518,21 @@ function renderToast(state) {
 
 function renderSheet(state) {
   if (!state.sheet) return "";
+  if (state.sheet === "memo-feedback") {
+    const draft = typeof state.memoFeedbackDraft === "string" ? state.memoFeedbackDraft : "";
+    return `<div class="ut-dim" data-shell="sheet-close"></div>
+      <div class="ut-sheet" role="dialog" aria-labelledby="ut-sheet-title">
+        <h2 id="ut-sheet-title">Отзыв о памятке</h2>
+        <p>Что было полезно, а чего не хватило? Мы рассматриваем каждый отзыв, чтобы сделать памятку ещё удобнее.</p>
+        <label class="ut-lab" for="ut-memo-feedback">Отзыв, по желанию</label>
+        <textarea id="ut-memo-feedback" class="ut-field ut-memo-feedback-text" name="memo-feedback" maxlength="2000" rows="4" data-shell-field="memo-feedback" placeholder="Можно коротко описать, что пригодилось">${esc(draft)}</textarea>
+        <p class="ut-hint">Не вводите персональные данные, реквизиты карт и номера документов.</p>
+        <div class="ut-sheet-btns">
+          <button type="button" class="ut-sheet-cancel" data-shell="sheet-close">Отмена</button>
+          <button type="button" class="ut-sheet-ok" data-shell="memo-feedback-send">Отправить</button>
+        </div>
+      </div>`;
+  }
   if (state.sheet === "sos") {
     return `<div class="ut-dim" data-shell="sheet-close"></div>
       <div class="ut-sheet" role="dialog" aria-labelledby="ut-sheet-title">

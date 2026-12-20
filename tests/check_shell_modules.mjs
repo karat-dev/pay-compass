@@ -80,6 +80,10 @@ assert.equal(backTarget(parseShellRoute("#/pay")), "/profile");
 assert.equal(backTarget(parseShellRoute("#/guide/china")), "/guide");
 assert.equal(backTarget(parseShellRoute("#/home")), "");
 assert.equal(parseShellRoute("#/unknown").name, "home");
+assert.equal(parseShellRoute("#/trips").name, "trips");
+assert.equal(parseShellRoute("#/trips/feedback").name, "trips");
+assert.equal(parseShellRoute("#/trips/feedback").feedback, true);
+assert.equal(backTarget(parseShellRoute("#/trips/feedback")), "/profile");
 
 assert.equal(formatStay("2026-12-12", "2026-12-20"), "12–20 декабря 2026");
 assert.match(formatStay("2026-12-12", "2027-01-05"), /2026/);
@@ -1632,8 +1636,15 @@ for (const word of ["Сбер", "Тинькофф", "Т-Банк", "Альфа",
 }
 const sendSource = readFileSync(new URL("../miniapp/js/memo_send.js", import.meta.url), "utf8");
 assert.match(sendSource, /\/api\/miniapp\/memo/);
+assert.match(sendSource, /\/api\/miniapp\/memo-feedback/);
 assert.equal(sendSource.includes("passport"), false);
 assert.equal(sendSource.includes("supabase"), false);
+const memoShellSource = readFileSync(new URL("../miniapp/js/shell.js", import.meta.url), "utf8");
+assert.equal(memoShellSource.includes("memo-feedback"), true);
+assert.equal(memoShellSource.includes("Спасибо, отзыв отправлен"), true);
+const saveFn = memoShellSource.slice(memoShellSource.indexOf("async function confirmSave"), memoShellSource.indexOf("async function handle"));
+assert.equal(saveFn.includes("memo-feedback"), false);
+assert.equal(saveFn.includes("Отзыв о памятке"), false);
 
 assert.equal(promoIsCurrent({ until: "2026-11-30" }, "2026-12-14"), false);
 assert.equal(promoIsCurrent({ until: "2026-12-14" }, "2026-12-14"), true);
@@ -1793,12 +1804,38 @@ const tripNoMemo = renderShell(shellState({
 assert.equal(tripNoMemo.includes("Оставить отзыв о памятке"), false);
 assert.equal(tripNoMemo.includes("Пока нет поездок"), false);
 assert.match(tripNoMemo, /Памятка ещё не собрана/);
+const tripsNoMemo = renderShell(shellState({
+  route: parseShellRoute("#/trips"),
+  trips: [DEMO_TRIP],
+}));
+assert.equal(tripsNoMemo.includes("Оставить отзыв о памятке"), false);
+const memoTrip = { ...DEMO_TRIP, memos: [{ title: "Китай", created: "2026-11-01", sections: ["entry"] }] };
 const memoProfile = renderShell(shellState({
   route: parseShellRoute("#/profile"),
-  trips: [{ ...DEMO_TRIP, memos: [{ title: "Китай", created: "2026-11-01", sections: ["entry"] }] }],
+  trips: [memoTrip],
 }));
 assert.match(memoProfile, /Китай · 01\.11\.2026 · прислать свежую версию/);
 assert.match(memoProfile, /Оставить отзыв о памятке/);
+assert.match(memoProfile, /data-path="\/trips"/);
+const memoTrips = renderShell(shellState({
+  route: parseShellRoute("#/trips"),
+  trips: [memoTrip],
+}));
+assert.match(memoTrips, /Оставить отзыв о памятке/);
+assert.match(memoTrips, /data-shell="memo-feedback"/);
+const memoFeedback = renderShell(shellState({
+  route: parseShellRoute("#/trips/feedback"),
+  trips: [memoTrip],
+  sheet: "memo-feedback",
+}));
+assert.match(memoFeedback, /Отзыв о памятке/);
+assert.match(memoFeedback, /Что было полезно, а чего не хватило\? Мы рассматриваем каждый отзыв, чтобы сделать памятку ещё удобнее\./);
+assert.match(memoFeedback, /Не вводите персональные данные, реквизиты карт и номера документов\./);
+assert.match(memoFeedback, /Отправить/);
+assert.match(memoFeedback, /Отмена/);
+assert.match(memoFeedback, /<textarea /);
+assert.equal(memoFeedback.includes("перк"), false);
+assert.equal(memoFeedback.includes("плюшк"), false);
 const memoSettings = renderShell(shellState({
   route: parseShellRoute("#/settings"),
   trips: [{ ...DEMO_TRIP, memos: [{ title: "Китай", created: "01.11.2026", sections: ["entry"] }] }],

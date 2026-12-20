@@ -34,6 +34,12 @@ def test_shell_assets_and_tokens_are_wired():
     assert "--ut-zone-red" in css
     assert "официальный источник" in css
     assert "safe-area-inset-bottom" in css
+    assert "ut-memo-feedback-text" in css
+    screens = (JS / "shell_screens.js").read_text(encoding="utf-8")
+    assert "Отзыв о памятке" in screens
+    assert "Оставить отзыв о памятке" in screens
+    send = (JS / "memo_send.js").read_text(encoding="utf-8")
+    assert "/api/miniapp/memo-feedback" in send
 
     main = (JS / "main.js").read_text(encoding="utf-8")
     assert 'failedTitle = "Не удалось войти"' in main

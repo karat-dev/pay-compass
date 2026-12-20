@@ -1,6 +1,8 @@
 -- Same migration as supabase/migrations/20261220000000_memo_feedback.sql.
 -- Prefer the supabase/migrations copy: GitHub Actions applies that folder.
 
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
 CREATE TABLE IF NOT EXISTS miniapp_memo_feedback (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     telegram_id BIGINT NOT NULL,

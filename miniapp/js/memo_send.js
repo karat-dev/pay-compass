@@ -37,6 +37,37 @@ export async function sendMemoPdf(bytes) {
   return { delivered: true, reason: "chat" };
 }
 
+function feedbackInitData() {
+  const initData = telegramInitData();
+  if (initData) return initData;
+  const host = globalThis.location && globalThis.location.hostname;
+  if (host === "localhost" || host === "127.0.0.1") return "dev:1001";
+  return "";
+}
+
+export async function sendMemoFeedback(payload) {
+  const initData = feedbackInitData();
+  if (!initData) return { saved: false, error: "Откройте приложение из Telegram, чтобы отправить отзыв." };
+  const response = await fetch("/api/miniapp/memo-feedback", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Telegram-Init-Data": initData,
+    },
+    body: JSON.stringify(payload || {}),
+  });
+  let body = {};
+  try {
+    body = await response.json();
+  } catch {
+    body = {};
+  }
+  if (!response.ok) {
+    return { saved: false, error: body.error || "Не удалось отправить отзыв. Попробуйте ещё раз." };
+  }
+  return { saved: true };
+}
+
 export function downloadPdf(bytes, filename) {
   const blob = new Blob([bytes], { type: "application/pdf" });
   const url = URL.createObjectURL(blob);

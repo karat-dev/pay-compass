@@ -2,6 +2,8 @@
 -- Prefer this supabase/migrations copy: GitHub Actions applies that folder.
 -- The browser never reads this table with the anon key. The API uses the service role.
 
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
 CREATE TABLE IF NOT EXISTS miniapp_memo_feedback (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     telegram_id BIGINT NOT NULL,
