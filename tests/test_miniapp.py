@@ -253,6 +253,32 @@ def test_signed_session_rejects_dev_login(local_store, monkeypatch):
     assert "first_name" not in dumped
 
 
+def test_session_keeps_campaign_sub_id(local_store):
+    status, session = dispatch(
+        "POST",
+        "miniapp/session",
+        json.dumps({"sub_id": "tg_blog"}).encode(),
+        _dev_headers(),
+    )
+    assert status == 200, session
+    assert session["sub_id"] == "tg_blog"
+    stored = json.loads(local_store.path.read_text(encoding="utf-8"))
+    assert stored["sub_ids"]["1001"] == "tg_blog"
+
+    status, again = dispatch("POST", "miniapp/session", b"{}", _dev_headers())
+    assert status == 200
+    assert again["sub_id"] == "tg_blog"
+
+    status, rejected = dispatch(
+        "POST",
+        "miniapp/session",
+        json.dumps({"sub_id": "bad label"}).encode(),
+        _dev_headers(),
+    )
+    assert status == 200
+    assert rejected["sub_id"] == "tg_blog"
+
+
 def test_intro_flag_is_once_and_date_stays_empty(local_store):
     status, session = dispatch("POST", "miniapp/session", b"{}", _dev_headers())
     assert status == 200
@@ -343,6 +369,17 @@ assert(!chinaInner.includes("marker"), "no marker inside u");
 assert(!chinaUrl.includes("HKG"), "china link is not hong kong");
 assert(searchTicketsUrl({ origin: "MOW", destination: "", depart: "2026-10-31", partner, subId: "miniapp_route" }) === "", "hide a link we cannot build");
 assert(searchTicketsUrl({ origin: "MOW", destination: "BJS", depart: "2026-10-31", partner, subId: "MiniApp" }) === "", "sub_id charset");
+import { cleanSubId, partnerSubId, pickSubId } from "./miniapp/js/flow.js";
+assert(cleanSubId("tg_blog") === "tg_blog", "keep campaign tag");
+assert(cleanSubId("bad label") === "", "reject spaces");
+assert(pickSubId({ startParam: "ig_bio", search: "", stored: "" }) === "ig_bio", "start_param");
+assert(pickSubId({ startParam: "guide_china", search: "?sub_id=landing", stored: "" }) === "landing", "query wins");
+assert(pickSubId({ startParam: "", search: "?start=tg_blog", stored: "old" }) === "tg_blog", "start query");
+assert(pickSubId({ startParam: "guide_china", search: "", stored: "ig_bio" }) === "ig_bio", "screen is not a tag");
+assert(partnerSubId("ig-bio") === "ig_bio", "partner charset");
+assert(partnerSubId("") === "miniapp_route", "default partner tag");
+const tagged = searchTicketsUrl({ origin: "MOW", destination: "BJS", depart: "2026-10-31", partner, subId: partnerSubId("tg_blog") });
+assert(tagged.includes("sub_id=tg_blog") && tagged.includes("marker=765617") && tagged.includes("trs=563800"), tagged);
 const hkgUrl = ticketsUrl(hkg, "2026-11-12");
 assert(hkgUrl.includes("MOW1211HKG1") && hkgUrl.includes("marker=765617"), hkgUrl);
 assert(!new URL(hkgUrl).searchParams.get("u").includes("marker"), "filled date keeps marker out of u");
@@ -430,6 +467,8 @@ def test_screen_names_and_vercel_path():
     assert "Открыть приложение" in labels
     assert any(item.web_app and "startapp=guide_china" in item.web_app.url for row in start.inline_keyboard for item in row)
     assert any(item.callback_data == "onboarding_show_privacy" for row in start.inline_keyboard for item in row)
+    tagged = get_start_keyboard(None, "tg_blog")
+    assert any(item.web_app and "sub_id=tg_blog" in item.web_app.url for row in tagged.inline_keyboard for item in row)
 
 
 @pytest.fixture
@@ -725,6 +764,10 @@ def test_partner_links_and_bot_username(monkeypatch):
     landing = (root / "landing" / "index.html").read_text(encoding="utf-8")
     assert "smarttttravel" not in landing
     assert "TravelPaymentsGuideBot" not in landing
+    assert 'params.get("sub_id")' in landing
+    assert 'params.get("utm_source")' in landing
+    assert "?start=${encodeURIComponent(start)}" in landing
+    assert 'return "landing"' in landing or '|| "landing"' in landing
     example = (root / ".env.example").read_text(encoding="utf-8")
     assert "BOT_USERNAME=" in example
 

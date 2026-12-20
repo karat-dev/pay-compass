@@ -625,15 +625,26 @@
   </footer>
 
 <script>
+  function cleanLandingSubId(raw) {
+    const value = String(raw || "").trim();
+    return /^[a-zA-Z0-9_-]{1,64}$/.test(value) ? value : "";
+  }
+  function landingStartPayload() {
+    const params = new URLSearchParams(window.location.search);
+    return cleanLandingSubId(params.get("sub_id"))
+      || cleanLandingSubId(params.get("start"))
+      || cleanLandingSubId(params.get("utm_source"))
+      || "landing";
+  }
   window.paintBotLinks = function paintBotLinks() {
     const name = window.__botUsername || "";
+    const start = landingStartPayload();
     document.querySelectorAll("[data-bot-link]").forEach((el) => {
-      const text = el.getAttribute("data-bot-text") || "";
       if (!name) {
         el.setAttribute("href", "#");
         return;
       }
-      el.setAttribute("href", text ? `https://t.me/${name}?text=${encodeURIComponent(text)}` : `https://t.me/${name}`);
+      el.setAttribute("href", `https://t.me/${name}?start=${encodeURIComponent(start)}`);
     });
     document.querySelectorAll("[data-bot-mention]").forEach((el) => {
       if (name) el.textContent = `@${name}`;

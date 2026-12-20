@@ -258,7 +258,36 @@ class SupabaseMiniappStore:
             "trip": public_trip(trips[0] if trips else None),
             "progress": public_progress(progress),
             "intro_seen": bool(profile and profile.get("intro_seen")),
+            "sub_id": await self.read_sub_id(telegram_id),
         }
+
+    async def read_sub_id(self, telegram_id: int) -> str:
+        from database.attribution import clean_sub_id, _state_data
+
+        rows = await self.rest.select("user_states", {"user_id": f"eq.{telegram_id}"})
+        if not rows:
+            return ""
+        return clean_sub_id(_state_data(rows[0].get("data")).get("sub_id"))
+
+    async def save_sub_id(self, telegram_id: int, sub_id: str) -> str:
+        from database.attribution import _state_data, clean_sub_id
+
+        cleaned = clean_sub_id(sub_id)
+        if not cleaned:
+            return await self.read_sub_id(telegram_id)
+        rows = await self.rest.select("user_states", {"user_id": f"eq.{telegram_id}"})
+        current = rows[0] if rows else {}
+        data = _state_data(current.get("data"))
+        data["sub_id"] = cleaned
+        row = {
+            "user_id": telegram_id,
+            "data": data,
+            "updated_at": _now(),
+        }
+        if current.get("state") is not None:
+            row["state"] = current.get("state")
+        await self.rest.upsert("user_states", row, "user_id")
+        return cleaned
 
     async def save_profile(self, telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
         fields = dict(fields)
@@ -337,12 +366,13 @@ class FileMiniappStore:
 
     def _read(self) -> Dict[str, Any]:
         if not self.path.exists():
-            return {"profiles": {}, "trips": {}, "progress": {}, "reports": [], "feedback": []}
+            return {"profiles": {}, "trips": {}, "progress": {}, "reports": [], "feedback": [], "sub_ids": {}}
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             raise StoreError("Локальное хранилище повреждено.") from exc
         data.setdefault("feedback", [])
+        data.setdefault("sub_ids", {})
         return data
 
     def _write(self, data: Dict[str, Any]) -> None:
@@ -359,7 +389,29 @@ class FileMiniappStore:
             "trip": public_trip(data["trips"].get(key)),
             "progress": public_progress(list((data["progress"].get(key) or {}).values())),
             "intro_seen": bool(profile and profile.get("intro_seen")),
+            "sub_id": await self.read_sub_id(telegram_id),
         }
+
+    async def read_sub_id(self, telegram_id: int) -> str:
+        from database.attribution import clean_sub_id
+
+        key = str(telegram_id)
+        with self._lock:
+            data = self._read()
+        return clean_sub_id((data.get("sub_ids") or {}).get(key))
+
+    async def save_sub_id(self, telegram_id: int, sub_id: str) -> str:
+        from database.attribution import clean_sub_id
+
+        cleaned = clean_sub_id(sub_id)
+        if not cleaned:
+            return await self.read_sub_id(telegram_id)
+        key = str(telegram_id)
+        with self._lock:
+            data = self._read()
+            data.setdefault("sub_ids", {})[key] = cleaned
+            self._write(data)
+        return cleaned
 
     async def save_profile(self, telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
         fields = dict(fields)
@@ -448,6 +500,7 @@ class FileMiniappStore:
             data["profiles"].pop(key, None)
             data["trips"].pop(key, None)
             data["progress"].pop(key, None)
+            data.setdefault("sub_ids", {}).pop(key, None)
             data["reports"] = [row for row in data["reports"] if str(row.get("telegram_id")) != key]
             data["feedback"] = [row for row in data.get("feedback") or [] if str(row.get("telegram_id")) != key]
             self._write(data)

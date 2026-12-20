@@ -52,6 +52,8 @@ import { GATHERING_COUNTRY_TEXT } from "../miniapp/js/gathering.js";
 import { filterPromos, promoIsCurrent, promoStamp, renderHomePromo, PROMOS } from "../miniapp/js/promo_catalog.js";
 import { countryCover, countryHasFacts, hubTiles, sectionStamp } from "../miniapp/js/country_hub.js";
 import { parseShellRoute, backTarget, readTripForm, readTripEdit } from "../miniapp/js/shell_router.js";
+import { cleanSubId, partnerSubId, pickSubId } from "../miniapp/js/flow.js";
+import { partnerSearchUrl, setTicketSubId, ticketVariants } from "../miniapp/js/ticket_link.js";
 import { renderShell, shellState, formatStay, DEMO_TRIP } from "../miniapp/js/shell_screens.js";
 import { renderTransportCard } from "../miniapp/js/transport_screens.js";
 import {
@@ -1869,5 +1871,28 @@ assert.match(renderStories({ stories: 2, storyConsent: false }), /Пример �
 assert.match(renderStories({ stories: 3, storyConsent: false }), /Дата сверки в примере: 02\.11\.2026/);
 assert.match(renderStories({ stories: 3, storyConsent: false }), /Видно, когда проверяли данные/);
 assert.match(renderStories({ stories: 5, storyConsent: false }), /Источники и даты сверки/);
+
+assert.equal(cleanSubId("tg_blog"), "tg_blog");
+assert.equal(cleanSubId("bad label"), "");
+assert.equal(pickSubId({ startParam: "ig_bio", search: "", stored: "" }), "ig_bio");
+assert.equal(pickSubId({ startParam: "guide_china", search: "?sub_id=landing_china", stored: "" }), "landing_china");
+assert.equal(pickSubId({ startParam: "", search: "?utm_source=ig", stored: "" }), "");
+assert.equal(pickSubId({ startParam: "", search: "?start=tg_post1", stored: "old" }), "tg_post1");
+assert.equal(partnerSubId("ig-bio"), "ig_bio");
+assert.equal(setTicketSubId("tg_blog"), "tg_blog");
+const taggedSearch = partnerSearchUrl();
+assert.match(taggedSearch, /sub_id=tg_blog/);
+assert.match(taggedSearch, /marker=765617/);
+assert.match(taggedSearch, /trs=563800/);
+const taggedTrip = ticketVariants(DEMO_TRIP);
+assert.equal(taggedTrip.length > 0, true);
+assert.match(taggedTrip[0].url, /sub_id=tg_blog/);
+assert.equal(setTicketSubId(""), "miniapp_route");
+assert.match(partnerSearchUrl(), /sub_id=miniapp_route/);
+const landing = readFileSync(new URL("../landing/index.html", import.meta.url), "utf8");
+assert.match(landing, /\?start=\$\{encodeURIComponent\(start\)\}/);
+assert.match(landing, /utm_source/);
+assert.match(landing, /cleanLandingSubId/);
+assert.equal(landing.includes("?text="), false);
 
 console.log("shell modules ok");

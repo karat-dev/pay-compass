@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
 
+from database.attribution import clean_sub_id, partner_sub_id
 from database.partners import aviasales_partner_url, load_partner_config
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,6 +62,24 @@ def test_date_placeholder_is_encoded_inside_u():
 def test_sub_id_is_a_short_label():
     with pytest.raises(ValueError):
         aviasales_partner_url("https://www.aviasales.ru/search/MOWBJS1", sub_id="Mini App")
+
+
+def test_campaign_label_maps_into_partner_sub_id():
+    assert clean_sub_id("tg_blog") == "tg_blog"
+    assert clean_sub_id("ig-bio") == "ig-bio"
+    assert clean_sub_id("landing china") == ""
+    assert clean_sub_id("a" * 65) == ""
+    assert partner_sub_id("tg_blog") == "tg_blog"
+    assert partner_sub_id("ig-bio") == "ig_bio"
+    assert partner_sub_id("") == "miniapp_route"
+    url = aviasales_partner_url(
+        "https://www.aviasales.ru/search/MOW3110BJS1",
+        sub_id=partner_sub_id("tg_blog"),
+    )
+    query = parse_qs(urlsplit(url).query)
+    assert query["marker"] == ["765617"]
+    assert query["trs"] == ["563800"]
+    assert query["sub_id"] == ["tg_blog"]
 
 
 def test_search_template_lives_in_config_without_a_marker():
