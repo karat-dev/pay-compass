@@ -67,6 +67,23 @@ def test_shell_scripts_parse_and_cover_routes():
         text=True,
     )
     assert offers.returncode == 0, offers.stderr or offers.stdout
+    promo_js = (JS / "promo_offers.js").read_text(encoding="utf-8")
+    overrides_js = (JS / "promo_overrides.js").read_text(encoding="utf-8")
+    shell_js = (JS / "shell.js").read_text(encoding="utf-8")
+    assert "SHARJAH26" not in promo_js
+    assert "SHARJAH26" not in overrides_js
+    assert "MANUAL_OFFER_CODES = {}" in overrides_js
+    assert "Показать промокод" in promo_js
+    assert "offer-copy" in shell_js
+    assert "navigator.clipboard.writeText" in shell_js
+    validator = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "validate_travelpayouts_offers.py"), "--today", "2026-12-20"],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert validator.returncode == 0, validator.stderr or validator.stdout
     attention = subprocess.run(
         ["node", str(ROOT / "tests" / "check_attention.mjs")],
         cwd=ROOT,

@@ -49,7 +49,7 @@ import { gatheringCard, gatheringCountryCard } from "./gathering.js";
 import { esc } from "./ui.js";
 import { renderStories, STORY_DOCS } from "./onboarding_stories.js";
 import { renderHomePromo, renderPromo } from "./promo_catalog.js";
-import { renderCountryOffersLine, renderOffersBody } from "./promo_offers.js";
+import { renderCountryOffersLine, renderHomeOfferBanner, renderOffersBody } from "./promo_offers.js";
 import {
   countryCover,
   countryHasFacts,
@@ -217,6 +217,8 @@ export function shellState(extra = {}) {
     supportReported: false,
     sheet: "",
     openPromos: {},
+    openOfferCodes: {},
+    copiedOfferId: "",
     payGroup: "system",
     payFilter: "all",
     paySort: "added",
@@ -347,6 +349,7 @@ function renderHome(state) {
     </section>`;
   return `${headerHome(state)}
     ${searchField("Страна, город или тема: Alipay, eSIM…", query)}
+    ${renderHomeOfferBanner(state)}
     ${renderHomePromo(state)}
     <div data-slot="home-trip">${tripHtml}</div>
     <div class="ut-section-head"><b>Популярные страны и территории</b><button type="button" class="ut-linkish" data-shell="route" data-path="/guide">Все ›</button></div>

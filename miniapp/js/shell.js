@@ -110,6 +110,8 @@ export async function startShell(root) {
     sheet: "",
     memoFeedbackDraft: "",
     openPromos: {},
+    openOfferCodes: {},
+    copiedOfferId: "",
     offerOpen: "",
     offersCountriesOpen: false,
     payGroup: "system",
@@ -537,6 +539,33 @@ export async function startShell(root) {
     }
     state.notice = value ? "Скопировано на этом устройстве." : "Нечего копировать.";
     draw(false);
+  }
+
+  async function copyOfferCode(code) {
+    const value = String(code || "");
+    if (!value) return false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(value);
+        return true;
+      }
+    } catch {
+      /* fallback below */
+    }
+    try {
+      const area = document.createElement("textarea");
+      area.value = value;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.left = "-9999px";
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(area);
+      return Boolean(ok);
+    } catch {
+      return false;
+    }
   }
 
   function savePassport(form) {
@@ -1155,6 +1184,24 @@ export async function startShell(root) {
     if (action === "offer-details") {
       const id = el.dataset.id || "";
       state.offerOpen = state.offerOpen === id ? "" : id;
+      draw(false);
+      return;
+    }
+    if (action === "offer-code") {
+      const id = el.dataset.id || "";
+      const open = { ...(state.openOfferCodes || {}) };
+      if (id) open[id] = !open[id];
+      state.openOfferCodes = open;
+      if (!open[id]) state.copiedOfferId = "";
+      draw(false);
+      return;
+    }
+    if (action === "offer-copy") {
+      const id = el.dataset.id || "";
+      const code = String(el.dataset.code || "").trim();
+      if (!id || !code) return;
+      await copyOfferCode(code);
+      state.copiedOfferId = id;
       draw(false);
       return;
     }

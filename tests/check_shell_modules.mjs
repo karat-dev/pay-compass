@@ -1673,6 +1673,77 @@ assert.equal(homeBanner.includes("не сверено"), false);
 assert.equal(homeBanner.includes("1 500"), false);
 assert.equal(homeBanner.includes("SHARJAH26"), false);
 assert.equal(homeBanner.includes("Яндекс Путешествия"), false);
+assert.equal(homeBanner.includes("Показать промокод"), false);
+assert.equal(homeBanner.includes("home-offer"), false);
+const offersLive = renderShell(shellState({
+  route: parseShellRoute("#/offers"),
+  today: "2026-12-13",
+}));
+assert.equal(offersLive.includes("Показать промокод"), false);
+assert.match(offersLive, /Перейти/);
+assert.equal(offersLive.includes("SHARJAH26"), false);
+const codedOffer = {
+  id: "cc",
+  brand: "Тест",
+  value: "−1 ₽",
+  line: "тест",
+  details: "условия",
+  type: "hotel",
+  countries: [],
+  validFrom: "2026-01-01",
+  until: "2026-12-31",
+  url: "https://example.com/x?erid=XYZ",
+  erid: "XYZ",
+  code: "CABINET1",
+};
+const codedOffers = renderShell(shellState({
+  route: parseShellRoute("#/offers"),
+  today: "2026-12-13",
+  offers: [codedOffer],
+}));
+assert.match(codedOffers, /Показать промокод/);
+assert.equal(codedOffers.includes("CABINET1"), false);
+const codedOpen = renderShell(shellState({
+  route: parseShellRoute("#/offers"),
+  today: "2026-12-13",
+  offers: [codedOffer],
+  openOfferCodes: { cc: true },
+}));
+assert.match(codedOpen, /CABINET1/);
+assert.match(codedOpen, /Скопировать/);
+assert.match(codedOpen, /Скрыть промокод/);
+const codedCopied = renderShell(shellState({
+  route: parseShellRoute("#/offers"),
+  today: "2026-12-13",
+  offers: [codedOffer],
+  openOfferCodes: { cc: true },
+  copiedOfferId: "cc",
+}));
+assert.match(codedCopied, /Скопировано/);
+const expiredCodedOffers = renderShell(shellState({
+  route: parseShellRoute("#/offers"),
+  today: "2026-12-13",
+  offers: [{ ...codedOffer, id: "oldc", until: "2026-11-30", brand: "Старый код" }],
+}));
+assert.equal(expiredCodedOffers.includes("Старый код"), false);
+assert.equal(expiredCodedOffers.includes("CABINET1"), false);
+assert.equal(expiredCodedOffers.includes("Показать промокод"), false);
+const overrideOffers = renderShell(shellState({
+  route: parseShellRoute("#/offers"),
+  today: "2026-12-13",
+  offers: [{ ...codedOffer, code: "" }],
+  offerCodes: { cc: { code: "MANUALCC", checkedAt: "2026-12-14", source: "ручной ввод" } },
+}));
+assert.match(overrideOffers, /Показать промокод/);
+assert.match(overrideOffers, /Тест/);
+const offersSource = readFileSync(new URL("../miniapp/js/promo_offers.js", import.meta.url), "utf8");
+const overridesSource = readFileSync(new URL("../miniapp/js/promo_overrides.js", import.meta.url), "utf8");
+assert.equal(offersSource.includes("SHARJAH26"), false);
+assert.equal(overridesSource.includes("SHARJAH26"), false);
+assert.match(overridesSource, /MANUAL_OFFER_CODES = \{\}/);
+assert.match(shellSource, /offer-copy/);
+assert.match(shellSource, /clipboard\.writeText/);
+assert.match(shellSource, /execCommand\("copy"\)/);
 assert.equal(homeBanner.includes("сверено 01.11.2026"), false);
 assert.equal(homeBanner.includes("до 30 ноября 2026"), false);
 const homeCode = renderShell(shellState({

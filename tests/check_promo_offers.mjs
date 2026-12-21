@@ -3,17 +3,22 @@ import { backTarget, parseShellRoute } from "../miniapp/js/shell_router.js";
 import { DEMO_TRIP, renderShell, shellState } from "../miniapp/js/shell_screens.js";
 import {
   ADVERTISERS,
+  MANUAL_OFFER_CODES,
   OFFERS,
   activeOffers,
   advertiserLabel,
+  bannerOffer,
   countryChipCodes,
   countryChoices,
   countryOffersLine,
+  offerVisibleCode,
   offersCountPhrase,
   offersFor,
   tripCountryCodes,
   typeChoices,
+  withOfferCodes,
 } from "../miniapp/js/promo_offers.js";
+import { readFileSync } from "node:fs";
 
 const DAY = "2026-12-13";
 
@@ -46,6 +51,16 @@ for (const item of OFFERS) {
   assert.equal(item.until >= item.validFrom, true);
   assert.match(item.url, /^https:\/\//);
   assert.equal(item.url.includes(`erid=${item.erid}`), true);
+  assert.equal(String(item.code || ""), "");
+}
+assert.deepEqual(MANUAL_OFFER_CODES, {});
+assert.equal(JSON.stringify(OFFERS).includes("SHARJAH26"), false);
+assert.equal(readFileSync(new URL("../miniapp/js/promo_offers.js", import.meta.url), "utf8").includes("SHARJAH26"), false);
+assert.equal(readFileSync(new URL("../miniapp/js/promo_overrides.js", import.meta.url), "utf8").includes("SHARJAH26"), false);
+assert.equal(allHasShowCode(screen("#/offers")), false);
+
+function allHasShowCode(html) {
+  return html.includes("Показать промокод");
 }
 assert.equal(OFFERS.find((item) => item.id === "04").countries.includes("JP"), true);
 assert.equal(OFFERS.find((item) => item.id === "04").countries.includes("CN"), true);
@@ -328,3 +343,74 @@ const pinned = screen("#/guide/china/offers/hotel");
 assert.match(pinned, /data-path="\/guide\/china\/offers" aria-pressed="true"/);
 assert.equal(offerIds(pinned).includes("04"), true);
 assert.equal(offerIds(pinned).includes("24"), false);
+
+const livePlain = {
+  id: "zz",
+  brand: "Чужой бренд",
+  value: "−1 ₽",
+  line: "тест",
+  details: "тест",
+  type: "hotel",
+  countries: [],
+  validFrom: "2026-01-01",
+  until: "2026-12-31",
+  url: "https://example.com/x?erid=XYZ",
+  erid: "XYZ",
+  code: "",
+};
+assert.equal(screen("#/offers", { offers: [livePlain] }).includes("Показать промокод"), false);
+assert.match(screen("#/offers", { offers: [livePlain] }), /Перейти/);
+
+const coded = { ...livePlain, id: "cc", code: "CABINET1", checkedAt: "2026-12-14", codeSource: "кабинет Travelpayouts" };
+assert.equal(offerVisibleCode(coded, DAY), "CABINET1");
+const codedClosed = screen("#/offers", { offers: [coded] });
+assert.match(codedClosed, /Показать промокод/);
+assert.equal(codedClosed.includes("CABINET1"), false);
+assert.match(codedClosed, /Перейти/);
+const codedOpen = screen("#/offers", { offers: [coded], openOfferCodes: { cc: true } });
+assert.match(codedOpen, /CABINET1/);
+assert.match(codedOpen, /Скопировать/);
+assert.match(codedOpen, /Скрыть промокод/);
+assert.equal(codedOpen.includes("Показать промокод"), false);
+const codedCopied = screen("#/offers", { offers: [coded], openOfferCodes: { cc: true }, copiedOfferId: "cc" });
+assert.match(codedCopied, /Скопировано/);
+
+const overridden = withOfferCodes(
+  [{ ...livePlain, id: "05", brand: "Яндекс Путешествия", line: "линия", details: "условия" }],
+  { "05": { code: "MANUAL05", checkedAt: "2026-12-14", source: "ручной ввод, кабинет Travelpayouts" } },
+);
+assert.equal(overridden[0].code, "MANUAL05");
+assert.equal(overridden[0].brand, "Яндекс Путешествия");
+assert.equal(overridden[0].line, "линия");
+assert.equal(overridden[0].details, "условия");
+assert.equal(overridden[0].erid, "XYZ");
+assert.equal(overridden[0].url, livePlain.url);
+const overrideHtml = screen("#/offers", {
+  offers: [{ ...livePlain, id: "05", brand: "Яндекс Путешествия" }],
+  offerCodes: { "05": { code: "MANUAL05", checkedAt: "2026-12-14", source: "ручной ввод, кабинет Travelpayouts" } },
+});
+assert.match(overrideHtml, /Показать промокод/);
+assert.match(overrideHtml, /Яндекс Путешествия/);
+
+const expiredCoded = {
+  ...coded,
+  id: "oldc",
+  brand: "Старый код",
+  until: "2026-11-30",
+};
+assert.equal(offerVisibleCode(expiredCoded, DAY), "");
+assert.equal(activeOffers([expiredCoded], DAY).length, 0);
+assert.equal(bannerOffer([expiredCoded], DAY), null);
+const expiredList = screen("#/offers", { offers: [expiredCoded] });
+assert.equal(expiredList.includes("Старый код"), false);
+assert.equal(expiredList.includes("Показать промокод"), false);
+assert.equal(expiredList.includes("CABINET1"), false);
+const expiredHome = screen("#/home", { offers: [expiredCoded] });
+assert.equal(expiredHome.includes("home-offer"), false);
+assert.equal(expiredHome.includes("CABINET1"), false);
+assert.equal(expiredHome.includes("Старый код"), false);
+const liveHome = screen("#/home", { offers: [coded] });
+assert.match(liveHome, /data-slot="home-offer"/);
+assert.match(liveHome, /Показать промокод/);
+assert.equal(screen("#/home").includes("home-offer"), false);
+assert.equal(screen("#/offers").includes("SHARJAH26"), false);
