@@ -1,7 +1,10 @@
 import { LIVE_PAYMENT } from "./live_country_catalogs.js";
 
 /** Payment facts for the Mini App. China block stays in step with database/data/countries.json.
- *  Public copy names a payment system and an issuing country only — never a bank.
+ *  General rules stay aggregated as issuing country + payment system.
+ *  Bank-specific methods, QR wallets, ATMs and local card openings may name verified banks
+ *  in a dry factual style when the fact has an https source and a check date.
+ *  Russian card issuance/maintenance fees, ratings, CTAs and sales landings stay out.
  */
 
 const COUNTRY_ROWS = `
@@ -116,15 +119,15 @@ export const PAYMENT_SYSTEMS = {
 export const CARD_SYSTEMS = ["visa", "mastercard", "mir", "unionpay", "other"];
 export const APP_SYSTEMS = ["alipay", "wechat", "other"];
 
-/** Checked date of the China payment facts in countries.json (2026-10-13). */
-export const PAYMENT_CHECKED = "2026-12-03";
+/** Checked date of the China payment facts in countries.json. */
+export const PAYMENT_CHECKED = "2026-12-23";
 
 export const CHINA_RULES = [
   {
     system: "unionpay",
     kind: "card",
     issuer: "RU",
-    channels: { shops: "partial", online: "unverified", atm: "partial" },
+    channels: { shops: "unverified", online: "unverified", atm: "partial" },
   },
   {
     system: "alipay",
@@ -152,19 +155,62 @@ export const CHINA_GUIDE = {
   disclaimer: "Имеющиеся сведения не гарантируют приём везде и не проверяют конкретную карту или банк.",
 };
 
-/** Public China payment lines. Bank names and bank-site URLs stay out. */
+/** Public China payment lines. Kept in step with deriveChinaPayment(countries.json). */
 export const CHINA_LINES = [
   {
-    id: "pay:2_pay_on_site:509f4381",
-    text: "«Мир» в этой стране не работает.",
+    id: "pay:2_pay_on_site:eb44ada3",
+    text: "ВТБ Онлайн: оплата по QR-коду с рублёвого счёта по курсу конвертации партнёра, комиссия 0%.",
+    checked: "2026-12-23",
+    dateField: "date_verified",
+    date_verified: "2026-12-23",
+    checked_at: "2026-12-23",
+    source_date: "2026-12-17",
+    sourceKind: "media",
+    sourceUrl: "https://www.tks.ru/politics/2026/12/17/0004/t-bank-podklyuchil-oplatu-po-qr-kodu-v-kitae-brazilii-i-novyih-stranah-azii/",
+    zone: "yellow",
+    block: "pay",
+    subsection: "",
+  },
+  {
+    id: "pay:2_pay_on_site:d2386e8c",
+    text: "РСХБ: QR через приложение Nihao China, регистрация по номеру РФ (официально).",
     checked: "2026-10-13",
-    dateField: "checked_at",
-    date_verified: "",
+    dateField: "date_verified",
+    date_verified: "2026-10-13",
     checked_at: "2026-10-13",
-    source_date: "",
+    source_date: "2026-10-13",
     sourceKind: "media",
     sourceUrl: "",
-    zone: "red",
+    sourceHeld: true,
+    zone: "green",
+    block: "pay",
+    subsection: "",
+  },
+  {
+    id: "pay:2_pay_on_site:aa2b25d2",
+    text: "T-Bank Pay: с 16.12.2026 доступна оплата по QR-коду продавца через приложение Т-Банка (T-Bank Pay) с рублёвого счёта без комиссии и без валютного счёта; кешбэк не начисляется.",
+    checked: "2026-12-23",
+    dateField: "date_verified",
+    date_verified: "2026-12-23",
+    checked_at: "2026-12-23",
+    source_date: "2026-12-16",
+    sourceKind: "media",
+    sourceUrl: "https://www.rbc.ru/rbcfreenews/6b215d1a4df61c0a705d9bdf",
+    zone: "yellow",
+    block: "pay",
+    subsection: "",
+  },
+  {
+    id: "pay:2_pay_on_site:d84418c3",
+    text: "МТС Деньги / «Мой МТС»: оплата по QR-коду в Китае; комиссия МТС 0%; нужен интернет и SMS-код.",
+    checked: "2026-12-23",
+    dateField: "date_verified",
+    date_verified: "2026-12-23",
+    checked_at: "2026-12-23",
+    source_date: "2026-12-21",
+    sourceKind: "official",
+    sourceUrl: "https://support.mts.ru/platezhi_i_perevodi_mts_dengi/oplata-telefonom-i-po-qr-kodu/kak-oplatit-po-qr-kodu-za-granitsey",
+    zone: "green",
     block: "pay",
     subsection: "",
   },
@@ -192,6 +238,34 @@ export const CHINA_LINES = [
     source_date: "2026-10-13",
     sourceKind: "official",
     sourceUrl: "https://cs.help.wechat.com/hc/en-us/articles/11975770896271-How-to-Set-Up-International-Cards-for-Weixin-Pay",
+    zone: "green",
+    block: "pay",
+    subsection: "wallets",
+  },
+  {
+    id: "pay:3_local_wallets_cards:d297c563",
+    text: "Пополнение из РФ через «Мой МТС»: без комиссии, 1 100 – 400 000 ₽, курс МТС.",
+    checked: "2026-05-08",
+    dateField: "date_verified",
+    date_verified: "2026-05-08",
+    checked_at: "2026-10-13",
+    source_date: "2026-05-08",
+    sourceKind: "official",
+    sourceUrl: "https://media.mts.ru/technologies/213834-kak-popolnit-wechat-i-alipay-iz-rossii",
+    zone: "yellow",
+    block: "pay",
+    subsection: "wallets",
+  },
+  {
+    id: "pay:3_local_wallets_cards:49d1d87d",
+    text: "Пополнение через ВТБ по номеру: от 0%, до 350 000 ₽.",
+    checked: "2026-10-13",
+    dateField: "date_verified",
+    date_verified: "2026-10-13",
+    checked_at: "2026-10-13",
+    source_date: "2026-10-13",
+    sourceKind: "official",
+    sourceUrl: "https://www.vtb.ru/personal/platezhi-i-perevody/perevody-v-kitaj/",
     zone: "green",
     block: "pay",
     subsection: "wallets",
@@ -227,15 +301,9 @@ export const CHINA_LINES = [
   },
 ];
 
-const EXTRA_BANK_NAMES = ["Mashreq", "TBC", "HSBC", "BoCom", "VakıfBank", "Ziraat", "Halkbank", "Bangkok Bank", "Krungsri", "Bank of Georgia"];
-
-function namesExtraBank(text) {
-  return namesBank(text) || EXTRA_BANK_NAMES.some((token) => text.includes(token));
-}
-
-/** Public lines for any country. Facts that name a bank stay out of the copy. */
+/** Public lines for any country. Verified bank-specific facts stay in the copy. */
 export function publishPaymentLines(sections) {
-  return paymentFactLines(sections).filter((line) => !namesExtraBank(line.text)).map((line) => {
+  return paymentFactLines(sections).map((line) => {
     if (line.sourceKind === "official" && !String(line.sourceUrl || "").startsWith("http")) {
       return { ...line, sourceKind: "media" };
     }
@@ -321,7 +389,7 @@ function localUnionPayEvidence(sections) {
   return sectionFacts(sections).some((fact) => {
     if (!fact || fact.fact_type !== "fact" || fact.source_user_facing === false) return false;
     const text = String(fact.text || "");
-    if (namesExtraBank(text)) return false;
+    if (!httpsSource(fact.source)) return false;
     if (!/unionpay/i.test(text) || /потолок снятия|за рубежом|открытие/i.test(text)) return false;
     return /терминал|банкомат|снят/i.test(text);
   });
@@ -348,22 +416,8 @@ export const PAYMENT_CATALOG = {
 
 const PAYMENT_SECTION_KEYS = ["2_pay_on_site", "3_local_wallets_cards", "4_cash_exchange", "5_atms"];
 const CASH_SECTION_KEYS = new Set(["4_cash_exchange", "5_atms"]);
-const BANK_TOKENS = [
-  "ВТ" + "Б",
-  "РС" + "ХБ",
-  "АТ" + "Б",
-  "С" + "бербанк",
-  "С" + "бер",
-  "Тин" + "ькофф",
-  "Т-" + "Банк",
-  "Ал" + "ьфа",
-  "М" + "ТС",
-  "IC" + "BC",
-  "Газ" + "пром",
-  "Bank of " + "China",
-];
-const BANK_HOSTS = ["vtb.ru", "rshb.ru", "atb.su", "sberbank", "sber.ru", "tbank.ru", "tinkoff.ru", "alfabank.ru", "mts.ru", "icbc.com", "gazprombank.ru"];
 const PRIVATE_MARKERS = ["t.me/", "telegram.me/", "telegram.org/", "forum.awd.ru", "/forum"];
+const SALES_PATH_MARKERS = ["-lp-", "/cards/", "/debit-cards/", "/debetcards/", "/order", "debit-unionpay", "unionpay-china", "unionpay-cash"];
 
 export function countryFlag(iso) {
   const code = String(iso || "").toUpperCase();
@@ -421,31 +475,48 @@ function sectionFacts(sections) {
   return rows;
 }
 
-function namesBank(text) {
-  return BANK_TOKENS.some((token) => text.includes(token));
-}
-
 function hostOf(url) {
   const match = /^https?:\/\/([^/]+)/i.exec(url || "");
   if (!match) return "";
   return match[1].toLowerCase().replace(/^www\./, "");
 }
 
-function bankHostUrl(raw) {
-  if (typeof raw !== "string" || !raw.startsWith("http")) return false;
+function firstUrl(raw) {
+  if (typeof raw !== "string") return "";
   const url = raw.split(/\s+/)[0];
-  const low = url.toLowerCase();
-  if (!url.startsWith("http") || PRIVATE_MARKERS.some((item) => low.includes(item))) return false;
-  const host = hostOf(url);
-  return BANK_HOSTS.some((item) => host === item || host.endsWith(`.${item}`));
+  return url.startsWith("http") ? url : "";
 }
 
-function publicPaymentUrl(raw) {
-  if (typeof raw !== "string" || !raw.startsWith("http")) return "";
-  const url = raw.split(/\s+/)[0];
+function httpsSource(raw) {
+  const url = firstUrl(raw);
+  if (!url.startsWith("https://")) return "";
   const low = url.toLowerCase();
-  if (!url.startsWith("http") || PRIVATE_MARKERS.some((item) => low.includes(item))) return "";
-  if (bankHostUrl(url)) return "";
+  if (PRIVATE_MARKERS.some((item) => low.includes(item))) return "";
+  return url;
+}
+
+function allowedPublicSource(url) {
+  const low = String(url || "").toLowerCase();
+  const host = hostOf(url);
+  if (low.includes("/help/")) return true;
+  if (host.startsWith("support.")) return true;
+  if (low.includes(".pdf")) return true;
+  return false;
+}
+
+function salesLandingUrl(raw, fact) {
+  if (fact && (fact.source_held === true || fact.sourceHeld === true)) return true;
+  const url = httpsSource(raw);
+  if (!url) return false;
+  if (allowedPublicSource(url)) return false;
+  const low = url.toLowerCase();
+  return SALES_PATH_MARKERS.some((item) => low.includes(item));
+}
+
+function publicPaymentUrl(raw, fact) {
+  const url = httpsSource(raw);
+  if (!url) return "";
+  if (salesLandingUrl(url, fact)) return "";
   return url;
 }
 
@@ -464,7 +535,9 @@ function lineId(sectionKey, text) {
   return `pay:${sectionKey}:${(hash >>> 0).toString(16)}`;
 }
 
-/** One public line per fact. Bank names stay out. Date is date_verified, then checked_at. */
+/** One public line per fact. Date is date_verified, then checked_at.
+ *  A line needs an https source. Sales/card-order landings stay held.
+ */
 export function paymentFactLines(sections) {
   const source = sections || {};
   const lines = [];
@@ -472,11 +545,15 @@ export function paymentFactLines(sections) {
     for (const { fact, subsection } of sectionEntries(source[key])) {
       if (!fact || fact.fact_type !== "fact" || fact.source_user_facing === false) continue;
       const text = String(fact.text || "").replace(/\s+/g, " ").trim();
-      if (!text || namesBank(text)) continue;
+      if (!text) continue;
+      if (!httpsSource(fact.source)) continue;
+      const held = salesLandingUrl(fact.source, fact);
       const verified = isoDate(fact.date_verified || fact.verified_at);
       const checkedAt = isoDate(fact.checked_at);
+      if (!verified && !checkedAt) continue;
       const sourceDate = isoDate(fact.source_date || fact.published || fact.published_at);
       const zone = fact.zone === "green" || fact.zone === "red" || fact.zone === "yellow" ? fact.zone : "yellow";
+      const sourceKind = String(fact.source_kind || "");
       lines.push({
         id: lineId(key, text),
         text,
@@ -485,9 +562,9 @@ export function paymentFactLines(sections) {
         date_verified: verified,
         checked_at: checkedAt,
         source_date: sourceDate,
-        sourceKind: String(fact.source_kind || ""),
-        sourceUrl: publicPaymentUrl(fact.source),
-        ...(bankHostUrl(fact.source) ? { sourceHeld: true } : {}),
+        sourceKind: held && sourceKind === "official" ? "media" : sourceKind,
+        sourceUrl: publicPaymentUrl(fact.source, fact),
+        ...(held ? { sourceHeld: true } : {}),
         zone,
         block: CASH_SECTION_KEYS.has(key) ? "cash" : "pay",
         subsection,
@@ -497,9 +574,9 @@ export function paymentFactLines(sections) {
   return lines;
 }
 
-/** Public China coverage derived from the payment sections. Bank names stay out of the result. */
+/** Public China coverage derived from the payment sections. */
 export function deriveChinaPayment(sections) {
-  const facts = sectionFacts(sections).filter((fact) => fact && fact.fact_type === "fact" && fact.source_user_facing !== false);
+  const facts = sectionFacts(sections).filter((fact) => fact && fact.fact_type === "fact" && fact.source_user_facing !== false && httpsSource(fact.source));
   const dates = facts.map((fact) => fact.checked_at).filter(Boolean).sort();
   const checked = dates.length ? dates[dates.length - 1] : "";
   const unionFacts = facts.filter((fact) => /unionpay/i.test(fact.text || ""));

@@ -1,7 +1,7 @@
 /** Generated from database/data. Do not edit by hand. */
 export const LIVE_PAYMENT = {
   "turkey": {
-    "checked": "2026-12-03",
+    "checked": "2026-12-23",
     "rules": [],
     "guide": {
       "payNote": "Приём не везде. Лимиты и комиссию смотрите при оплате.",
@@ -16,9 +16,65 @@ export const LIVE_PAYMENT = {
       ],
       "payText": "Способы оплаты зависят от точки — держите запасной способ.",
       "cashText": "Держите запас наличных лир. В банкоматах с логотипом вашей сети можно снять наличные. Свои лимиты могут быть у банкомата и у банка-эмитента. Курс в банкомате и в обменном пункте может отличаться.",
-      "checked": "2026-12-03"
+      "checked": "2026-12-23"
     },
     "lines": [
+      {
+        "id": "pay:2_pay_on_site:1d18e611",
+        "text": "МТС Деньги / «Мой МТС»: оплата по QR-коду в Турции; комиссия МТС 0%; нужен интернет и SMS-код; код действует 40 секунд.",
+        "checked": "2026-12-23",
+        "dateField": "date_verified",
+        "date_verified": "2026-12-23",
+        "checked_at": "2026-12-23",
+        "source_date": "2026-12-21",
+        "sourceKind": "official",
+        "sourceUrl": "https://support.mts.ru/platezhi_i_perevodi_mts_dengi/oplata-telefonom-i-po-qr-kodu/kak-oplatit-po-qr-kodu-za-granitsey",
+        "zone": "green",
+        "block": "pay",
+        "subsection": ""
+      },
+      {
+        "id": "pay:2_pay_on_site:7e2adab0",
+        "text": "Официальный список стран ВТБ для оплаты по QR (13.10.2026): Аргентина, Бразилия, Вьетнам, Египет, Индонезия, Китай, Кыргызстан, Таджикистан, Узбекистан, Филиппины — Турции нет. (Интерфакс в 2025 сообщал о запуске в Турции.)",
+        "checked": "2026-10-13",
+        "dateField": "date_verified",
+        "date_verified": "2026-10-13",
+        "checked_at": "2026-10-13",
+        "source_date": "2026-10-13",
+        "sourceKind": "official",
+        "sourceUrl": "https://www.vtb.ru/personal/platezhi-i-perevody/qr/",
+        "zone": "green",
+        "block": "pay",
+        "subsection": ""
+      },
+      {
+        "id": "pay:2_pay_on_site:db6bfca0",
+        "text": "Т-Банк: в Турции QR не работает (официальный список: Армения, Вьетнам, Таджикистан, Кыргызстан).",
+        "checked": "2026-10-13",
+        "dateField": "date_verified",
+        "date_verified": "2026-10-13",
+        "checked_at": "2026-10-13",
+        "source_date": "2026-10-13",
+        "sourceKind": "official",
+        "sourceUrl": "https://www.tbank.ru/bank/help/payments/make-payments/online-pay/qr-code/",
+        "zone": "green",
+        "block": "pay",
+        "subsection": ""
+      },
+      {
+        "id": "pay:2_pay_on_site:1c1c19a7",
+        "text": "Сбер: TR QR — официального подтверждения не найдено (в репо ссылка на общую страницу QR).",
+        "checked": "2026-10-13",
+        "dateField": "date_verified",
+        "date_verified": "2026-10-13",
+        "checked_at": "2026-10-13",
+        "source_date": "2026-10-13",
+        "sourceKind": "official",
+        "sourceUrl": "https://www.sberbank.ru/ru/person/payments/qr",
+        "zone": "green",
+        "block": "pay",
+        "subsection": ""
+      },
       {
         "id": "pay:2_pay_on_site:3132f2f1",
         "text": "СБП-QR через Turinvoice (Анталья/Стамбул), курс ~1,9 ₽/лира при тесте АТОР.",
@@ -34,20 +90,6 @@ export const LIVE_PAYMENT = {
         "subsection": ""
       },
       {
-        "id": "pay:2_pay_on_site:509f4381",
-        "text": "«Мир» в этой стране не работает.",
-        "checked": "2026-10-13",
-        "dateField": "checked_at",
-        "date_verified": "",
-        "checked_at": "2026-10-13",
-        "source_date": "",
-        "sourceKind": "media",
-        "sourceUrl": "",
-        "zone": "red",
-        "block": "pay",
-        "subsection": ""
-      },
-      {
         "id": "pay:5_atms:55f116c3",
         "text": "У UnionPay для карт российских банков за рубежом потолок снятия — 50 000 ¥ в день и 500 000 ¥ в год (с 21.12.2022). Ваш банк или банкомат может разрешить меньше.",
         "checked": "2026-12-03",
@@ -58,6 +100,20 @@ export const LIVE_PAYMENT = {
         "sourceKind": "media",
         "sourceUrl": "",
         "sourceHeld": true,
+        "zone": "yellow",
+        "block": "cash",
+        "subsection": ""
+      },
+      {
+        "id": "pay:5_atms:8f11eacc",
+        "text": "Газпромбанк под санкциями США; его карты UnionPay за рубежом, по данным СМИ, не обслуживаются. Из российских UnionPay за рубежом работают АТБ и РСХБ.",
+        "checked": "2026-10-13",
+        "dateField": "checked_at",
+        "date_verified": "",
+        "checked_at": "2026-10-13",
+        "source_date": "",
+        "sourceKind": "media",
+        "sourceUrl": "https://t-j.ru/union-pain/",
         "zone": "yellow",
         "block": "cash",
         "subsection": ""
@@ -80,7 +136,7 @@ export const LIVE_PAYMENT = {
     ]
   },
   "thailand": {
-    "checked": "2026-12-03",
+    "checked": "2026-12-23",
     "rules": [],
     "guide": {
       "payNote": "Приём не везде. Лимиты и комиссию смотрите при оплате.",
@@ -95,20 +151,48 @@ export const LIVE_PAYMENT = {
       ],
       "payText": "Способы оплаты зависят от точки — держите запасной способ.",
       "cashText": "В банкоматах с логотипом вашей сети можно снять баты. У банкомата и у банка-эмитента могут быть свои комиссия и лимит. Курс в банкомате и в обменном пункте может отличаться.",
-      "checked": "2026-12-03"
+      "checked": "2026-12-23"
     },
     "lines": [
       {
-        "id": "pay:2_pay_on_site:509f4381",
-        "text": "«Мир» в этой стране не работает.",
-        "checked": "2026-10-13",
-        "dateField": "checked_at",
-        "date_verified": "",
-        "checked_at": "2026-10-13",
-        "source_date": "",
+        "id": "pay:2_pay_on_site:c43e9a21",
+        "text": "МТС Деньги / «Мой МТС»: оплата по QR-коду в Таиланде; комиссия МТС 0%; нужен интернет и SMS-код.",
+        "checked": "2026-12-23",
+        "dateField": "date_verified",
+        "date_verified": "2026-12-23",
+        "checked_at": "2026-12-23",
+        "source_date": "2026-12-21",
+        "sourceKind": "official",
+        "sourceUrl": "https://support.mts.ru/platezhi_i_perevodi_mts_dengi/oplata-telefonom-i-po-qr-kodu/kak-oplatit-po-qr-kodu-za-granitsey",
+        "zone": "green",
+        "block": "pay",
+        "subsection": ""
+      },
+      {
+        "id": "pay:2_pay_on_site:aa2b25d2",
+        "text": "T-Bank Pay: с 16.12.2026 доступна оплата по QR-коду продавца через приложение Т-Банка (T-Bank Pay) с рублёвого счёта без комиссии и без валютного счёта; кешбэк не начисляется.",
+        "checked": "2026-12-23",
+        "dateField": "date_verified",
+        "date_verified": "2026-12-23",
+        "checked_at": "2026-12-23",
+        "source_date": "2026-12-16",
         "sourceKind": "media",
-        "sourceUrl": "",
-        "zone": "red",
+        "sourceUrl": "https://www.rbc.ru/rbcfreenews/6b215d1a4df61c0a705d9bdf",
+        "zone": "yellow",
+        "block": "pay",
+        "subsection": ""
+      },
+      {
+        "id": "pay:2_pay_on_site:eb44ada3",
+        "text": "ВТБ Онлайн: оплата по QR-коду с рублёвого счёта по курсу конвертации партнёра, комиссия 0%.",
+        "checked": "2026-12-23",
+        "dateField": "date_verified",
+        "date_verified": "2026-12-23",
+        "checked_at": "2026-12-23",
+        "source_date": "2026-12-17",
+        "sourceKind": "media",
+        "sourceUrl": "https://www.tks.ru/politics/2026/12/17/0004/t-bank-podklyuchil-oplatu-po-qr-kodu-v-kitae-brazilii-i-novyih-stranah-azii/",
+        "zone": "yellow",
         "block": "pay",
         "subsection": ""
       },
@@ -137,20 +221,6 @@ export const LIVE_PAYMENT = {
         "sourceKind": "media",
         "sourceUrl": "",
         "sourceHeld": true,
-        "zone": "yellow",
-        "block": "cash",
-        "subsection": ""
-      },
-      {
-        "id": "pay:5_atms:bdb936f2",
-        "text": "Комиссия тайского банкомата ~220–250 THB.",
-        "checked": "2026-10-13",
-        "dateField": "checked_at",
-        "date_verified": "",
-        "checked_at": "2026-10-13",
-        "source_date": "",
-        "sourceKind": "media",
-        "sourceUrl": "",
         "zone": "yellow",
         "block": "cash",
         "subsection": ""
@@ -190,34 +260,6 @@ export const LIVE_PAYMENT = {
       "checked": "2026-12-03"
     },
     "lines": [
-      {
-        "id": "pay:2_pay_on_site:509f4381",
-        "text": "«Мир» в этой стране не работает.",
-        "checked": "2026-10-13",
-        "dateField": "checked_at",
-        "date_verified": "",
-        "checked_at": "2026-10-13",
-        "source_date": "",
-        "sourceKind": "media",
-        "sourceUrl": "",
-        "zone": "red",
-        "block": "pay",
-        "subsection": ""
-      },
-      {
-        "id": "pay:4_cash_exchange:83af1408",
-        "text": "USD→AED: спред ~0,5–1%.",
-        "checked": "2026-10-13",
-        "dateField": "checked_at",
-        "date_verified": "",
-        "checked_at": "2026-10-13",
-        "source_date": "",
-        "sourceKind": "media",
-        "sourceUrl": "",
-        "zone": "yellow",
-        "block": "cash",
-        "subsection": ""
-      },
       {
         "id": "pay:5_atms:55f116c3",
         "text": "У UnionPay для карт российских банков за рубежом потолок снятия — 50 000 ¥ в день и 500 000 ¥ в год (с 21.12.2022). Ваш банк или банкомат может разрешить меньше.",
@@ -284,6 +326,34 @@ export const LIVE_PAYMENT = {
         "subsection": ""
       },
       {
+        "id": "pay:3_local_wallets_cards:b1a456fe",
+        "text": "Т-Банк → карта грузинского банка по номеру карты: Платежи → Переводы → По номеру карты; без комиссии до 20 000 ₽ в месяц (Pro — 50 000, Premium — 100 000), сверх — 1%; до 1 000 000 ₽ за перевод; зачисление мгновенно (редко до 1 дня); курс Т-Банка.",
+        "checked": "2026-10-13",
+        "dateField": "date_verified",
+        "date_verified": "2026-10-13",
+        "checked_at": "2026-10-13",
+        "source_date": "2026-10-13",
+        "sourceKind": "official",
+        "sourceUrl": "https://www.tbank.ru/bank/help/cross-border/directions/v/ge/",
+        "zone": "green",
+        "block": "pay",
+        "subsection": "wallets"
+      },
+      {
+        "id": "pay:3_local_wallets_cards:3cbaa6",
+        "text": "TBC Bank: карту Visa выпускают гражданину РФ без ВНЖ по загранпаспорту и грузинскому номеру; анкета ~30 мин; карта — на следующий рабочий день в том же отделении.",
+        "checked": "2026-10-25",
+        "dateField": "date_verified",
+        "date_verified": "2026-10-25",
+        "checked_at": "2026-10-25",
+        "source_date": "2026-10-13",
+        "sourceKind": "media",
+        "sourceUrl": "https://tripby.ru/news/karty-v-gruzii-dlya-rossiyan-2026",
+        "zone": "green",
+        "block": "pay",
+        "subsection": "local_card"
+      },
+      {
         "id": "pay:3_local_wallets_cards:6f81646a",
         "text": "Обслуживание 10 GEL в месяц. Отдельной платы за текущий счёт нет.",
         "checked": "2026-10-18",
@@ -294,6 +364,20 @@ export const LIVE_PAYMENT = {
         "sourceKind": "official",
         "sourceUrl": "https://tbcbank.ge/en/for-expats/tbc-card",
         "zone": "green",
+        "block": "pay",
+        "subsection": "local_card"
+      },
+      {
+        "id": "pay:3_local_wallets_cards:67fcfc59",
+        "text": "TBC официально: «нужен только загранпаспорт и номер телефона, счёт открывается сразу».",
+        "checked": "2026-10-13",
+        "dateField": "checked_at",
+        "date_verified": "",
+        "checked_at": "2026-10-13",
+        "source_date": "",
+        "sourceKind": "media",
+        "sourceUrl": "https://www.expatden.com/georgia/best-banks-for-expats-georgia/",
+        "zone": "yellow",
         "block": "pay",
         "subsection": "local_card"
       },
@@ -326,6 +410,20 @@ export const LIVE_PAYMENT = {
         "subsection": "local_card"
       },
       {
+        "id": "pay:3_local_wallets_cards:38b15592",
+        "text": "Карта TBC оформляется сразу мультивалютной: GEL, USD, EUR, GBP.",
+        "checked": "2026-10-06",
+        "dateField": "date_verified",
+        "date_verified": "2026-10-06",
+        "checked_at": "2026-10-18",
+        "source_date": "2026-10-06",
+        "sourceKind": "media",
+        "sourceUrl": "https://www.expatden.com/georgia/best-banks-for-expats-georgia/",
+        "zone": "yellow",
+        "block": "pay",
+        "subsection": "local_card"
+      },
+      {
         "id": "pay:3_local_wallets_cards:bd68041e",
         "text": "В анкете просят указать происхождение дохода — подготовьте ответ заранее.",
         "checked": "2026-10-13",
@@ -354,6 +452,34 @@ export const LIVE_PAYMENT = {
         "subsection": "local_card"
       },
       {
+        "id": "pay:3_local_wallets_cards:5d3db3ac",
+        "text": "TBC Card для экспатов: 10 GEL/мес или 100 GEL/год (до 24 лет — бесплатно); карта международная. Цифровая карта доступна сразу в кошельке Mobilebank; пластик уничтожают, если не забрать за 3 месяца. Добавление в кошелёк телефона упоминается, Apple Pay / Google Pay не названы.",
+        "checked": "2026-10-13",
+        "dateField": "date_verified",
+        "date_verified": "2026-10-13",
+        "checked_at": "2026-10-13",
+        "source_date": "2026-10-13",
+        "sourceKind": "official",
+        "sourceUrl": "https://tbcbank.ge/en/for-expats/tbc-card",
+        "zone": "green",
+        "block": "pay",
+        "subsection": "local_card"
+      },
+      {
+        "id": "pay:3_local_wallets_cards:40c23510",
+        "text": "Адрес отделения Mtatsminda Branch, 7 Freedom Square, Tbilisi — есть в официальном списке отделений TBC.",
+        "checked": "2026-10-13",
+        "dateField": "date_verified",
+        "date_verified": "2026-10-13",
+        "checked_at": "2026-10-13",
+        "source_date": "2026-10-13",
+        "sourceKind": "official",
+        "sourceUrl": "https://www.tbcbank.ge/web/documents/10184/739588/",
+        "zone": "green",
+        "block": "pay",
+        "subsection": "local_card"
+      },
+      {
         "id": "pay:5_atms:25adb445",
         "text": "UnionPay РФ в Грузии не работает (полный запрет обслуживания).",
         "checked": "2026-10-13",
@@ -361,9 +487,36 @@ export const LIVE_PAYMENT = {
         "date_verified": "2026-10-13",
         "checked_at": "2026-10-13",
         "source_date": "2026-10-13",
-        "sourceKind": "media",
-        "sourceUrl": "",
-        "sourceHeld": true,
+        "sourceKind": "official",
+        "sourceUrl": "https://www.rshb.ru/",
+        "zone": "green",
+        "block": "cash",
+        "subsection": ""
+      },
+      {
+        "id": "pay:5_atms:4dfb03d3",
+        "text": "Снятие лари: до 2 000 GEL в месяц бесплатно в ЛЮБЫХ банкоматах Грузии (TBC и других банков вместе); сверх — в банкоматах TBC 0,2% (мин. 0,20 GEL), в чужих — стандартная комиссия. Лимит — 5 000 GEL в день.",
+        "checked": "2026-10-13",
+        "dateField": "date_verified",
+        "date_verified": "2026-10-13",
+        "checked_at": "2026-10-13",
+        "source_date": "2026-10-13",
+        "sourceKind": "official",
+        "sourceUrl": "https://tbcbank.ge/en/for-expats/tbc-card",
+        "zone": "green",
+        "block": "cash",
+        "subsection": ""
+      },
+      {
+        "id": "pay:5_atms:4fdc5bc2",
+        "text": "Снятие валюты в банкомате TBC — 0,6% (мин. 0,6 ед. валюты).",
+        "checked": "2026-10-13",
+        "dateField": "date_verified",
+        "date_verified": "2026-10-13",
+        "checked_at": "2026-10-13",
+        "source_date": "2026-10-13",
+        "sourceKind": "official",
+        "sourceUrl": "https://tbcbank.ge/en/for-expats/tbc-card",
         "zone": "green",
         "block": "cash",
         "subsection": ""
@@ -404,20 +557,6 @@ export const LIVE_PAYMENT = {
     },
     "lines": [
       {
-        "id": "pay:2_pay_on_site:509f4381",
-        "text": "«Мир» в этой стране не работает.",
-        "checked": "2026-10-13",
-        "dateField": "checked_at",
-        "date_verified": "",
-        "checked_at": "2026-10-13",
-        "source_date": "",
-        "sourceKind": "media",
-        "sourceUrl": "",
-        "zone": "red",
-        "block": "pay",
-        "subsection": ""
-      },
-      {
         "id": "pay:3_local_wallets_cards:ebbedde3",
         "text": "Octopus пополняется через Weixin Pay — вариант для тех, у кого есть материковый WeChat Pay с балансом.",
         "checked": "2026-10-13",
@@ -430,20 +569,6 @@ export const LIVE_PAYMENT = {
         "zone": "green",
         "block": "pay",
         "subsection": "wallets"
-      },
-      {
-        "id": "pay:4_cash_exchange:9a0e301e",
-        "text": "Наличные HKD — основной способ для россиян.",
-        "checked": "2026-10-13",
-        "dateField": "checked_at",
-        "date_verified": "",
-        "checked_at": "2026-10-13",
-        "source_date": "",
-        "sourceKind": "media",
-        "sourceUrl": "",
-        "zone": "yellow",
-        "block": "cash",
-        "subsection": ""
       },
       {
         "id": "pay:5_atms:55f116c3",
