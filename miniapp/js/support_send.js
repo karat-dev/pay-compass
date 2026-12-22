@@ -1,0 +1,149 @@
+/** Send a Mini App support request. Draft text stays on the device until the server accepts it. */
+
+export const SUPPORT_DRAFT_KEY = "ut.support.draft";
+export const SUPPORT_MAX_CHARS = 2000;
+export const SUPPORT_MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024;
+export const SUPPORT_SCREENSHOT_TYPES = ["image/png", "image/jpeg", "image/webp"];
+
+export function telegramInitData() {
+  const tg = globalThis.Telegram && globalThis.Telegram.WebApp;
+  return tg && typeof tg.initData === "string" ? tg.initData : "";
+}
+
+function supportInitData() {
+  const initData = telegramInitData();
+  if (initData) return initData;
+  const host = globalThis.location && globalThis.location.hostname;
+  if (host === "localhost" || host === "127.0.0.1") return "dev:1001";
+  return "";
+}
+
+export function readSupportDraft(storage) {
+  try {
+    const value = (storage || globalThis.localStorage).getItem(SUPPORT_DRAFT_KEY);
+    return typeof value === "string" ? value.slice(0, SUPPORT_MAX_CHARS) : "";
+  } catch {
+    return "";
+  }
+}
+
+export function writeSupportDraft(text, storage) {
+  const value = String(text || "").slice(0, SUPPORT_MAX_CHARS);
+  try {
+    const box = storage || globalThis.localStorage;
+    if (value) box.setItem(SUPPORT_DRAFT_KEY, value);
+    else box.removeItem(SUPPORT_DRAFT_KEY);
+  } catch {
+    /* the draft is optional in private mode */
+  }
+  return value;
+}
+
+export function clearSupportDraft(storage) {
+  writeSupportDraft("", storage);
+}
+
+export function screenshotError(file) {
+  if (!file) return "";
+  const type = String(file.type || "").toLowerCase();
+  if (!SUPPORT_SCREENSHOT_TYPES.includes(type)) {
+    return "Прикрепите изображение PNG, JPEG или WebP.";
+  }
+  if (Number(file.size) > SUPPORT_MAX_SCREENSHOT_BYTES) {
+    return "Скриншот слишком большой. Прикрепите файл до 2 МБ.";
+  }
+  return "";
+}
+
+export function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("read"));
+    reader.readAsDataURL(file);
+  });
+}
+
+function dataUrlBytes(dataUrl) {
+  const comma = String(dataUrl || "").indexOf(",");
+  if (comma < 0) return 0;
+  const encoded = dataUrl.slice(comma + 1).replace(/\s+/g, "");
+  return Math.floor((encoded.length * 3) / 4);
+}
+
+export async function compressScreenshot(file) {
+  const problem = screenshotError(file);
+  if (problem && !SUPPORT_SCREENSHOT_TYPES.includes(String(file && file.type || "").toLowerCase())) {
+    return { error: problem };
+  }
+  if (!file) return { error: "Прикрепите изображение PNG, JPEG или WebP." };
+  if (Number(file.size) <= SUPPORT_MAX_SCREENSHOT_BYTES) {
+    const dataUrl = await readFileAsDataUrl(file);
+    if (dataUrlBytes(dataUrl) > SUPPORT_MAX_SCREENSHOT_BYTES) {
+      return { error: "Скриншот слишком большой. Прикрепите файл до 2 МБ." };
+    }
+    return { dataUrl, name: file.name || "screenshot", type: file.type };
+  }
+  if (typeof document === "undefined" || typeof Image === "undefined") {
+    return { error: "Скриншот слишком большой. Прикрепите файл до 2 МБ." };
+  }
+  const source = await readFileAsDataUrl(file);
+  const image = await new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("image"));
+    img.src = source;
+  }).catch(() => null);
+  if (!image) return { error: "Не удалось прочитать скриншот. Попробуйте другой файл." };
+  const canvas = document.createElement("canvas");
+  const maxSide = 1600;
+  const scale = Math.min(1, maxSide / Math.max(image.width || 1, image.height || 1));
+  canvas.width = Math.max(1, Math.round((image.width || 1) * scale));
+  canvas.height = Math.max(1, Math.round((image.height || 1) * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return { error: "Скриншот слишком большой. Прикрепите файл до 2 МБ." };
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  let quality = 0.82;
+  let dataUrl = canvas.toDataURL("image/jpeg", quality);
+  while (dataUrlBytes(dataUrl) > SUPPORT_MAX_SCREENSHOT_BYTES && quality > 0.45) {
+    quality -= 0.12;
+    dataUrl = canvas.toDataURL("image/jpeg", quality);
+  }
+  if (dataUrlBytes(dataUrl) > SUPPORT_MAX_SCREENSHOT_BYTES) {
+    return { error: "Скриншот слишком большой. Прикрепите файл до 2 МБ." };
+  }
+  const base = String(file.name || "screenshot").replace(/\.[^.]+$/, "");
+  return { dataUrl, name: `${base || "screenshot"}.jpg`, type: "image/jpeg" };
+}
+
+export function supportTextError(text) {
+  const value = String(text || "").trim();
+  if (!value) return "Напишите, что случилось.";
+  if (value.length > SUPPORT_MAX_CHARS) return "Сократите обращение до 2000 символов.";
+  return "";
+}
+
+export async function sendSupportRequest(payload) {
+  const initData = supportInitData();
+  if (!initData) {
+    return { saved: false, error: "Откройте приложение из Telegram, чтобы отправить обращение." };
+  }
+  const response = await fetch("/api/miniapp/support", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Telegram-Init-Data": initData,
+    },
+    body: JSON.stringify(payload || {}),
+  });
+  let body = {};
+  try {
+    body = await response.json();
+  } catch {
+    body = {};
+  }
+  if (!response.ok) {
+    return { saved: false, error: body.error || "Не удалось отправить обращение. Попробуйте ещё раз." };
+  }
+  return { saved: true };
+}

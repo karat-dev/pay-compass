@@ -30,6 +30,14 @@ import { DEMO_TRIP, defaultSettings, formatStay, renderShell } from "./shell_scr
 import { buildMemo } from "./memo_content.js";
 import { buildMemoPdf, loadMemoFont } from "./memo_pdf.js";
 import { downloadPdf, sendMemoFeedback, sendMemoPdf } from "./memo_send.js";
+import {
+  clearSupportDraft,
+  compressScreenshot,
+  readSupportDraft,
+  sendSupportRequest,
+  supportTextError,
+  writeSupportDraft,
+} from "./support_send.js";
 import { ONBOARDING_KEY } from "./onboarding_stories.js";
 import { pickSubId, rememberSubId, storedSubId } from "./flow.js";
 import { setTicketSubId } from "./ticket_link.js";
@@ -120,7 +128,9 @@ export async function startShell(root) {
     query: "",
     outside,
     supportOpen: false,
-    supportReported: false,
+    supportDraft: readSupportDraft(),
+    supportShot: null,
+    supportBusy: false,
     sheet: "",
     memoFeedbackDraft: "",
     openPromos: {},
@@ -284,7 +294,6 @@ export async function startShell(root) {
         }
         if (state.supportOpen) {
           state.supportOpen = false;
-          state.supportReported = false;
           draw(false);
           return;
         }
@@ -320,6 +329,10 @@ export async function startShell(root) {
     }
     if (field.dataset.shellField === "memo-feedback") {
       state.memoFeedbackDraft = field.value;
+      return;
+    }
+    if (field.dataset.shellField === "support-text") {
+      state.supportDraft = writeSupportDraft(field.value);
       return;
     }
     if (field.dataset.shellField === "latin") {
@@ -362,6 +375,13 @@ export async function startShell(root) {
 
   root.addEventListener("change", (event) => {
     const field = event.target;
+    if (field && field.dataset && field.dataset.shellField === "support-shot") {
+      attachSupportShot(field).catch(() => {
+        state.notice = "Не удалось прочитать скриншот. Попробуйте другой файл.";
+        draw(false);
+      });
+      return;
+    }
     if (!field || (field.name !== "citizenship" && field.name !== "programId")) return;
     syncDrafts();
     draw(false);
@@ -441,7 +461,6 @@ export async function startShell(root) {
   window.addEventListener("hashchange", () => {
     state.query = "";
     state.supportOpen = false;
-    state.supportReported = false;
     state.sheet = "";
     state.memoFeedbackDraft = "";
     state.flightDraft = null;
@@ -495,7 +514,6 @@ export async function startShell(root) {
     }
     if (state.supportOpen) {
       state.supportOpen = false;
-      state.supportReported = false;
       draw(false);
     }
   });
@@ -735,6 +753,69 @@ export async function startShell(root) {
     }
   }
 
+  async function attachSupportShot(field) {
+    const file = field && field.files && field.files[0];
+    if (field) field.value = "";
+    if (!file) return;
+    const prepared = await compressScreenshot(file);
+    if (prepared.error) {
+      state.notice = prepared.error;
+      draw(false);
+      return;
+    }
+    state.supportShot = {
+      dataUrl: prepared.dataUrl,
+      name: prepared.name || file.name || "screenshot",
+    };
+    state.notice = "";
+    draw(false);
+  }
+
+  async function submitSupport() {
+    if (state.supportBusy) return;
+    const field = root.querySelector("[data-shell-field='support-text']");
+    const text = field ? field.value : (state.supportDraft || "");
+    state.supportDraft = writeSupportDraft(text);
+    const problem = supportTextError(text);
+    if (problem) {
+      state.notice = problem;
+      draw(false);
+      return;
+    }
+    state.supportBusy = true;
+    state.notice = "";
+    draw(false);
+    const payload = {
+      text: String(text || "").trim(),
+      screen: String((location.hash || "").replace(/^#/, "") || state.route.name || ""),
+    };
+    if (state.supportShot && state.supportShot.dataUrl) {
+      payload.screenshot_data_url = state.supportShot.dataUrl;
+      payload.screenshot_name = state.supportShot.name || "screenshot";
+    }
+    try {
+      const result = await sendSupportRequest(payload);
+      if (!result.saved) {
+        state.supportBusy = false;
+        state.notice = result.error || "Не удалось отправить обращение. Попробуйте ещё раз.";
+        draw(false);
+        return;
+      }
+    } catch {
+      state.supportBusy = false;
+      state.notice = "Не удалось отправить обращение. Попробуйте ещё раз.";
+      draw(false);
+      return;
+    }
+    clearSupportDraft();
+    state.supportDraft = "";
+    state.supportShot = null;
+    state.supportBusy = false;
+    state.supportOpen = false;
+    state.notice = "Обращение отправлено";
+    draw(false);
+  }
+
   async function handle(el) {
     syncDrafts();
     const action = el.dataset.shell;
@@ -763,20 +844,24 @@ export async function startShell(root) {
     }
     if (action === "support") {
       state.supportOpen = true;
-      state.supportReported = false;
+      state.supportDraft = state.supportDraft || readSupportDraft();
       state.sheet = "";
+      state.notice = "";
       draw(false);
       return;
     }
     if (action === "support-close") {
       state.supportOpen = false;
-      state.supportReported = false;
       draw(false);
       return;
     }
-    if (action === "support-report") {
-      state.supportReported = true;
+    if (action === "support-shot-remove") {
+      state.supportShot = null;
       draw(false);
+      return;
+    }
+    if (action === "support-send") {
+      await submitSupport();
       return;
     }
     if (action === "sos") {

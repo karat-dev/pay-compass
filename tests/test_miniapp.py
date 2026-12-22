@@ -622,6 +622,114 @@ def test_memo_feedback_roundtrip(local_store):
     assert status == 413
 
 
+PNG_1X1 = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+    b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0"
+    b"\x00\x00\x00\x03\x00\x01\x00\x05\xfe\xd4\xef\x00\x00\x00\x00IEND\xaeB`\x82"
+)
+
+
+def _png_data_url(raw=PNG_1X1):
+    import base64
+
+    return "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
+
+
+def test_support_request_roundtrip(local_store):
+    status, saved = dispatch("POST", "miniapp/support", json.dumps({
+        "text": "  На главной не открывается поездка  ",
+        "screen": "/home",
+        "passport": "4510",
+    }).encode(), _dev_headers())
+    assert status == 200, saved
+    assert saved["support"]["screen"] == "/home"
+    assert saved["support"]["has_screenshot"] is False
+    stored = local_store.raw_support()
+    assert stored[-1]["telegram_id"] == 1001
+    assert stored[-1]["body"] == "На главной не открывается поездка"
+    assert stored[-1]["screen"] == "/home"
+    assert "passport" not in stored[-1]
+    assert "4510" not in json.dumps(stored[-1])
+    assert "screenshot_data_url" not in stored[-1]
+
+    status, with_image = dispatch("POST", "miniapp/support", json.dumps({
+        "text": "Кнопка оплаты не нажимается",
+        "screen": "/pay",
+        "screenshot_data_url": _png_data_url(),
+        "screenshot_name": "pay.png",
+    }).encode(), _dev_headers())
+    assert status == 200, with_image
+    assert with_image["support"]["has_screenshot"] is True
+    pictured = local_store.raw_support()[-1]
+    assert pictured["screenshot_name"] == "pay.png"
+    assert pictured["screenshot_mime"] == "image/png"
+    assert pictured["screenshot_bytes"] == len(PNG_1X1)
+    assert pictured["screenshot_data_url"].startswith("data:image/png;base64,")
+
+    status, empty = dispatch("POST", "miniapp/support", json.dumps({
+        "text": "   ",
+        "screen": "/home",
+    }).encode(), _dev_headers())
+    assert status == 400
+    assert "Напишите" in empty["error"]
+
+    status, too_long = dispatch("POST", "miniapp/support", json.dumps({
+        "text": "а" * 2001,
+    }).encode(), _dev_headers())
+    assert status == 400
+    assert "2000" in too_long["error"]
+
+    status, bad_mime = dispatch("POST", "miniapp/support", json.dumps({
+        "text": "скрин",
+        "screenshot_data_url": "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==",
+        "screenshot_name": "x.gif",
+    }).encode(), _dev_headers())
+    assert status == 400
+    assert "PNG" in bad_mime["error"]
+
+    oversized = b"\x89PNG\r\n\x1a\n" + b"\x00" * 2_000_000
+    status, too_big = dispatch("POST", "miniapp/support", json.dumps({
+        "text": "скрин",
+        "screenshot_data_url": _png_data_url(oversized),
+        "screenshot_name": "big.png",
+    }).encode(), _dev_headers())
+    assert status == 400
+    assert "2 МБ" in too_big["error"]
+
+    status, missing = dispatch("POST", "miniapp/support", json.dumps({
+        "text": "без входа",
+    }).encode(), {})
+    assert status == 401
+
+    status, huge = dispatch(
+        "POST",
+        "miniapp/support",
+        json.dumps({"text": "коротко", "pad": "x" * 3_000_000}).encode(),
+        _dev_headers(),
+    )
+    assert status == 413
+
+
+def test_support_forward_is_best_effort(local_store, monkeypatch):
+    from api import support_delivery
+
+    calls = []
+
+    def boom(*_args, **_kwargs):
+        calls.append("boom")
+        raise RuntimeError("telegram down")
+
+    monkeypatch.setattr(support_delivery, "telegram_bot_token_configured", lambda: True)
+    monkeypatch.setattr(support_delivery, "telegram_send_support", boom)
+    status, saved = dispatch("POST", "miniapp/support", json.dumps({
+        "text": "нужна помощь",
+        "screen": "/trip",
+    }).encode(), _dev_headers())
+    assert status == 200, saved
+    assert local_store.raw_support()[-1]["body"] == "нужна помощь"
+    assert calls == ["boom"]
+
+
 def test_supabase_store_uses_service_tables():
     class Rest:
         def __init__(self):
@@ -669,6 +777,13 @@ def test_supabase_store_uses_service_tables():
             "trip_id": "trip-1",
             "country_slug": "china",
         })
+        await store.add_support_request(7, {
+            "body": "кнопка не работает",
+            "screen": "/home",
+            "screenshot_name": "screen.png",
+            "screenshot_mime": "image/png",
+            "screenshot_bytes": 68,
+        })
         await store.delete_user(7)
 
     import asyncio
@@ -686,9 +801,14 @@ def test_supabase_store_uses_service_tables():
     assert feedback_insert[2]["template_version"] == "v4_branded"
     assert feedback_insert[2]["body"] == "удобно"
     assert "passport" not in feedback_insert[2]
+    support_insert = next(call for call in rest.calls if call[0] == "insert" and call[1] == "miniapp_support_requests")
+    assert support_insert[2]["body"] == "кнопка не работает"
+    assert support_insert[2]["screen"] == "/home"
+    assert support_insert[2]["screenshot_name"] == "screen.png"
+    assert "screenshot_data_url" not in support_insert[2]
     assert {call[1] for call in rest.calls if call[0] == "delete"} == {
         "miniapp_profiles", "miniapp_trips", "miniapp_progress", "miniapp_fact_reports",
-        "miniapp_memo_feedback",
+        "miniapp_memo_feedback", "miniapp_support_requests",
     }
 
 
@@ -749,6 +869,15 @@ def test_partner_links_and_bot_username(monkeypatch):
         assert "CREATE TABLE IF NOT EXISTS miniapp_memo_feedback" in text
         assert "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.miniapp_memo_feedback TO service_role" in text
         assert "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role" in text
+        assert "TO anon" not in text
+        assert "TO authenticated" not in text
+    support_migration = (root / "supabase" / "migrations" / "20261222000000_support_requests.sql").read_text(encoding="utf-8")
+    support_mirror = (root / "database" / "migrations" / "017_support_requests.sql").read_text(encoding="utf-8")
+    for text in (support_migration, support_mirror):
+        assert "CREATE TABLE IF NOT EXISTS miniapp_support_requests" in text
+        assert "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.miniapp_support_requests TO service_role" in text
+        assert "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role" in text
+        assert "ENABLE ROW LEVEL SECURITY" in text
         assert "TO anon" not in text
         assert "TO authenticated" not in text
     screens = (root / "miniapp" / "js" / "screens.js").read_text(encoding="utf-8")

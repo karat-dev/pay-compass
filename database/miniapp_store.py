@@ -1,4 +1,4 @@
-"""Mini App profile, trip, checklist progress, inaccuracy reports and memo feedback.
+"""Mini App profile, trip, checklist progress, inaccuracy reports, memo feedback and support requests.
 
 Production writes go to the existing Supabase project with the service-role key.
 Local runs without that key use a JSON file so the app still works against the
@@ -81,6 +81,10 @@ def trip_row(telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
 MEMO_FEEDBACK_CATEGORY = "pdf"
 MEMO_FEEDBACK_TEMPLATE = "v4_branded"
 MEMO_FEEDBACK_MAX_CHARS = 2000
+SUPPORT_MAX_CHARS = 2000
+SUPPORT_MAX_SCREEN_CHARS = 120
+SUPPORT_MAX_SCREENSHOT_BYTES = 2_000_000
+SUPPORT_SCREENSHOT_MIMES = frozenset({"image/png", "image/jpeg", "image/webp"})
 
 
 def memo_feedback_row(telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
@@ -103,6 +107,30 @@ def public_memo_feedback(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, An
         "id": row.get("id"),
         "category": row.get("category") or MEMO_FEEDBACK_CATEGORY,
         "template_version": row.get("template_version") or MEMO_FEEDBACK_TEMPLATE,
+    }
+
+
+def support_request_row(telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
+    screenshot_bytes = fields.get("screenshot_bytes")
+    return {
+        "id": str(fields.get("id") or uuid4()),
+        "telegram_id": telegram_id,
+        "body": fields.get("body") or "",
+        "screen": fields.get("screen") or "",
+        "screenshot_name": fields.get("screenshot_name") or None,
+        "screenshot_mime": fields.get("screenshot_mime") or None,
+        "screenshot_bytes": int(screenshot_bytes) if screenshot_bytes else None,
+        "created_at": fields.get("created_at") or _now(),
+    }
+
+
+def public_support_request(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    if not row:
+        return None
+    return {
+        "id": row.get("id"),
+        "screen": row.get("screen") or "",
+        "has_screenshot": bool(row.get("screenshot_name") or row.get("screenshot_bytes")),
     }
 
 
@@ -350,11 +378,17 @@ class SupabaseMiniappStore:
         saved = await self.rest.insert("miniapp_memo_feedback", row)
         return public_memo_feedback(saved) or public_memo_feedback(row)
 
+    async def add_support_request(self, telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
+        row = support_request_row(telegram_id, fields)
+        saved = await self.rest.insert("miniapp_support_requests", row)
+        return public_support_request(saved) or public_support_request(row)
+
     async def delete_user(self, telegram_id: int) -> None:
         eq = {"telegram_id": f"eq.{telegram_id}"}
         await self.rest.delete("miniapp_progress", eq)
         await self.rest.delete("miniapp_fact_reports", eq)
         await self.rest.delete("miniapp_memo_feedback", eq)
+        await self.rest.delete("miniapp_support_requests", eq)
         await self.rest.delete("miniapp_trips", eq)
         await self.rest.delete("miniapp_profiles", eq)
 
@@ -366,12 +400,13 @@ class FileMiniappStore:
 
     def _read(self) -> Dict[str, Any]:
         if not self.path.exists():
-            return {"profiles": {}, "trips": {}, "progress": {}, "reports": [], "feedback": [], "sub_ids": {}}
+            return {"profiles": {}, "trips": {}, "progress": {}, "reports": [], "feedback": [], "support": [], "sub_ids": {}}
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             raise StoreError("Локальное хранилище повреждено.") from exc
         data.setdefault("feedback", [])
+        data.setdefault("support", [])
         data.setdefault("sub_ids", {})
         return data
 
@@ -493,6 +528,17 @@ class FileMiniappStore:
             self._write(data)
         return public_memo_feedback(row)
 
+    async def add_support_request(self, telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
+        row = support_request_row(telegram_id, fields)
+        stored = dict(row)
+        if fields.get("screenshot_data_url"):
+            stored["screenshot_data_url"] = fields.get("screenshot_data_url")
+        with self._lock:
+            data = self._read()
+            data.setdefault("support", []).append(stored)
+            self._write(data)
+        return public_support_request(row)
+
     async def delete_user(self, telegram_id: int) -> None:
         key = str(telegram_id)
         with self._lock:
@@ -503,6 +549,7 @@ class FileMiniappStore:
             data.setdefault("sub_ids", {}).pop(key, None)
             data["reports"] = [row for row in data["reports"] if str(row.get("telegram_id")) != key]
             data["feedback"] = [row for row in data.get("feedback") or [] if str(row.get("telegram_id")) != key]
+            data["support"] = [row for row in data.get("support") or [] if str(row.get("telegram_id")) != key]
             self._write(data)
 
     def raw_reports(self) -> List[Dict[str, Any]]:
@@ -512,6 +559,10 @@ class FileMiniappStore:
     def raw_feedback(self) -> List[Dict[str, Any]]:
         with self._lock:
             return list(self._read().get("feedback") or [])
+
+    def raw_support(self) -> List[Dict[str, Any]]:
+        with self._lock:
+            return list(self._read().get("support") or [])
 
 
 _store: Any = None
