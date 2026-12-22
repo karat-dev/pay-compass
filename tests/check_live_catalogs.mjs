@@ -68,6 +68,37 @@ for (const slug of Object.keys(VISA_NAME)) {
 }
 
 const rendered = SLUGS.map((slug) => renderShell(shellState({ route: parseShellRoute(`#/guide/${slug}/pay`) }))).join("\n");
-for (const token of ["ВТБ", "РСХБ", "АТБ", "Сбер", "Тинькофф", "Т-Банк", "Альфа", "МТС", "ICBC", "TBC", "Mashreq"]) {
-  assert.equal(rendered.includes(token), false, token);
-}
+assert.match(rendered, /Т-Банк/);
+assert.match(rendered, /ВТБ/);
+assert.match(rendered, /Мой МТС/);
+assert.match(rendered, /TBC/);
+assert.equal(rendered.includes("открытие 6 000"), false);
+assert.equal(rendered.includes("4 500 ₽"), false);
+assert.equal(rendered.includes("Mashreq без комиссии"), false);
+assert.equal(rendered.includes("atb.su"), false);
+assert.equal(rendered.includes("-lp-"), false);
+assert.equal(rendered.includes("/debetcards/"), false);
+assert.equal(JSON.stringify(PAYMENT_CATALOG).includes("https://www.atb.su/"), false);
+
+const chinaPay = PAYMENT_CATALOG.china.lines;
+assert.equal(chinaPay.every((line) => line.unverifiedStamp || line.sourceUrl.startsWith("https://") || line.sourceHeld === true), true);
+assert.equal(chinaPay.some((line) => line.text.includes("T-Bank Pay") && line.sourceUrl.includes("rbc.ru")), true);
+
+const heldSales = {
+  fact_type: "fact",
+  text: "пример",
+  source: "https://www.atb.su/atb-karta-unionpay-lp-6/",
+  source_kind: "official",
+  date_verified: "2026-12-23",
+  checked_at: "2026-12-23",
+  zone: "yellow",
+};
+const heldLines = derivePaymentBlock({ "5_atms": { facts: [heldSales] } }, "uae").lines.filter((line) => !line.unverifiedStamp);
+assert.equal(heldLines.length, 1);
+assert.equal(heldLines[0].sourceHeld, true);
+assert.equal(heldLines[0].sourceUrl, "");
+
+const unsourced = derivePaymentBlock({
+  "2_pay_on_site": { facts: [{ fact_type: "fact", text: "Mashreq без комиссии банкомата.", source: null, checked_at: "2026-10-13", source_kind: "media" }] },
+}, "uae").lines.filter((line) => !line.unverifiedStamp);
+assert.equal(unsourced.length, 0);

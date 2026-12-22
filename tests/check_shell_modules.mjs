@@ -398,9 +398,13 @@ assert.match(paySlot, /data-slot="trip-pay"/);
 assert.match(paySlot, /Москва · Шанхай · Китай/);
 assert.match(paySlot, /12–20 декабря 2026/);
 assert.match(paySlot, /data-shell="back"/);
-for (const word of ["Сбер", "Тинькофф", "Т-Банк", "Альфа", "ВТБ", "OAG", "CAAC"]) {
+for (const word of ["OAG", "CAAC"]) {
   assert.equal(paySlot.includes(word), false, word);
 }
+assert.match(paySlot, /Т-Банк/);
+assert.match(paySlot, /ВТБ/);
+assert.equal(paySlot.includes("4 500"), false);
+assert.equal(paySlot.includes("6 000"), false);
 
 const emptyTrip = renderShell(shellState({
   route: parseShellRoute("#/trip"),
@@ -712,7 +716,7 @@ const savedMethods = [
 ];
 assert.equal(matchMethod(savedMethods[0], "china").shops, "unverified");
 assert.equal(matchMethod(savedMethods[1], "china").online, "unverified");
-assert.equal(matchMethod(savedMethods[2], "china").shops, "partial");
+assert.equal(matchMethod(savedMethods[2], "china").shops, "unverified");
 assert.equal(matchMethod(savedMethods[2], "china").online, "unverified");
 assert.equal(matchMethod(savedMethods[2], "china").atm, "partial");
 assert.equal(matchMethod(savedMethods[3], "china").shops, "known");
@@ -734,15 +738,20 @@ assert.match(compared, /50 000 ¥/);
 assert.match(compared, /03\.12\.2026/);
 assert.equal(compared.includes("сверено 03.12.2026"), false);
 assert.equal(compared.includes("rshb.ru"), false);
-assert.equal(compared.includes("href="), false);
+assert.equal(compared.includes("-lp-"), false);
+assert.match(compared, /T-Bank Pay/);
+assert.match(compared, /23\.12\.2026/);
+assert.match(compared, /сверено 23\.12\.2026/);
 assert.equal(compared.includes("сверено 11.04.2024"), false);
 assert.equal(compared.includes("пока не проверено"), false);
 assert.equal(compared.includes("«Мир» в этой стране не работает"), false);
 assert.equal(compared.includes("по сведениям на"), false);
 assert.equal(compared.includes("проверено "), false);
-for (const word of ["Сбер", "Тинькофф", "Т-Банк", "Альфа", "ВТБ", "РСХБ", "АТБ"]) {
-  assert.equal(compared.includes(word), false, word);
-}
+assert.match(compared, /Т-Банк/);
+assert.match(compared, /ВТБ/);
+assert.match(compared, /Мой МТС/);
+assert.equal(compared.includes("открытие 6 000"), false);
+assert.equal(compared.includes("4 500 ₽"), false);
 const emptyMatch = renderShell(shellState({
   route: parseShellRoute("#/guide/china/pay"),
   payments: [],
@@ -780,13 +789,14 @@ assert.match(paySlot, /50 000 ¥/);
 assert.match(paySlot, /03\.12\.2026/);
 assert.equal(paySlot.includes("сверено 03.12.2026"), false);
 assert.equal(paySlot.includes("rshb.ru"), false);
-assert.equal(paySlot.includes("href="), false);
+assert.equal(paySlot.includes("-lp-"), false);
+assert.match(paySlot, /T-Bank Pay/);
 assert.equal(paySlot.includes("сверено 11.04.2024"), false);
 assert.equal(paySlot.includes("пока не проверено"), false);
 assert.equal(paySlot.includes("ещё не собрано"), false);
 assert.equal(paySlot.includes("Это пример сведений"), false);
 assert.equal(paySlot.includes("ut-dot-red"), false);
-assert.equal(paySlot.includes("ut-dot-green"), false);
+assert.match(paySlot, /ut-dot-green/);
 assert.match(paySlot, /ut-dot-yellow/);
 assert.equal(paySlot.includes("проверено "), false);
 assert.equal(paySlot.includes("по сведениям на"), false);
@@ -796,7 +806,7 @@ const countriesJson = JSON.parse(readFileSync(new URL("../database/data/countrie
 const chinaSections = countriesJson.countries.china.sections;
 const derived = deriveChinaPayment(chinaSections);
 assert.equal(derived.checked, PAYMENT_CHECKED);
-assert.equal(derived.checked, "2026-12-03");
+assert.equal(derived.checked, "2026-12-23");
 assert.deepEqual(derived.rules, CHINA_RULES);
 assert.deepEqual(derived.rules, PAYMENT_CATALOG.china.rules);
 assert.deepEqual(derived.lines, PAYMENT_CATALOG.china.lines);
@@ -824,11 +834,20 @@ assert.match(limitLine.text, /50 000 ¥ в день/);
 assert.equal(lineCheckLabel(limitLine), "03.12.2026");
 assert.equal(lineCheckLabel({ sourceKind: "media", checked: "2026-12-03", sourceUrl: "" }), "");
 assert.match(JSON.stringify(chinaSections["5_atms"]), /https:\/\/www\.rshb\.ru\/business\/business-cards\/debit-unionpay/);
-const mirLine = derived.lines.find((item) => item.text.includes("Мир"));
-assert.equal(mirLine.dateField, "checked_at");
-assert.equal(mirLine.sourceUrl, "");
-assert.equal(lineCheckLabel(mirLine, "2026-12-15"), "");
-assert.equal(shouldShowFact(mirLine, "2026-12-15"), false);
+assert.equal(derived.lines.some((item) => item.text.includes("Мир")), false);
+assert.equal(derived.lines.some((item) => item.text.includes("UnionPay АТБ/РСХБ в терминалах")), false);
+assert.equal(derived.lines.some((item) => /открытие 6 000|4 500 ₽/.test(item.text)), false);
+const vtbQr = derived.lines.find((item) => item.text.includes("ВТБ Онлайн"));
+assert.equal(vtbQr.sourceUrl.startsWith("https://www.tks.ru/"), true);
+assert.equal(vtbQr.checked, "2026-12-23");
+const tbankQr = derived.lines.find((item) => item.text.includes("T-Bank Pay"));
+assert.equal(tbankQr.sourceUrl, "https://www.rbc.ru/rbcfreenews/6b215d1a4df61c0a705d9bdf");
+const mtsQr = derived.lines.find((item) => item.text.includes("оплата по QR-коду в Китае"));
+assert.equal(mtsQr.sourceKind, "official");
+assert.equal(mtsQr.sourceUrl.startsWith("https://support.mts.ru/"), true);
+const rshbQr = derived.lines.find((item) => item.text.includes("Nihao China"));
+assert.equal(rshbQr.sourceHeld, true);
+assert.equal(rshbQr.sourceUrl, "");
 assert.equal(lineCheckLabel({ sourceKind: "official", checked: "2026-10-13", sourceUrl: "" }), "");
 assert.equal(lineCheckLabel({ sourceKind: "official", checked: "", sourceUrl: "https://english.shanghai.gov.cn/a" }), "");
 assert.equal(lineCheckLabel({ sourceKind: "user_screenshot", checked: "2026-10-31", sourceUrl: "" }), "наш замер 31.10.2026");
@@ -841,9 +860,12 @@ assert.equal(lineCheckLabel({
   sourceUrl: "https://example.com/forum",
 }), "По опыту путешественников · 04.03.2026");
 assert.equal(new Set(derived.lines.map((item) => item.checked)).size > 1, true);
-for (const host of ["vtb.ru", "rshb.ru", "atb.su", "mts.ru"]) {
-  assert.equal(JSON.stringify(PAYMENT_CATALOG).includes(host), false, host);
-}
+assert.equal(JSON.stringify(PAYMENT_CATALOG).includes("atb.su"), false);
+assert.equal(JSON.stringify(PAYMENT_CATALOG.china).includes("rshb.ru"), false);
+assert.equal(JSON.stringify(PAYMENT_CATALOG).includes("https://www.rshb.ru/natural/"), false);
+assert.equal(JSON.stringify(PAYMENT_CATALOG).includes("-lp-"), false);
+assert.equal(JSON.stringify(PAYMENT_CATALOG).includes("/debetcards/"), false);
+assert.equal(JSON.stringify(PAYMENT_CATALOG).includes("debit-unionpay"), false);
 assert.equal(CHINA_RULES.some((rule) => rule.system === "mir"), false);
 assert.match(JSON.stringify(chinaSections), /ВТБ/);
 assert.match(JSON.stringify(chinaSections), /РСХБ/);
@@ -859,10 +881,14 @@ function bankTokensIn(value) {
   const text = typeof value === "string" ? value : JSON.stringify(value);
   return bankTokens.filter((token) => text.includes(token));
 }
-assert.deepEqual(bankTokensIn(PAYMENT_CATALOG), []);
+assert.equal(bankTokensIn(PAYMENT_CATALOG).includes("ВТБ"), true);
+assert.equal(bankTokensIn(PAYMENT_CATALOG).includes("Т-Банк"), true);
+assert.equal(bankTokensIn(PAYMENT_CATALOG).includes("МТС"), true);
 assert.deepEqual(bankTokensIn(CHINA_GUIDE), []);
 const catalogSource = readFileSync(new URL("../miniapp/js/payment_catalog.js", import.meta.url), "utf8");
-assert.deepEqual(bankTokensIn(catalogSource), []);
+assert.equal(catalogSource.includes("BANK_TOKENS"), false);
+assert.equal(catalogSource.includes("BANK_HOSTS"), false);
+assert.equal(catalogSource.includes("EXTRA_BANK_NAMES"), false);
 
 function loadJsonl(name) {
   return readFileSync(new URL(name, import.meta.url), "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
@@ -1627,6 +1653,10 @@ assert.match(memoText, /50 000 ¥/);
 assert.match(memoText, /03\.12\.2026/);
 assert.equal(memoText.includes("rshb.ru"), false);
 assert.equal(memo.links.some((item) => String(item.url || "").includes("rshb.ru")), false);
+assert.match(memoText, /Т-Банк/);
+assert.match(memoText, /ВТБ/);
+assert.match(memoText, /Мой МТС/);
+assert.equal(memoText.includes("открытие 6 000"), false);
 assert.match(memoText, /срок сверки истёк · последняя сверка 13\.10\.2026/);
 assert.equal(memoText.includes("источник от 11.04.2024"), false);
 assert.match(memoText, /\$50 000 в год/);
@@ -1637,7 +1667,7 @@ assert.equal(memoText.includes("проверено "), false);
 assert.match(memoText, /english\.shanghai\.gov\.cn|mfa\.gov\.cn/);
 assert.equal(memoText.includes("4510123456"), false);
 assert.equal(memoText.includes("9988777390"), false);
-for (const word of ["Сбер", "Тинькофф", "Т-Банк", "Альфа", "ВТБ", "ICBC", "OAG", "CAAC"]) {
+for (const word of ["Сбер", "OAG", "CAAC"]) {
   assert.equal(memoText.includes(word), false, word);
 }
 const qr = qrMatrix(memo.links[0].url, { mask: 0 });
@@ -1660,9 +1690,11 @@ assert.equal(read.text.includes("источник от 11.04.2024"), false);
 assert.match(read.text, /2026/);
 assert.match(read.text, /Умный туризм/);
 assert.equal(read.text.includes("4510123456"), false);
-for (const word of ["Сбер", "Тинькофф", "Т-Банк", "Альфа", "ВТБ", "ICBC", "OAG", "CAAC"]) {
+for (const word of ["Сбер", "OAG", "CAAC"]) {
   assert.equal(read.text.includes(word), false, word);
 }
+assert.match(read.text, /Т-Банк/);
+assert.match(read.text, /ВТБ/);
 const sendSource = readFileSync(new URL("../miniapp/js/memo_send.js", import.meta.url), "utf8");
 assert.match(sendSource, /\/api\/miniapp\/memo/);
 assert.match(sendSource, /\/api\/miniapp\/memo-feedback/);
@@ -1798,7 +1830,7 @@ assert.match(chinaHub, /официальный источник/);
 assert.match(chinaHub, /Условия въезда и проверка паспорта/);
 assert.equal(chinaHub.includes("паспорт от 6 мес"), false);
 assert.match(chinaHub, /сверено 08\.12\.2026/);
-assert.match(chinaHub, /срок сверки истёк · последняя сверка 03\.12\.2026/);
+assert.match(chinaHub, /срок сверки истёк · последняя сверка 23\.12\.2026/);
 assert.match(chinaHub, /срок сверки истёк · последняя сверка 14\.12\.2026/);
 assert.match(chinaHub, /Мы перепроверим сведения\. Это не значит, что правило уже изменилось\./);
 assert.equal(chinaHub.includes("официальные источники и наши замеры"), false);
@@ -1819,7 +1851,7 @@ assert.equal(chinaTiles.find((tile) => tile.id === "entry").zone, "green");
 assert.equal(chinaTiles.find((tile) => tile.id === "entry").label, "сверено 08.12.2026");
 assert.equal(chinaTiles.find((tile) => tile.id === "pay").zone, "yellow");
 assert.equal(chinaTiles.find((tile) => tile.id === "pay").stale, true);
-assert.equal(chinaTiles.find((tile) => tile.id === "pay").label, "срок сверки истёк · последняя сверка 03.12.2026");
+assert.equal(chinaTiles.find((tile) => tile.id === "pay").label, "срок сверки истёк · последняя сверка 23.12.2026");
 assert.equal(chinaTiles.find((tile) => tile.id === "link").label, "нужна проверка");
 assert.equal(chinaTiles.find((tile) => tile.id === "transport").stale, true);
 assert.equal(chinaTiles.find((tile) => tile.id === "transport").label, "срок сверки истёк · последняя сверка 14.12.2026");

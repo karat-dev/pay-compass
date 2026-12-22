@@ -18,7 +18,6 @@ export const SAVE_SECTIONS = [
 export const MEMO_BOT = "@TravelPaymentsGuideBot";
 export const MEMO_BOT_URL = "https://t.me/TravelPaymentsGuideBot";
 
-const BANK_TOKENS = ["ВТБ", "РСХБ", "АТБ", "Сбербанк", "Сбер", "Тинькофф", "Т-Банк", "Альфа", "ICBC", "Bank of China"];
 const BLOCKED = ["OA" + "G", "CA" + "AC"];
 const MONTHS = [
   "января", "февраля", "марта", "апреля", "мая", "июня",
@@ -59,7 +58,6 @@ function clean(value, limit = 80) {
 function safeText(value) {
   const text = clean(value, 500);
   if (!text) return "";
-  if (BANK_TOKENS.some((token) => text.includes(token))) return "";
   if (BLOCKED.some((token) => text.includes(token))) return "";
   return text;
 }

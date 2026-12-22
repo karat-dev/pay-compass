@@ -117,23 +117,21 @@ def test_seed_counts_and_idempotent_keys():
     assert [row["source_key"] for row in first] == [row["source_key"] for row in second]
     assert len(_upsert(first + second)) == len(first)
     summary = count_summary(first)
-    assert summary["rows"] == 287  # +2: China registration, UAE insurance (2026-12-13)
+    assert summary["rows"] == 291  # +4 QR facts (2026-12-23)
     assert summary["steps"] == 67  # -1: step:tbc_georgia:2 removed
     assert summary["box"] == 8
     assert summary["by_country"] == {
-        "china": 87,  # +1 registration fact
+        "china": 89,  # +2 QR facts
         "georgia": 87,  # -2 translator facts
         "hong_kong": 19,
-        "thailand": 24,
+        "thailand": 26,  # +2 QR facts
         "turkey": 44,
         "uae": 26,  # +1 insurance fact
     }
-    # +1 green (China registration). +1 yellow (UAE insurance).
-    # Georgia timing rows (checklist facts[1], local_card[0]) are green: owner decision 14.12.2026.
-    assert summary["by_zone"] == {"green": 96, "red": 23, "yellow": 168}
-    # Thailand local account: active → gap. Georgia checklist plan: outdated → active. +2 new active.
-    assert summary["by_status"] == {"active": 255, "gap": 14, "outdated": 16, "refuted": 2}
-    assert summary["rows"] == 212 + 67 + 8
+    # +1 green (China MTS QR). +3 yellow (T-Bank/VTB QR).
+    assert summary["by_zone"] == {"green": 97, "red": 23, "yellow": 171}
+    assert summary["by_status"] == {"active": 259, "gap": 14, "outdated": 16, "refuted": 2}
+    assert summary["rows"] == 216 + 67 + 8
 
 
 def test_zone_rule_not_point_score():
@@ -205,7 +203,7 @@ def test_box_facts_are_red_and_india_visa_is_yellow():
 def test_bank_wording_is_general_and_original_stays_in_legacy():
     rows = build_guide_fact_rows()
     normalized = [row for row in rows if row["issuer"]]
-    assert len(normalized) == 79
+    assert len(normalized) == 83
     for row in normalized:
         original = row["legacy"]["original_text"]
         assert detect_issuers(original)

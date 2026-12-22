@@ -286,9 +286,11 @@ def test_unverified_button_and_eight_section_hub():
 
 def test_official_links_and_html_fit_telegram():
     china = render_user_facing(CHINA_DATA)
-    assert "https://www.vtb.ru/personal/platezhi-i-perevody/qr/" in china
+    assert "https://www.tks.ru/politics/2026/12/17/0004/t-bank-podklyuchil-oplatu-po-qr-kodu-v-kitae-brazilii-i-novyih-stranah-azii/" in china
+    assert "https://www.rbc.ru/rbcfreenews/6b215d1a4df61c0a705d9bdf" in china
+    assert "https://support.mts.ru/platezhi_i_perevodi_mts_dengi/oplata-telefonom-i-po-qr-kodu/kak-oplatit-po-qr-kodu-za-granitsey" in china
     assert "https://www.rshb.ru/natural/debetcards/unionpay-china" in china
-    assert "https://www.atb.su/atb-karta-unionpay-lp-6/" in china
+    assert "https://www.atb.su/atb-karta-unionpay-lp-6/" not in china
     assert "https://www.octopus.com.hk/" in render_user_facing(HONG_KONG_DATA)
     assert "https://www.true.th/en/help/mobile/setting/faq-mobile-banking-authen" in render_user_facing(THAILAND_DATA)
 
