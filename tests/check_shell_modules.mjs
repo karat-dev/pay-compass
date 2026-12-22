@@ -75,6 +75,9 @@ assert.deepEqual(parseShellRoute("#/trip"), { name: "trip", tab: "trip", inner: 
 assert.equal(parseShellRoute("#/pay").inner, true);
 assert.equal(parseShellRoute("#/pay").tab, "profile");
 assert.equal(parseShellRoute("#/settings").name, "settings");
+assert.equal(parseShellRoute("#/settings/notifications").name, "settings-notifications");
+assert.equal(parseShellRoute("#/settings/notifications").tab, "profile");
+assert.equal(backTarget(parseShellRoute("#/settings/notifications")), "/settings");
 assert.equal(parseShellRoute("#/guide/china").name, "country");
 assert.equal(parseShellRoute("#/guide/china").slug, "china");
 assert.equal(backTarget(parseShellRoute("#/settings")), "/profile");
@@ -165,6 +168,14 @@ const settings = renderShell(shellState({ route: parseShellRoute("#/settings") }
 assert.match(settings, /Настройки/);
 assert.match(settings, /Отозвать согласие/);
 assert.match(settings, /data-shell="back"/);
+assert.match(settings, /data-path="\/settings\/notifications"/);
+assert.match(settings, /Бот в Telegram · 5 из 5/);
+const notifyScreen = renderShell(shellState({ route: parseShellRoute("#/settings/notifications") }));
+assert.match(notifyScreen, /Уведомления в боте Telegram/);
+assert.match(notifyScreen, /Новая страна/);
+assert.match(notifyScreen, /Срок паспорта/);
+assert.match(notifyScreen, /data-shell="notify-master"/);
+assert.match(notifyScreen, /data-id="passport_expiry"/);
 
 const hostile = renderShell(shellState({
   route: { name: "country", tab: "guide", inner: true, slug: `"><img` },
@@ -476,7 +487,9 @@ const revokeSheet = renderShell(shellState({
 assert.match(revokeSheet, /Отозвать согласие\?/);
 assert.match(revokeSheet, /Достижения и поездки сохранятся/);
 assert.equal(cycleSetting({ currency: "Рубли" }, "currency").currency, "Доллары США");
-assert.equal(cycleSetting({ notifications: "Выключены" }, "notifications").notifications.includes("Выключены"), false);
+assert.equal(cycleSetting({ notifications: "Выключены" }, "notifications").notifications, "Выключены");
+assert.equal(kept.settings.notificationPrefs.enabled, true);
+assert.equal(kept.settings.notifications, "Бот в Telegram · 5 из 5");
 
 const loyaltyJson = JSON.parse(readFileSync(new URL("../database/data/loyalty_programs.json", import.meta.url), "utf8"));
 assert.equal(loyaltyJson.alliances.length, 4);

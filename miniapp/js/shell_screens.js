@@ -37,11 +37,16 @@ import {
 } from "./payment_flow.js";
 import {
   CITIZENSHIPS,
+  NOTIFICATION_CHANNEL_LABEL,
+  NOTIFICATION_TYPES,
   bookingName,
   cardLooksTypical,
   cardsWord,
   citizenshipChoice,
   maskCard,
+  normalizeSettings,
+  notificationPrefsFromSettings,
+  notificationSummary,
   passportFit,
 } from "./profile_flow.js";
 import { factDot, lineCheckLabel, shouldShowFact } from "./fact_stamp.js";
@@ -194,14 +199,13 @@ export function formatDotDate(iso) {
 }
 
 export function defaultSettings() {
-  return {
+  return normalizeSettings({
     language: "Русский",
     currency: "Рубли",
     theme: "Обычная",
-    notifications: "Изменились правила въезда · пришлём уведомление",
     consentAt: "",
     nameOrder: "given",
-  };
+  });
 }
 
 export function shellState(extra = {}) {
@@ -248,7 +252,14 @@ export function shellState(extra = {}) {
     editingId: "",
     addonBaggage: "without",
     ...extra,
-    settings: { ...defaultSettings(), ...(extra.settings || {}) },
+    settings: normalizeSettings({
+      language: "Русский",
+      currency: "Рубли",
+      theme: "Обычная",
+      consentAt: "",
+      nameOrder: "given",
+      ...(extra.settings || {}),
+    }),
     route,
   };
 }
@@ -1089,12 +1100,43 @@ function renderProfile(state) {
     </div>`;
 }
 
+function notifySwitch(title, detail, on, action, id) {
+  const pressed = ` aria-pressed="${on ? "true" : "false"}"`;
+  const extra = id ? ` data-id="${esc(id)}"` : "";
+  return `<button type="button" class="ut-row" data-shell="${esc(action)}"${extra}${pressed}>
+      <span><span class="ut-row-title">${title}</span>${detail ? `<span class="ut-row-text">${detail}</span>` : ""}</span>
+      <span class="ut-switch${on ? " is-on" : ""}" aria-hidden="true"></span>
+    </button>`;
+}
+
+function renderNotifications(state) {
+  const prefs = notificationPrefsFromSettings(state.settings);
+  const masterOn = Boolean(prefs.enabled);
+  const types = NOTIFICATION_TYPES.map((item) => notifySwitch(
+    esc(item.title),
+    esc(item.detail),
+    Boolean(prefs.types[item.id]),
+    "notify-type",
+    item.id,
+  )).join("");
+  return `${headerBar("Уведомления", true)}
+    <div data-slot="notifications">
+      ${notifySwitch("Уведомления в боте Telegram", masterOn ? "Включены" : "Выключены", masterOn, "notify-master")}
+      <p class="ut-note">Канал</p>
+      <div class="ut-row">
+        <span><span class="ut-row-title">${esc(NOTIFICATION_CHANNEL_LABEL)}</span><span class="ut-row-text">Сообщения приходят в этот чат</span></span>
+      </div>
+      <p class="ut-note">О чём сообщать</p>
+      ${types}
+    </div>`;
+}
+
 function renderSettings(state) {
   const consent = formatDotDate(state.settings.consentAt);
   const status = consent ? `Согласие дано ${esc(consent)}` : "Согласие ещё не дано";
   const setting = (title, value, key) => {
-    const toggle = key === "theme" || key === "notifications";
-    const on = key === "theme" ? value === "Тёмная" : value !== "Выключены";
+    const toggle = key === "theme";
+    const on = value === "Тёмная";
     const mark = toggle
       ? `<span class="ut-switch${on ? " is-on" : ""}" aria-hidden="true"></span>`
       : `<span class="ut-chev" aria-hidden="true">›</span>`;
@@ -1104,12 +1146,13 @@ function renderSettings(state) {
       ${mark}
     </button>`;
   };
+  const notifyText = notificationSummary(notificationPrefsFromSettings(state.settings));
   return `${headerBar("Настройки", true)}
     <div data-slot="settings">
       ${setting("🌐 Язык", state.settings.language, "language")}
       ${setting("💱 Валюта подсказок", state.settings.currency, "currency")}
       ${setting("🎨 Тема оформления", state.settings.theme, "theme")}
-      ${setting("🔔 Уведомления", state.settings.notifications, "notifications")}
+      ${row("🔔 Уведомления", esc(notifyText), "/settings/notifications")}
       ${row("📄 Отправлено в чат", chatDetail(state), "/chat")}
       <section class="ut-privacy">
         <p class="ut-row-text">${status}</p>
@@ -1474,6 +1517,7 @@ function renderScreen(state) {
   if (name === "country") return renderCountry(state);
   if (name === "profile") return renderProfile(state);
   if (name === "settings") return renderSettings(state);
+  if (name === "settings-notifications") return renderNotifications(state);
   if (name === "trips") return renderTrips(state);
   if (name === "save") return renderSave(state);
   if (name === "promo") return renderPromo(state);

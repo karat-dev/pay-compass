@@ -63,6 +63,9 @@ export function parseShellRoute(hash) {
   if (head === "trips" && parts[1] === "feedback") {
     return { name: "trips", tab: "profile", inner: true, slug: "", feedback: true };
   }
+  if (head === "settings" && parts[1] === "notifications") {
+    return { name: "settings-notifications", tab: "profile", inner: true, slug: "" };
+  }
   if (PROFILE_INNER.has(head)) return { name: head, tab: "profile", inner: true, slug: "" };
   if (head === "trip") {
     const sub = parts[1] || "";
@@ -121,6 +124,7 @@ export function backTarget(route) {
   if (route.name === "airline") return "/guide/airlines";
   if (route.name === "country" || route.name === "loyalty-ref") return "/guide";
   if (route.name === "country-pay" || route.name === "country-section") return `/guide/${route.slug || ""}`;
+  if (route.name === "settings-notifications") return "/settings";
   if (route.name === "loyalty-add") return "/loyalty";
   if (route.name === "pay-add" || route.name === "pay-experience") return "/pay";
   if (route.name === "promo") return "/home";

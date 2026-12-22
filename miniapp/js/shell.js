@@ -15,11 +15,14 @@ import {
   bookingName,
   cycleSetting,
   filterLatinInput,
+  normalizeSettings,
   readLoyaltyCard,
   readPassport,
   revokedPersonal,
   todayIso,
   toggleNameOrder,
+  toggleNotificationMaster,
+  toggleNotificationType,
 } from "./profile_flow.js";
 import { applyChecks, assessFlightRows, guideSlugFor, tripChecks } from "./trip_flow.js";
 import { backTarget, parseShellRoute, readTripEdit, readTripForm } from "./shell_router.js";
@@ -96,10 +99,21 @@ export async function startShell(root) {
   const passport = await store.read("passport");
   const loyaltyRaw = await store.read("loyalty");
   const paymentsRaw = await store.read("payments");
+  const settings = normalizeSettings({
+    language: "Русский",
+    currency: "Рубли",
+    theme: "Обычная",
+    consentAt: "",
+    nameOrder: "given",
+    ...(settingsRaw && typeof settingsRaw === "object" ? settingsRaw : {}),
+  });
+  if (settingsRaw && typeof settingsRaw === "object" && JSON.stringify(settingsRaw) !== JSON.stringify(settings)) {
+    await store.write("settings", settings);
+  }
   const state = {
     route: parseShellRoute(location.hash),
     trips,
-    settings: { ...defaultSettings(), ...(settingsRaw && typeof settingsRaw === "object" ? settingsRaw : {}) },
+    settings,
     passport: passport && typeof passport === "object" ? passport : null,
     loyalty: Array.isArray(loyaltyRaw) ? loyaltyRaw : [],
     payments: Array.isArray(paymentsRaw) ? paymentsRaw : [],
@@ -1266,7 +1280,19 @@ export async function startShell(root) {
       if (key === "language" && next.language === state.settings.language) {
         state.notice = "Сейчас доступен русский язык.";
       }
-      state.settings = next;
+      state.settings = normalizeSettings(next);
+      await store.write("settings", state.settings);
+      draw(false);
+      return;
+    }
+    if (action === "notify-master") {
+      state.settings = toggleNotificationMaster(state.settings);
+      await store.write("settings", state.settings);
+      draw(false);
+      return;
+    }
+    if (action === "notify-type") {
+      state.settings = toggleNotificationType(state.settings, el.dataset.id || "");
       await store.write("settings", state.settings);
       draw(false);
       return;
