@@ -448,8 +448,12 @@ async function exerciseProfile(client) {
   await assertNoOverflow(client, "settings");
   await evaluate(client, `document.querySelector("[data-key='currency']").click()`);
   await waitFor(client, `document.body.innerText.includes("Доллары США") ? "currency" : ""`);
-  await evaluate(client, `document.querySelector("[data-key='notifications']").click()`);
+  await evaluate(client, `document.querySelector("[data-path='/settings/notifications']").click()`);
+  await waitFor(client, `document.querySelector("[data-shell='notify-master']") ? "notify" : ""`);
+  await evaluate(client, `document.querySelector("[data-shell='notify-master']").click()`);
   await waitFor(client, `document.body.innerText.includes("Выключены") ? "off" : ""`);
+  await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
+  await waitFor(client, `document.querySelector("[data-key='currency']") ? "settings" : ""`);
   await evaluate(client, `document.querySelector("[data-shell='revoke']").click()`);
   await waitFor(client, `document.body.innerText.includes("Отозвать согласие?") ? "sheet" : ""`);
   await assertNoOverflow(client, "revoke");

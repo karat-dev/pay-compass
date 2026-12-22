@@ -6,11 +6,121 @@ const SETTING_CYCLES = {
   language: ["Русский"],
   currency: ["Рубли", "Доллары США", "Евро"],
   theme: ["Обычная", "Тёмная"],
-  notifications: [
-    "Изменились правила въезда · пришлём уведомление",
-    "Выключены",
-  ],
 };
+
+export const NOTIFICATION_CHANNEL = "telegram_bot";
+export const NOTIFICATION_CHANNEL_LABEL = "Бот в Telegram";
+export const NOTIFICATION_TYPES = [
+  { id: "new_country", title: "Новая страна", detail: "Появилась новая страна в справочнике" },
+  { id: "new_section", title: "Новый раздел", detail: "Вышел новый раздел в приложении" },
+  { id: "rules_payment", title: "Правила въезда и оплаты", detail: "Изменились правила въезда или оплаты по вашим направлениям" },
+  { id: "flight_change", title: "Изменение рейса", detail: "Изменилось время или статус рейса" },
+  { id: "passport_expiry", title: "Срок паспорта", detail: "Напоминание заранее о сроке действия загранпаспорта" },
+];
+
+function notificationTypeMap(value) {
+  const types = {};
+  for (const item of NOTIFICATION_TYPES) types[item.id] = Boolean(value);
+  return types;
+}
+
+export function defaultNotificationPrefs() {
+  return {
+    enabled: true,
+    channel: NOTIFICATION_CHANNEL,
+    types: notificationTypeMap(true),
+  };
+}
+
+function readNotificationPrefs(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const incoming = raw.types && typeof raw.types === "object" ? raw.types : {};
+  const types = {};
+  for (const item of NOTIFICATION_TYPES) {
+    types[item.id] = Object.prototype.hasOwnProperty.call(incoming, item.id)
+      ? Boolean(incoming[item.id])
+      : true;
+  }
+  return {
+    enabled: raw.enabled !== false,
+    channel: NOTIFICATION_CHANNEL,
+    types,
+  };
+}
+
+export function notificationPrefsFromSettings(settings) {
+  const source = settings && typeof settings === "object" ? settings : {};
+  const stored = readNotificationPrefs(source.notificationPrefs);
+  if (stored) return stored;
+  if (source.notifications === "Выключены") {
+    return {
+      enabled: false,
+      channel: NOTIFICATION_CHANNEL,
+      types: notificationTypeMap(false),
+    };
+  }
+  return defaultNotificationPrefs();
+}
+
+export function enabledNotificationCount(prefs) {
+  const current = prefs && typeof prefs === "object" ? prefs : defaultNotificationPrefs();
+  const types = current.types && typeof current.types === "object" ? current.types : {};
+  return NOTIFICATION_TYPES.filter((item) => types[item.id]).length;
+}
+
+export function notificationSummary(prefs) {
+  const current = prefs && typeof prefs === "object" ? prefs : defaultNotificationPrefs();
+  const count = enabledNotificationCount(current);
+  if (!current.enabled || count === 0) return "Выключены";
+  return `${NOTIFICATION_CHANNEL_LABEL} · ${count} из ${NOTIFICATION_TYPES.length}`;
+}
+
+export function withNotificationPrefs(settings, prefs) {
+  const current = { ...(settings || {}) };
+  const next = readNotificationPrefs(prefs) || defaultNotificationPrefs();
+  return {
+    ...current,
+    notificationPrefs: next,
+    notifications: notificationSummary(next),
+  };
+}
+
+export function normalizeSettings(settings) {
+  return withNotificationPrefs(settings, notificationPrefsFromSettings(settings));
+}
+
+export function toggleNotificationMaster(settings) {
+  const prefs = notificationPrefsFromSettings(settings);
+  if (prefs.enabled) {
+    return withNotificationPrefs(settings, { ...prefs, enabled: false });
+  }
+  const count = enabledNotificationCount(prefs);
+  return withNotificationPrefs(settings, {
+    enabled: true,
+    channel: NOTIFICATION_CHANNEL,
+    types: count > 0 ? prefs.types : notificationTypeMap(true),
+  });
+}
+
+export function toggleNotificationType(settings, typeId) {
+  if (!NOTIFICATION_TYPES.some((item) => item.id === typeId)) return normalizeSettings(settings);
+  const prefs = notificationPrefsFromSettings(settings);
+  const types = { ...prefs.types };
+  if (!prefs.enabled) {
+    types[typeId] = true;
+    return withNotificationPrefs(settings, {
+      enabled: true,
+      channel: NOTIFICATION_CHANNEL,
+      types,
+    });
+  }
+  types[typeId] = !types[typeId];
+  return withNotificationPrefs(settings, {
+    enabled: true,
+    channel: NOTIFICATION_CHANNEL,
+    types,
+  });
+}
 
 export function filterLatinInput(value) {
   return String(value || "").replace(/[^A-Za-z '\-]/g, "").toUpperCase();
@@ -187,6 +297,6 @@ export function revokedPersonal(current) {
     loyalty: [],
     payments: [],
     trips: Array.isArray(source.trips) ? source.trips : [],
-    settings: { ...(source.settings || {}), consentAt: "" },
+    settings: normalizeSettings({ ...(source.settings || {}), consentAt: "" }),
   };
 }

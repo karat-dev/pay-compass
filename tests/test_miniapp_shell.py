@@ -67,6 +67,14 @@ def test_shell_scripts_parse_and_cover_routes():
         text=True,
     )
     assert offers.returncode == 0, offers.stderr or offers.stdout
+    notices = subprocess.run(
+        ["node", str(ROOT / "tests" / "check_notification_prefs.mjs")],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert notices.returncode == 0, notices.stderr or notices.stdout
     promo_js = (JS / "promo_offers.js").read_text(encoding="utf-8")
     overrides_js = (JS / "promo_overrides.js").read_text(encoding="utf-8")
     shell_js = (JS / "shell.js").read_text(encoding="utf-8")
