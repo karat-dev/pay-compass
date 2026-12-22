@@ -40,6 +40,12 @@ def test_shell_assets_and_tokens_are_wired():
     assert "Оставить отзыв о памятке" in screens
     send = (JS / "memo_send.js").read_text(encoding="utf-8")
     assert "/api/miniapp/memo-feedback" in send
+    support = (JS / "support_send.js").read_text(encoding="utf-8")
+    assert "/api/miniapp/support" in support
+    assert "X-Telegram-Init-Data" in support
+    assert "Не прикрепляйте и не пишите паспортные данные, номера карт и коды" in screens
+    assert "Обращение отправлено" in (JS / "shell.js").read_text(encoding="utf-8")
+    assert "ut-support-chip" in css
 
     main = (JS / "main.js").read_text(encoding="utf-8")
     assert 'failedTitle = "Не удалось войти"' in main

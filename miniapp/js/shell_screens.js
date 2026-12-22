@@ -218,7 +218,9 @@ export function shellState(extra = {}) {
     query: "",
     outside: false,
     supportOpen: false,
-    supportReported: false,
+    supportDraft: "",
+    supportShot: null,
+    supportBusy: false,
     sheet: "",
     openPromos: {},
     openOfferCodes: {},
@@ -1549,18 +1551,41 @@ function renderSupport(state) {
   return `<button type="button" class="ut-support" data-shell="support" aria-label="Поддержка"><span class="ut-support-mark">?</span></button>`;
 }
 
+function renderSupportShot(state) {
+  const shot = state.supportShot;
+  if (!shot || !shot.name) {
+    return `<label class="ut-support-attach">Прикрепить скриншот
+      <input type="file" accept="image/png,image/jpeg,image/webp" data-shell-field="support-shot">
+    </label>`;
+  }
+  const thumb = shot.dataUrl
+    ? `<img class="ut-support-thumb" src="${esc(shot.dataUrl)}" alt="">`
+    : `<span class="ut-support-thumb" aria-hidden="true"></span>`;
+  return `<div class="ut-support-chip">
+    ${thumb}
+    <span class="ut-support-chip-name">${esc(shot.name)}</span>
+    <button type="button" class="ut-support-chip-x" data-shell="support-shot-remove" aria-label="Убрать скриншот">Убрать</button>
+  </div>`;
+}
+
 function renderToast(state) {
   if (!state.supportOpen || state.sheet) return "";
-  const sub = state.supportReported
-    ? "Черновик обращения остаётся на вашем устройстве."
-    : "Что-то не так на экране?";
-  return `<div class="ut-toast" role="status">
-    <span class="ut-toast-shot" aria-hidden="true"></span>
-    <span class="ut-toast-copy"><b>Скриншот сохранён</b><span>${sub}</span></span>
-    <button type="button" class="ut-toast-go" data-shell="support-report">Сообщить о проблеме</button>
-    <button type="button" class="ut-toast-help" data-shell="stories-open">Возможности</button>
-    <button type="button" class="ut-toast-x" data-shell="support-close" aria-label="Закрыть">✕</button>
-  </div>`;
+  const draft = typeof state.supportDraft === "string" ? state.supportDraft : "";
+  const sendLabel = state.supportBusy ? "Отправляем…" : "Отправить";
+  return `<div class="ut-dim" data-shell="support-close"></div>
+    <div class="ut-sheet ut-support-sheet" role="dialog" aria-labelledby="ut-support-title">
+      <h2 id="ut-support-title">Сообщить о проблеме</h2>
+      <p>Опишите, что не так на этом экране. Мы получим текст и текущий раздел приложения.</p>
+      <label class="ut-lab" for="ut-support-text">Обращение</label>
+      <textarea id="ut-support-text" class="ut-field ut-support-text" name="support-text" maxlength="2000" rows="4" data-shell-field="support-text" placeholder="Коротко опишите проблему">${esc(draft)}</textarea>
+      <p class="ut-hint">Не прикрепляйте и не пишите паспортные данные, номера карт и коды</p>
+      ${renderSupportShot(state)}
+      <div class="ut-sheet-btns">
+        <button type="button" class="ut-sheet-cancel" data-shell="support-close">Отмена</button>
+        <button type="button" class="ut-sheet-ok" data-shell="support-send"${state.supportBusy ? ` aria-disabled="true"` : ""}>${sendLabel}</button>
+      </div>
+      <button type="button" class="ut-support-help" data-shell="stories-open">Возможности</button>
+    </div>`;
 }
 
 function renderSheet(state) {

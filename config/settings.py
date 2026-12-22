@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     TELEGRAM_BOT_TOKEN: str = ""
     BOT_TOKEN: str = "mock_token_for_dev"
     ADMIN_TELEGRAM_ID: int = 303653591
+    # Optional dedicated support chat. 0 means fall back to ADMIN_TELEGRAM_ID.
+    SUPPORT_CHAT_ID: int = 0
     BOT_NAME: str = "TravelPayBot"
     # Public @username without @. Empty until set. Never hard-code a live username in links.
     BOT_USERNAME: str = ""
@@ -29,6 +31,13 @@ class Settings(BaseSettings):
     def parse_api_id(cls, v: Any) -> Optional[int]:
         if v is None or v == "" or (isinstance(v, str) and not v.strip()):
             return None
+        return int(v)
+
+    @field_validator("SUPPORT_CHAT_ID", mode="before")
+    @classmethod
+    def parse_support_chat_id(cls, v: Any) -> int:
+        if v is None or v == "" or (isinstance(v, str) and not v.strip()):
+            return 0
         return int(v)
 
     @field_validator("TELEGRAM_API_HASH", "TELETHON_SESSION_STRING", mode="before")

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import logging
+import re
 from datetime import datetime
 from typing import Any, Dict, Mapping, Optional
 from urllib.parse import parse_qs, urlparse
@@ -21,6 +23,10 @@ from database.miniapp_catalog import (
 )
 from database.miniapp_store import (
     MEMO_FEEDBACK_MAX_CHARS,
+    SUPPORT_MAX_CHARS,
+    SUPPORT_MAX_SCREEN_CHARS,
+    SUPPORT_MAX_SCREENSHOT_BYTES,
+    SUPPORT_SCREENSHOT_MIMES,
     StoreError,
     citizenship_value,
     get_store,
@@ -36,6 +42,7 @@ WRITE_ROUTES = {
     "miniapp/progress",
     "miniapp/report",
     "miniapp/memo-feedback",
+    "miniapp/support",
     "miniapp/onboarding",
     "miniapp/intro",
     "miniapp/review",
@@ -44,6 +51,11 @@ WRITE_ROUTES = {
 }
 MAX_BODY = 100_000
 MEMO_FEEDBACK_MAX_BODY = 16_000
+SUPPORT_MAX_BODY = 3_000_000
+_DATA_URL_RE = re.compile(
+    r"^data:(image/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=\s]+)$",
+    re.IGNORECASE,
+)
 
 
 def extract_route(raw_path: str) -> str:
@@ -107,6 +119,81 @@ def _clean_profile(payload: Mapping[str, Any], *, require_complete: bool) -> Dic
         "intro_seen": bool(payload.get("intro_seen")),
         "citizenship": citizenship_value(payload),
     }
+
+
+def _screenshot_magic_ok(mime: str, raw: bytes) -> bool:
+    if mime == "image/png":
+        return raw.startswith(b"\x89PNG\r\n\x1a\n")
+    if mime == "image/jpeg":
+        return raw.startswith(b"\xff\xd8\xff")
+    if mime == "image/webp":
+        return len(raw) >= 12 and raw.startswith(b"RIFF") and raw[8:12] == b"WEBP"
+    return False
+
+
+def _clean_screenshot_name(value: Any) -> Optional[str]:
+    if value in (None, ""):
+        return None
+    if not isinstance(value, str):
+        raise ValueError("Имя скриншота указано неверно.")
+    name = value.strip().replace("\\", "/").split("/")[-1]
+    name = re.sub(r"[^\w.\- ()]+", "", name, flags=re.UNICODE)[:80]
+    return name or None
+
+
+def _clean_support(payload: Mapping[str, Any]) -> Dict[str, Any]:
+    text = payload.get("text")
+    if text is None:
+        text = payload.get("body") or ""
+    if not isinstance(text, str):
+        raise ValueError("Текст обращения заполнен неверно.")
+    text = text.strip()
+    if not text:
+        raise ValueError("Напишите, что случилось.")
+    if len(text) > SUPPORT_MAX_CHARS:
+        raise ValueError("Сократите обращение до 2000 символов.")
+    screen = payload.get("screen") or ""
+    if screen in (None, ""):
+        screen = ""
+    elif not isinstance(screen, str):
+        raise ValueError("Экран указан неверно.")
+    else:
+        screen = screen.strip()[:SUPPORT_MAX_SCREEN_CHARS]
+    cleaned: Dict[str, Any] = {
+        "body": text,
+        "screen": screen,
+        "screenshot_name": None,
+        "screenshot_mime": None,
+        "screenshot_bytes": None,
+        "screenshot_data_url": None,
+        "screenshot_bytes_raw": None,
+    }
+    data_url = payload.get("screenshot_data_url")
+    if data_url in (None, ""):
+        return cleaned
+    if not isinstance(data_url, str):
+        raise ValueError("Скриншот приложен неверно.")
+    match = _DATA_URL_RE.match(data_url.strip())
+    if not match:
+        raise ValueError("Прикрепите изображение PNG, JPEG или WebP.")
+    mime = match.group(1).lower()
+    if mime not in SUPPORT_SCREENSHOT_MIMES:
+        raise ValueError("Прикрепите изображение PNG, JPEG или WebP.")
+    encoded = re.sub(r"\s+", "", match.group(2))
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+    except Exception as exc:
+        raise ValueError("Скриншот приложен неверно.") from exc
+    if not raw or len(raw) > SUPPORT_MAX_SCREENSHOT_BYTES:
+        raise ValueError("Скриншот слишком большой. Прикрепите файл до 2 МБ.")
+    if not _screenshot_magic_ok(mime, raw):
+        raise ValueError("Прикрепите изображение PNG, JPEG или WebP.")
+    cleaned["screenshot_mime"] = mime
+    cleaned["screenshot_bytes"] = len(raw)
+    cleaned["screenshot_name"] = _clean_screenshot_name(payload.get("screenshot_name")) or "screenshot"
+    cleaned["screenshot_data_url"] = f"data:{mime};base64,{encoded}"
+    cleaned["screenshot_bytes_raw"] = raw
+    return cleaned
 
 
 def _clean_memo_feedback(payload: Mapping[str, Any]) -> Dict[str, Any]:
@@ -220,6 +307,8 @@ async def _mark_consent(identity: Dict[str, Any], profile: Dict[str, Any]) -> No
 def _request_limit(route: str) -> int:
     if route == "miniapp/memo-feedback":
         return MEMO_FEEDBACK_MAX_BODY
+    if route == "miniapp/support":
+        return SUPPORT_MAX_BODY
     if route != "miniapp/review":
         return MAX_BODY
     from database.community import need
@@ -371,6 +460,13 @@ async def _handle(
         if route == "miniapp/memo-feedback":
             saved = await store.add_memo_feedback(telegram_id, _clean_memo_feedback(payload))
             return 200, {"feedback": saved}
+        if route == "miniapp/support":
+            cleaned = _clean_support(payload)
+            saved = await store.add_support_request(telegram_id, cleaned)
+            from api.support_delivery import forward_support
+
+            forward_support(telegram_id, cleaned)
+            return 200, {"support": saved}
         if route == "miniapp/review":
             from database.community_service import submit_review
 

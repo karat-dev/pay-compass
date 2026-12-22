@@ -131,11 +131,25 @@ const toast = renderShell(shellState({
   route: parseShellRoute("#/home"),
   trips: [DEMO_TRIP],
   supportOpen: true,
+  supportDraft: "кнопка не нажимается",
+  supportShot: { name: "screen.png", dataUrl: "data:image/png;base64,aaa" },
 }));
-assert.match(toast, /Скриншот сохранён/);
-assert.match(toast, /Что-то не так на экране\?/);
 assert.match(toast, /Сообщить о проблеме/);
+assert.match(toast, /Не прикрепляйте и не пишите паспортные данные, номера карт и коды/);
+assert.match(toast, /кнопка не нажимается/);
+assert.match(toast, /screen\.png/);
+assert.match(toast, /Убрать/);
+assert.match(toast, /data-shell="support-send"/);
 assert.equal(toast.includes("ut-support-mark"), false);
+assert.equal(toast.includes("Скриншот сохранён"), false);
+const supportSendSource = readFileSync(new URL("../miniapp/js/support_send.js", import.meta.url), "utf8");
+assert.match(supportSendSource, /\/api\/miniapp\/support/);
+assert.match(supportSendSource, /X-Telegram-Init-Data/);
+assert.equal(supportSendSource.includes("supabase"), false);
+const supportShellSource = readFileSync(new URL("../miniapp/js/shell.js", import.meta.url), "utf8");
+assert.equal(supportShellSource.includes("Обращение отправлено"), true);
+assert.equal(supportShellSource.includes("clearSupportDraft"), true);
+assert.equal(supportShellSource.includes("sendSupportRequest"), true);
 
 const pay = renderShell(shellState({
   route: parseShellRoute("#/pay"),

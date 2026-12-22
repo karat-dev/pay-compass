@@ -745,12 +745,17 @@ try {
   await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-path='/settings']").click()` });
   await waitFor(client, `document.querySelector("[data-shell-screen='settings']") ? "ok" : ""`);
   await client.send("Runtime.evaluate", { expression: `document.querySelector(".ut-support").click()` });
-  await waitFor(client, `document.body.innerText.includes("Скриншот сохранён") ? "ok" : ""`);
+  await waitFor(client, `document.body.innerText.includes("Сообщить о проблеме") ? "ok" : ""`);
   const hidden = await client.send("Runtime.evaluate", {
     expression: `document.querySelector(".ut-support") ? "shown" : "hidden"`,
     returnByValue: true,
   });
-  if (!hidden.result || hidden.result.value !== "hidden") throw new Error("support button stays visible while the toast is open");
+  if (!hidden.result || hidden.result.value !== "hidden") throw new Error("support button stays visible while the support form is open");
+  const supportCopy = await client.send("Runtime.evaluate", {
+    expression: `document.body.innerText.includes("Не прикрепляйте и не пишите паспортные данные, номера карт и коды") ? "ok" : "missing"`,
+    returnByValue: true,
+  });
+  if (!supportCopy.result || supportCopy.result.value !== "ok") throw new Error("support form is missing the personal-data warning");
   await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-shell='support-close']").click()` });
   await waitFor(client, `document.querySelector(".ut-support") ? "back" : ""`);
   const width = await client.send("Runtime.evaluate", {
