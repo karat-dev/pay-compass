@@ -1158,7 +1158,7 @@ function renderSettings(state) {
       <section class="ut-privacy">
         <p class="ut-row-text">${status}</p>
         <button type="button" class="ut-privacy-btn" data-shell="revoke">Отозвать согласие</button>
-        <p class="ut-hint">Отзыв остановит хранение и использование паспорта, способов оплаты и номеров программ. Поездки и памятки останутся. «Удалить мои данные» стирает всё.</p>
+        <p class="ut-hint">Отзыв остановит хранение и использование паспорта, способов оплаты и номеров программ. Поездки и памятки останутся. «Удалить мои данные» стирает записи на этом устройстве. Данные в боте удаляет команда /delete_me.</p>
         <button type="button" class="ut-privacy-btn ut-danger" data-shell="delete">🗑 Удалить мои данные</button>
       </section>
     </div>`;

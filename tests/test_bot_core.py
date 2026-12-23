@@ -14,7 +14,8 @@ def test_onboarding_texts_exact_match():
     assert "Мы НЕ продаём карты и НЕ берём комиссию" in STEP_1_TEXT
     assert "Мы обрабатываем ваш Telegram ID" in STEP_4_TEXT
     assert "152-ФЗ" in PRIVACY_POLICY_TEXT
-    assert "тестовый этап" in PRIVACY_POLICY_TEXT
+    assert "закрытый тест" in PRIVACY_POLICY_TEXT
+    assert "23 декабря 2026" in PRIVACY_POLICY_TEXT
     assert "[" not in PRIVACY_POLICY_TEXT
     assert "/delete_me" in PRIVACY_POLICY_TEXT
 
