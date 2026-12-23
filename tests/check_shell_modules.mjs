@@ -1147,7 +1147,8 @@ assert.match(pairScreen, /срок сверки истёк · последняя
 assert.equal(pairScreen.includes("сверено 28.03.2025"), false);
 assert.equal(pairScreen.includes("сверено 18.10.2026"), false);
 assert.equal(pairScreen.includes("проверено "), false);
-assert.match(pairScreen, /короче: 55 минут/);
+assert.match(pairScreen, /около 55 минут/);
+assert.equal(pairScreen.includes("короче: 55 минут"), false);
 assert.equal(pairScreen.includes("не исследовано"), false);
 assert.equal(pairScreen.includes("200 CNY"), false);
 const pairTransit = renderShell(shellState({
@@ -1668,7 +1669,7 @@ const memoText = JSON.stringify(memo);
 assert.match(memo.title, /Москва → Шанхай/);
 assert.match(memo.subtitle, /2026/);
 assert.equal(memoText.includes("пока не проверено"), false);
-assert.match(memoText, /Собираем данные по этому городу — добавим, как только сверим/);
+assert.match(memoText, /Собираем данные по этой стране — добавим, как только сверим/);
 assert.match(memoText, /срок сверки истёк · последняя сверка 04\.06\.2026/);
 assert.match(memoText, /сверено 27\.10\.2026/);
 assert.match(memoText, /наш замер 31\.10\.2026/);

@@ -1,10 +1,9 @@
 /** Trip memo text. Only the static catalogs. Personal cards, passport and loyalty numbers stay out. */
 
+import { visibleSectionFacts } from "./country_hub.js";
 import { isFactStale } from "./fact_freshness.js";
 import { lineCheckLabel, shouldShowFact } from "./fact_stamp.js";
-import { GATHERING_TEXT } from "./gathering.js";
-import { PAYMENT_CATALOG } from "./payment_catalog.js";
-import { TRANSPORT_CATALOG } from "./transport_catalog.js";
+import { GATHERING_COUNTRY_TEXT, GATHERING_TEXT } from "./gathering.js";
 import { guideSlugFor } from "./trip_flow.js";
 
 export const SAVE_SECTIONS = [
@@ -77,16 +76,79 @@ function moscowIso(now) {
   }
 }
 
+const CITY_ALIASES = [
+  ["пекин", "beijing"], ["beijing", "beijing"],
+  ["шанхай", "shanghai"], ["shanghai", "shanghai"],
+  ["гуанчжоу", "guangzhou"], ["guangzhou", "guangzhou"],
+  ["гонконг", "hong_kong"], ["hong kong", "hong_kong"], ["hongkong", "hong_kong"],
+  ["бангкок", "bangkok"], ["bangkok", "bangkok"],
+  ["пхукет", "phuket"], ["phuket", "phuket"],
+  ["дубай", "dubai"], ["dubai", "dubai"],
+  ["стамбул", "istanbul"], ["istanbul", "istanbul"],
+  ["анталь", "antalya"], ["antalya", "antalya"],
+  ["тбилиси", "tbilisi"], ["tbilisi", "tbilisi"],
+  ["батуми", "batumi"], ["batumi", "batumi"],
+];
+
+const AIRPORT_CITY = {
+  PVG: "shanghai",
+  SHA: "shanghai",
+  PEK: "beijing",
+  PKX: "beijing",
+  HKG: "hong_kong",
+  BKK: "bangkok",
+  DMK: "bangkok",
+  HKT: "phuket",
+  DXB: "dubai",
+  DWC: "dubai",
+  AUH: "abu_dhabi",
+  IST: "istanbul",
+  SAW: "istanbul",
+  TBS: "tbilisi",
+};
+
+const TRANSPORT_TOPICS = new Set([
+  "taxi",
+  "ride",
+  "metro",
+  "transport",
+  "checkin_close",
+  "airport_pair",
+  "airport_city",
+  "public_transport",
+  "fare_open_data",
+  "bus",
+  "rail",
+  "physical_card",
+]);
+
+const COUNTRY_SECTIONS = new Set(["entry", "pay", "link", "insurance"]);
+
 function cityKey(trip) {
   const blob = `${trip.destination || ""} ${trip.country || ""}`.toLowerCase();
-  if (blob.includes("пекин") || blob.includes("beijing")) return "beijing";
-  if (blob.includes("шанхай") || blob.includes("shanghai")) return "shanghai";
-  return "other";
+  for (const [alias, city] of CITY_ALIASES) {
+    if (blob.includes(alias)) return city;
+  }
+  return "";
+}
+
+function hostOf(url) {
+  const match = /^https?:\/\/([^/]+)/i.exec(String(url || ""));
+  if (!match) return "";
+  return match[1].toLowerCase().replace(/^www\./, "");
+}
+
+function factText(fact) {
+  const fare = fact && fact.lines && fact.lines[0] && fact.lines[0].minFare;
+  if (fare) {
+    return `Такси ${fact.service || ""} в зоне аэропорта: посадка от ${fare} ${fact.currency || ""}.`.replace(/\s+/g, " ").trim();
+  }
+  return fact.text || fact.availability || "";
 }
 
 function pushFact(lines, links, fact, title) {
   if (!fact || fact.unknown || !shouldShowFact(fact)) return;
-  const text = safeText(fact.text || fact.availability || "");
+  const text = safeText(factText(fact));
   if (!text) return;
   const label = lineCheckLabel(fact);
   lines.push(label ? `${text} — ${label}` : text);
@@ -94,73 +156,58 @@ function pushFact(lines, links, fact, title) {
     links.push({
       url: fact.sourceUrl,
       title,
-      host: fact.sourceLabel || "",
+      host: fact.sourceLabel || hostOf(fact.sourceUrl),
     });
   }
 }
 
-function chinaTransport(trip) {
-  const catalog = TRANSPORT_CATALOG.china;
-  const lines = [];
-  const links = [];
+function inferredCity(fact, slug) {
+  const city = String((fact && fact.city) || "").trim().toLowerCase();
+  if (city && city !== slug) return city;
+  const airports = String((fact && fact.airport) || "").split("/").map((item) => item.trim()).filter((item) => item && item !== "—");
+  const mapped = [...new Set(airports.map((code) => AIRPORT_CITY[code]).filter(Boolean))];
+  if (mapped.length === 1) return mapped[0];
+  const blob = `${(fact && fact.id) || ""} ${(fact && fact.direction) || ""}`;
+  if (/pvg|sha/i.test(blob)) return "shanghai";
+  if (/pek|pkx/i.test(blob)) return "beijing";
+  return "";
+}
+
+function factFitsTrip(fact, trip, slug) {
   const city = cityKey(trip);
-  const transfers = (catalog.transfers && catalog.transfers.facts) || [];
-  if (city !== "beijing") {
-    for (const fact of transfers) {
-      if (fact.sourceKind === "official" || fact.id === "pvg_sha_driving") pushFact(lines, links, fact, "Транспорт между аэропортами");
-    }
-    const checkin = (catalog.airports || []).find((fact) => fact.airport === "SHA");
-    if (checkin) pushFact(lines, links, checkin, "Регистрация в SHA");
-  }
-  if (city === "beijing") {
-    const pek = (catalog.airports || []).find((fact) => String(fact.airport || "").includes("PEK"));
-    if (pek) pushFact(lines, links, pek, "Экспресс аэропорта Пекина");
-  }
-  const metro = (catalog.metro || [])[0];
-  if (metro) pushFact(lines, links, metro, "Метро");
-  const tariff = (catalog.tariffs || [])[0];
-  if (tariff && city !== "beijing") {
-    const fare = tariff.lines && tariff.lines[0] && tariff.lines[0].minFare;
-    const amount = fare ? `посадка от ${fare} ${tariff.currency || "CNY"}` : "тариф без цифры";
-    pushFact(lines, links, {
-      text: `Такси ${tariff.service || ""} в зоне аэропорта: ${amount}.`,
-      checked: tariff.checked,
-      sourceUrl: tariff.sourceUrl,
-      sourceLabel: tariff.sourceLabel,
-      sourceKind: tariff.sourceKind,
-      zone: tariff.zone,
-    }, "Такси");
-  }
-  return { lines, links };
+  if (!city) return true;
+  const factCity = inferredCity(fact, slug);
+  if (!factCity) return true;
+  return factCity === city;
 }
 
-function chinaEntry() {
-  const visa = (TRANSPORT_CATALOG.china.airports || []).find((fact) => fact.topic === "visa");
+function gatheringFor(id) {
+  return COUNTRY_SECTIONS.has(id) ? GATHERING_COUNTRY_TEXT : GATHERING_TEXT;
+}
+
+function catalogBlock(id, trip, slug) {
   const lines = [];
   const links = [];
-  if (visa) pushFact(lines, links, visa, "Въезд");
+  if (!slug) return { lines: [gatheringFor(id)], links };
+  let facts = visibleSectionFacts(slug, id);
+  if (id === "transport") {
+    const fitted = facts.filter((fact) => factFitsTrip(fact, trip, slug));
+    const lead = fitted.filter((fact) => TRANSPORT_TOPICS.has(String(fact.topic || "")) || (fact.lines && fact.lines[0] && fact.lines[0].minFare));
+    facts = lead.length ? lead : fitted;
+  }
+  const seen = new Set();
+  const title = (SAVE_SECTIONS.find((item) => item.id === id) || {}).label || "";
+  for (const fact of facts) {
+    const text = safeText(factText(fact));
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    pushFact(lines, links, fact, title);
+  }
   return { lines, links };
-}
-
-function chinaPay() {
-  const lines = [];
-  const links = [];
-  const facts = (PAYMENT_CATALOG.china && PAYMENT_CATALOG.china.lines) || [];
-  for (const fact of facts) pushFact(lines, links, fact, "Оплата");
-  return { lines, links };
-}
-
-function emptyBlock() {
-  return { lines: [GATHERING_TEXT], links: [] };
 }
 
 function blockFor(id, trip, slug) {
-  const china = slug === "china";
-  if (!china) return emptyBlock();
-  if (id === "entry") return chinaEntry();
-  if (id === "pay") return chinaPay();
-  if (id === "transport") return chinaTransport(trip);
-  return emptyBlock();
+  return catalogBlock(id, trip, slug);
 }
 
 const TITLES = {
@@ -194,13 +241,14 @@ export function buildMemo(input) {
   for (const id of chosen) {
     const built = blockFor(id, { origin, destination, country }, slug);
     const [title, hint] = TITLES[id];
-    blocks.push({ title, hint, lines: built.lines.length ? built.lines : [GATHERING_TEXT] });
+    blocks.push({ title, hint, lines: built.lines.length ? built.lines : [gatheringFor(id)] });
     for (const link of built.links) {
       if (!links.some((item) => item.url === link.url)) links.push(link);
     }
   }
   const chips = SAVE_SECTIONS.filter((item) => chosen.includes(item.id)).map((item) => item.label);
-  const place = [country, destination].filter(Boolean).join(" · ");
+  const samePlace = country && destination && country.toLowerCase() === destination.toLowerCase();
+  const place = samePlace ? country : [country, destination].filter(Boolean).join(" · ");
   return {
     title: `${origin} → ${destination}`,
     subtitle: `${place || "Поездка"} · ${stayText(trip.depart, trip.ret)} · Europe/Moscow`,
