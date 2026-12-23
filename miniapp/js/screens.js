@@ -196,7 +196,7 @@ function introScreen(state) {
       <p class="intro-fine">Ссылки на eSIM, страховку и трансфер — партнёрские.</p>`;
   } else {
     body = `<h2>Без лишнего</h2>
-      <p class="lead">Храним только Telegram ID и настройки. Заметили ошибку — нажмите „Сообщить о неточности“, мы исправим.</p>
+      <p class="lead">Храним Telegram ID, настройки, поездку и прогресс. Заметили ошибку — нажмите „Сообщить о неточности“, мы исправим.</p>
       <div class="onboard-actions intro-actions">
         <button type="button" class="primary" data-action="intro-pick">Подобрать под поездку</button>
         <button type="button" class="ghost" data-action="intro-skip">Пропустить</button>
@@ -782,7 +782,7 @@ function profileScreen(state) {
     <div class="stack">${notifies}</div>
     <button type="button" class="ghost wide" data-action="replay-intro">Показать знакомство снова</button>
     <button type="button" class="text-btn" data-action="privacy">Политика конфиденциальности</button>
-    <p class="hint">Храним только Telegram ID и настройки. Удаление — команда /delete_me в чате с ботом.</p>
+    <p class="hint">Храним Telegram ID, настройки, поездку, прогресс, сообщения о неточностях, обращения в поддержку и отзывы о памятке. Удаление — команда /delete_me в чате с ботом.</p>
     ${state.message ? `<p class="form-error">${esc(state.message)}</p>` : ""}
   </section>`;
 }

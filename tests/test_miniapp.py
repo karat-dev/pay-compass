@@ -160,7 +160,8 @@ def test_banks_come_from_guides_and_route_card_has_no_price():
         "url": "https://cherehapa.tpk.lv/gacNF5aA?erid=2VtzqwQJiKw",
     }
     assert "welcome_pickups" not in offers
-    assert "тестовый этап" in catalog["privacy"]
+    assert "закрытый тест" in catalog["privacy"]
+    assert "23 декабря 2026" in catalog["privacy"]
     assert "[" not in catalog["privacy"]
 
 
