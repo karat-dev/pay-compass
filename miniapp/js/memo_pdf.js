@@ -1,6 +1,6 @@
 /** Two-page A4 trip memo. The font file is embedded; nothing is sent anywhere from here. */
 
-import { GATHERING_TEXT } from "./gathering.js";
+import { GATHERING_COUNTRY_TEXT } from "./gathering.js";
 import { qrMatrix } from "./qr_code.js";
 
 const PAGE_W = 595.28;
@@ -97,8 +97,14 @@ function textWidth(font, text, size) {
   return width;
 }
 
+function protectCheckStamp(text) {
+  return String(text || "")
+    .replace(/(сверено|наш замер|источник от|последняя сверка|По опыту путешественников ·)[ \t]+(\d{2}\.\d{2}\.\d{4})/g, "$1\u00A0$2")
+    .replace(/[ \t]+—[ \t]+(?=(?:сверено|наш замер|источник от|срок сверки истёк|По опыту путешественников|\d{2}\.\d{2}\.\d{4}))/g, "\u00A0—\u00A0");
+}
+
 function wrapText(font, text, size, width) {
-  const words = String(text || "").split(/\s+/).filter(Boolean);
+  const words = protectCheckStamp(text).split(/[ \t\r\n\f\v]+/).filter(Boolean);
   const lines = [];
   let line = "";
   for (const word of words) {
@@ -353,7 +359,7 @@ function splitItems(font, memo) {
       kind: "section",
       title: "Полезные сайты",
       hint: "официальные ссылки",
-      lines: [GATHERING_TEXT],
+      lines: [GATHERING_COUNTRY_TEXT],
     });
   }
   tail.push({

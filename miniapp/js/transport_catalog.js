@@ -353,6 +353,7 @@ function transferFacts(measurements, units) {
   }
   const drives = DRIVE_IDS.map((id) => source[id]).filter((item) => item && !item.gap && item.source_user_facing !== false);
   if (drives.length === DRIVE_IDS.length) {
+    const sameValue = drives.every((item) => item.value === drives[0].value && item.unit === drives[0].unit);
     const phrases = drives.map((item) => {
       const duration = DRIVE_FORMULA.slotSingle
         .replaceAll("{value}", String(item.value))
@@ -361,10 +362,14 @@ function transferFacts(measurements, units) {
         .replaceAll("{label}", item.slot_label || "")
         .replaceAll("{duration}", duration);
     });
+    const shared = DRIVE_FORMULA.slotSingle
+      .replaceAll("{value}", String(drives[0].value))
+      .replaceAll("{unit_label}", unitWord(drives[0].value, drives[0].unit, units));
+    const slots = sameValue ? `около ${shared}` : phrases.join(DRIVE_FORMULA.joiner);
     const text = cleanText(
       DRIVE_FORMULA.summary
         .replaceAll("{direction}", DRIVE_FORMULA.direction)
-        .replaceAll("{slots}", phrases.join(DRIVE_FORMULA.joiner))
+        .replaceAll("{slots}", slots)
         .trimEnd() + DRIVE_FORMULA.noRange,
     );
     const sourceUrl = publicUrl(drives[0].source);
@@ -1694,7 +1699,7 @@ export const TRANSPORT_CATALOG = {
         },
         {
           "id": "pvg_sha_driving",
-          "text": "На машине, PVG → SHA: короче: 55 минут, средний: 55 минут, дольше: 55 минут. Карта даёт одну цифру на вариант, без диапазона по пробкам.",
+          "text": "На машине, PVG → SHA: около 55 минут. Карта даёт одну цифру на вариант, без диапазона по пробкам.",
           "checked": "2026-12-14",
           "sourceUrl": "https://www.google.com/maps/dir/Shanghai+Pudong+International+Airport,+4RV5%2BP8J,+Yingbin+Expy,+Pudong,+Shanghai,+China/Shanghai+Hongqiao+International+Airport,+2550+%E8%99%B9%E6%A1%A5%E8%B7%AF+Changning+District,+Shanghai,+China,+200237/@31.1143881,121.2374233,10z/data=!3m1!4b1!4m18!4m17!1m5!1m1!1s0x35ad8fde769550c1:0xc9e41371c92c355f!2m2!1d121.808273!2d31.1443439!1m5!1m1!1s0x35b2668de5a2e9ff:0xd2d596b787bcd9f6!2m2!1d121.334297!2d31.192209!2m3!6e0!7e2!8j1797292800!3e0?hl=en",
           "sourceLabel": "Google Maps",

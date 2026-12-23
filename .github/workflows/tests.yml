@@ -39,6 +39,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: node tests/check_shell_modules.mjs
 
+      - name: Memo PDF countries
+        if: ${{ !cancelled() }}
+        run: node tests/check_memo_countries.mjs
+
       - name: Stale fact check
         if: ${{ !cancelled() }}
         run: node tests/check_fact_stale.mjs
