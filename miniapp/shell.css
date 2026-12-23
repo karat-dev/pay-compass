@@ -1672,3 +1672,199 @@ button.ut-ref-open { width: 100%; border: 0; background: transparent; color: inh
 .ut-offer-copied { margin: 6px 0 0; color: #2a7a52; font-size: 12px; font-weight: 700; }
 .ut-offer-hide { background: #efe8c8; box-shadow: none; }
 .ut-promo .ut-offer-ad { margin: 8px 0 0; color: #8a8494; font-size: 11px; line-height: 1.35; }
+
+/* Новогодняя: снежно-голубой фон, морозные карточки, хвоя и бордово-золотой акцент. */
+:root[data-ut-theme="new_year"] {
+  --ut-ink: #1a2c24;
+  --ut-muted: #3d5348;
+  --ut-faint: #4d6358;
+  --ut-blue: #1f6b45;
+  --ut-sos: #c43b3b;
+  --ut-line: rgba(255, 255, 255, 0.98);
+  --ut-zone-green: #1f8a4c;
+  --ut-zone-yellow: #c49212;
+  --ut-zone-red: #c62828;
+  --ut-ny-bg: #e7f1f5;
+  --ut-ny-bg-mid: #eef6f4;
+  --ut-ny-card: #f7fcfd;
+  --ut-ny-card-solid: #ffffff;
+  --ut-ny-border: #c5d9d4;
+  --ut-ny-pine: #1f6b45;
+  --ut-ny-pine-soft: #e5f3eb;
+  --ut-ny-burgundy: #8d2f45;
+  --ut-ny-gold: #b8860b;
+  --ut-ny-gold-soft: #f8efd2;
+  --ut-ny-nav: rgba(247, 252, 253, 0.88);
+  --ut-ny-shadow: 0 8px 22px rgba(26, 60, 52, 0.12);
+}
+
+:root[data-ut-theme="new_year"] body.ut-shell {
+  background: linear-gradient(165deg, #dceaf0 0%, var(--ut-ny-bg) 42%, var(--ut-ny-bg-mid) 100%);
+  color: var(--ut-ink);
+}
+
+:root[data-ut-theme="new_year"] .ut-app { color: var(--ut-ink); }
+
+:root[data-ut-theme="new_year"] .ut-bubbles span:first-child {
+  background: rgba(31, 107, 69, 0.1);
+}
+:root[data-ut-theme="new_year"] .ut-bubbles span:last-child {
+  background: rgba(141, 47, 69, 0.08);
+}
+
+:root[data-ut-theme="new_year"] .ut-theme,
+:root[data-ut-theme="new_year"] .ut-search,
+:root[data-ut-theme="new_year"] .ut-demo button,
+:root[data-ut-theme="new_year"] .ut-trip,
+:root[data-ut-theme="new_year"] .ut-empty,
+:root[data-ut-theme="new_year"] .ut-useful,
+:root[data-ut-theme="new_year"] .ut-row,
+:root[data-ut-theme="new_year"] .ut-privacy,
+:root[data-ut-theme="new_year"] .ut-panel,
+:root[data-ut-theme="new_year"] .ut-slot,
+:root[data-ut-theme="new_year"] .ut-country,
+:root[data-ut-theme="new_year"] .ut-hub-card,
+:root[data-ut-theme="new_year"] .ut-tile,
+:root[data-ut-theme="new_year"] .ut-seg,
+:root[data-ut-theme="new_year"] .ut-gather {
+  background: var(--ut-ny-card);
+  border-color: var(--ut-ny-border);
+  color: var(--ut-ink);
+  box-shadow: var(--ut-ny-shadow);
+}
+
+:root[data-ut-theme="new_year"] .ut-trip {
+  background: linear-gradient(135deg, #e7f4ee 0%, #f4fafb 55%, #f8efd2 100%);
+}
+
+:root[data-ut-theme="new_year"] .ut-search input,
+:root[data-ut-theme="new_year"] .ut-form input,
+:root[data-ut-theme="new_year"] .ut-form select,
+:root[data-ut-theme="new_year"] .ut-field {
+  background: var(--ut-ny-card-solid);
+  color: var(--ut-ink);
+  border-color: var(--ut-ny-border);
+}
+:root[data-ut-theme="new_year"] .ut-search input::placeholder,
+:root[data-ut-theme="new_year"] .ut-field::placeholder {
+  color: var(--ut-faint);
+}
+
+:root[data-ut-theme="new_year"] .ut-primary {
+  background: var(--ut-ny-pine);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(31, 107, 69, 0.22);
+}
+:root[data-ut-theme="new_year"] .ut-primary.is-idle {
+  background: #7aa890;
+  color: #fff;
+}
+:root[data-ut-theme="new_year"] .ut-secondary {
+  background: var(--ut-ny-card-solid);
+  color: var(--ut-ny-pine);
+  border-color: #9fc4b0;
+}
+
+:root[data-ut-theme="new_year"] .ut-chip {
+  background: var(--ut-ny-card-solid);
+  color: var(--ut-ink);
+  border-color: var(--ut-ny-border);
+}
+:root[data-ut-theme="new_year"] .ut-chip.is-on {
+  color: var(--ut-ny-pine);
+  background: var(--ut-ny-pine-soft);
+  border-color: #9fc4b0;
+}
+
+:root[data-ut-theme="new_year"] .ut-notice,
+:root[data-ut-theme="new_year"] .ut-replay,
+:root[data-ut-theme="new_year"] .ut-demo button[aria-pressed="true"] {
+  background: var(--ut-ny-pine-soft);
+  color: var(--ut-ink);
+  border-color: #9fc4b0;
+}
+:root[data-ut-theme="new_year"] .ut-replay,
+:root[data-ut-theme="new_year"] .ut-demo button[aria-pressed="true"] {
+  color: var(--ut-ny-pine);
+}
+
+:root[data-ut-theme="new_year"] .ut-promo {
+  border-color: rgba(184, 134, 11, 0.45);
+  background: linear-gradient(135deg, #fff 0%, var(--ut-ny-gold-soft) 58%, #f3e2b0 100%);
+}
+:root[data-ut-theme="new_year"] .ut-promo-btn {
+  background: #e4c15a;
+  color: #3b2a00;
+}
+:root[data-ut-theme="new_year"] .ut-partner {
+  background: var(--ut-ny-burgundy);
+  color: #fff;
+}
+
+:root[data-ut-theme="new_year"] .ut-linkish,
+:root[data-ut-theme="new_year"] .ut-inline-link,
+:root[data-ut-theme="new_year"] .ut-linkish-text,
+:root[data-ut-theme="new_year"] .ut-trip-foot span:last-child,
+:root[data-ut-theme="new_year"] .ut-support-help,
+:root[data-ut-theme="new_year"] .ut-support-chip-x,
+:root[data-ut-theme="new_year"] .ut-support-attach {
+  color: var(--ut-ny-pine);
+}
+
+:root[data-ut-theme="new_year"] .ut-nav {
+  background: var(--ut-ny-nav);
+  border-color: var(--ut-ny-border);
+  box-shadow: 0 6px 24px rgba(26, 60, 52, 0.16);
+}
+:root[data-ut-theme="new_year"] .ut-nav-btn { color: #4d6358; }
+:root[data-ut-theme="new_year"] .ut-nav-btn.is-on {
+  color: var(--ut-ny-pine);
+  background: rgba(31, 107, 69, 0.14);
+}
+
+:root[data-ut-theme="new_year"] .ut-sheet {
+  background: var(--ut-ny-card-solid);
+  color: var(--ut-ink);
+}
+:root[data-ut-theme="new_year"] .ut-sheet-cancel {
+  background: #e8f0ee;
+  color: var(--ut-ink);
+}
+:root[data-ut-theme="new_year"] .ut-sheet-ok {
+  background: var(--ut-ny-pine);
+  color: #fff;
+}
+
+:root[data-ut-theme="new_year"] .ut-support {
+  background: var(--ut-ny-card-solid);
+  color: var(--ut-ny-pine);
+  border-color: #9fc4b0;
+  box-shadow: 0 4px 14px rgba(31, 107, 69, 0.22);
+}
+:root[data-ut-theme="new_year"] .ut-support-mark { color: var(--ut-ny-pine); }
+
+:root[data-ut-theme="new_year"] .ut-dot-green { background: var(--ut-zone-green); }
+:root[data-ut-theme="new_year"] .ut-dot-yellow { background: var(--ut-zone-yellow); }
+:root[data-ut-theme="new_year"] .ut-dot-red { background: var(--ut-zone-red); }
+
+:root[data-ut-theme="new_year"] .ut-sos {
+  background: var(--ut-sos);
+  color: #fff;
+}
+
+:root[data-ut-theme="new_year"] .ut-check.is-on {
+  background: var(--ut-ny-pine-soft);
+  border-color: #9fc4b0;
+}
+
+:root[data-ut-theme="new_year"] .ut-track span {
+  background: linear-gradient(90deg, var(--ut-ny-pine), var(--ut-ny-gold));
+}
+
+:root[data-ut-theme="new_year"] .ut-fine,
+:root[data-ut-theme="new_year"] .ut-disclaimer,
+:root[data-ut-theme="new_year"] .ut-caption,
+:root[data-ut-theme="new_year"] .ut-legend,
+:root[data-ut-theme="new_year"] .ut-checked {
+  color: var(--ut-muted);
+}

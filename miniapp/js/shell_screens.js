@@ -370,8 +370,7 @@ function renderHome(state) {
     <button type="button" class="ut-useful" data-shell="route" data-path="/guide">
       <b>Полезное перед поездкой</b>
       <span>eSIM, наличные, страховка — 5 советов</span>
-    </button>
-    <p class="ut-disclaimer">Пример. Промокод условный. Тема «Обычная» — шаблон; сезонные темы (Новый год, Хэллоуин, Масленица) подключаются отдельно.</p>`;
+    </button>`;
 }
 
 function progressWidth(trip) {

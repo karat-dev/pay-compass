@@ -32,6 +32,16 @@ def test_shell_assets_and_tokens_are_wired():
     assert "--ut-zone-green" in css
     assert "--ut-zone-yellow" in css
     assert "--ut-zone-red" in css
+    assert ':root[data-ut-theme="new_year"]' in css
+    assert "--ut-ny-pine" in css
+    assert ".ut-support-mark" in css
+    screens = (JS / "shell_screens.js").read_text(encoding="utf-8")
+    assert "Пример. Промокод условный" not in screens
+    profile = (JS / "profile_flow.js").read_text(encoding="utf-8")
+    assert 'theme: ["Обычная", "Тёмная", "Новогодняя"]' in profile
+    shell = (JS / "shell.js").read_text(encoding="utf-8")
+    assert 'id: "new_year"' in shell
+    assert "applyThemeChrome" in shell
     assert "официальный источник" in css
     assert "safe-area-inset-bottom" in css
     assert "ut-memo-feedback-text" in css

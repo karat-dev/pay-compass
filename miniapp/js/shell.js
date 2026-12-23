@@ -119,13 +119,26 @@ function captureSubId() {
   return subId;
 }
 
+function themeChrome(theme) {
+  if (theme === "Тёмная") return { id: "dark", header: "#17212b", background: "#17212b" };
+  if (theme === "Новогодняя") return { id: "new_year", header: "#dceaf0", background: "#e7f1f5" };
+  return { id: "light", header: "#eef2ff", background: "#eef2ff" };
+}
+
+function applyThemeChrome(theme) {
+  const chrome = themeChrome(theme);
+  if (document.documentElement) document.documentElement.dataset.utTheme = chrome.id;
+  const tg = telegram();
+  if (!tg) return;
+  try { if (tg.setHeaderColor) tg.setHeaderColor(chrome.header); } catch { /* desktop preview */ }
+  try { if (tg.setBackgroundColor) tg.setBackgroundColor(chrome.background); } catch { /* desktop preview */ }
+}
+
 function prepareTelegram() {
   const tg = telegram();
   if (!tg) return;
   try { if (tg.ready) tg.ready(); } catch { /* desktop preview */ }
   try { if (tg.expand) tg.expand(); } catch { /* desktop preview */ }
-  try { if (tg.setHeaderColor) tg.setHeaderColor("#eef2ff"); } catch { /* desktop preview */ }
-  try { if (tg.setBackgroundColor) tg.setBackgroundColor("#eef2ff"); } catch { /* desktop preview */ }
 }
 
 function applyPersonalRows(state, rows) {
@@ -264,9 +277,7 @@ export async function startShell(root) {
     if (state.route.feedback && memoTrip(state.trips) && state.sheet !== "memo-feedback") {
       state.sheet = "memo-feedback";
     }
-    if (document.documentElement) {
-      document.documentElement.dataset.utTheme = state.settings.theme === "Тёмная" ? "dark" : "light";
-    }
+    applyThemeChrome(state.settings.theme);
     root.innerHTML = renderShell(state);
     syncBack();
     if (scroll) window.scrollTo(0, 0);

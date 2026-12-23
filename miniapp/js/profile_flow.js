@@ -5,8 +5,12 @@ export const CITIZENSHIPS = ["РФ", "Беларусь", "Казахстан"];
 const SETTING_CYCLES = {
   language: ["Русский"],
   currency: ["Рубли", "Доллары США", "Евро"],
-  theme: ["Обычная", "Тёмная"],
+  theme: ["Обычная", "Тёмная", "Новогодняя"],
 };
+
+function readTheme(value) {
+  return SETTING_CYCLES.theme.includes(value) ? value : "Обычная";
+}
 
 export const NOTIFICATION_CHANNEL = "telegram_bot";
 export const NOTIFICATION_CHANNEL_LABEL = "Бот в Telegram";
@@ -86,7 +90,9 @@ export function withNotificationPrefs(settings, prefs) {
 }
 
 export function normalizeSettings(settings) {
-  return withNotificationPrefs(settings, notificationPrefsFromSettings(settings));
+  const source = settings && typeof settings === "object" ? { ...settings } : {};
+  source.theme = readTheme(source.theme);
+  return withNotificationPrefs(source, notificationPrefsFromSettings(source));
 }
 
 export function toggleNotificationMaster(settings) {
