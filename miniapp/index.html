@@ -34,7 +34,10 @@
       var theme = new URLSearchParams(location.search).get("theme");
       if (!theme) return;
       var dark = theme === "dark";
+      var newYear = theme === "new_year";
       document.documentElement.dataset.theme = dark ? "dark" : "light";
+      if (newYear) document.documentElement.dataset.utTheme = "new_year";
+      else if (theme === "dark" || theme === "light") document.documentElement.dataset.utTheme = dark ? "dark" : "light";
       var live = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData;
       if (live) return;
       var lightParams = {
@@ -61,10 +64,22 @@
         section_bg_color: "#17212b",
         bottom_bar_bg_color: "#17212b"
       };
+      var newYearParams = {
+        bg_color: "#e7f1f5",
+        secondary_bg_color: "#f4fafb",
+        text_color: "#1a2c24",
+        hint_color: "#4d6358",
+        link_color: "#1f6b45",
+        button_color: "#1f6b45",
+        button_text_color: "#ffffff",
+        header_bg_color: "#dceaf0",
+        section_bg_color: "#f7fcfd",
+        bottom_bar_bg_color: "#f4fafb"
+      };
       window.Telegram = window.Telegram || {};
       window.Telegram.WebApp = {
         colorScheme: dark ? "dark" : "light",
-        themeParams: dark ? darkParams : lightParams,
+        themeParams: dark ? darkParams : (newYear ? newYearParams : lightParams),
         initData: "",
         initDataUnsafe: {},
         ready: function () {},

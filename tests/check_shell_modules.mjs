@@ -44,6 +44,7 @@ import { createPersonalStore, createMemoryBackend, PERSONAL_SECTIONS } from "../
 import {
   cardsWord,
   cycleSetting,
+  normalizeSettings,
   readLoyaltyCard,
   readPassport,
   revokedPersonal,
@@ -117,6 +118,9 @@ assert.match(home, /Поездка/);
 assert.match(home, /Справочник/);
 assert.match(home, /Профиль/);
 assert.match(home, /Шанхай, 12–20 декабря 2026/);
+assert.equal(home.includes("Пример. Промокод условный"), false);
+assert.equal(home.includes("сезонные темы"), false);
+assert.match(home, /Тема · Обычная/);
 
 const empty = renderShell(shellState({
   route: parseShellRoute("#/home"),
@@ -506,6 +510,26 @@ assert.match(revokeSheet, /Отозвать согласие\?/);
 assert.match(revokeSheet, /Достижения и поездки сохранятся/);
 assert.equal(cycleSetting({ currency: "Рубли" }, "currency").currency, "Доллары США");
 assert.equal(cycleSetting({ notifications: "Выключены" }, "notifications").notifications, "Выключены");
+assert.equal(cycleSetting({ theme: "Обычная" }, "theme").theme, "Тёмная");
+assert.equal(cycleSetting({ theme: "Тёмная" }, "theme").theme, "Новогодняя");
+assert.equal(cycleSetting({ theme: "Новогодняя" }, "theme").theme, "Обычная");
+assert.equal(normalizeSettings({ theme: "Новогодняя" }).theme, "Новогодняя");
+assert.equal(normalizeSettings({ theme: "Тёмная" }).theme, "Тёмная");
+assert.equal(normalizeSettings({ theme: "Обычная" }).theme, "Обычная");
+assert.equal(normalizeSettings({ theme: "Хэллоуин" }).theme, "Обычная");
+assert.equal(normalizeSettings({}).theme, "Обычная");
+const newYearHome = renderShell(shellState({
+  route: parseShellRoute("#/home"),
+  trips: [DEMO_TRIP],
+  settings: { theme: "Новогодняя" },
+}));
+assert.match(newYearHome, /Тема · Новогодняя/);
+assert.equal(newYearHome.includes("Пример. Промокод условный"), false);
+const newYearSettings = renderShell(shellState({
+  route: parseShellRoute("#/settings"),
+  settings: { theme: "Новогодняя" },
+}));
+assert.match(newYearSettings, /Новогодняя/);
 assert.equal(kept.settings.notificationPrefs.enabled, true);
 assert.equal(kept.settings.notifications, "Бот в Telegram · 5 из 5");
 
@@ -2153,12 +2177,32 @@ assert.match(shellBoot, /import\("\.\/support_send\.js"\)/);
 assert.match(shellBoot, /prepareTelegram\(\);\n  const outside = outsideTelegram\(\);/);
 assert.match(shellBoot, /store\.readLocal\("trips"\)/);
 assert.match(shellBoot, /store\.syncFromCloud\(\)/);
+assert.match(shellBoot, /theme === "Тёмная"\) return \{ id: "dark"/);
+assert.match(shellBoot, /theme === "Новогодняя"\) return \{ id: "new_year"/);
+assert.match(shellBoot, /dataset\.utTheme = chrome\.id/);
+assert.match(shellBoot, /setHeaderColor\(chrome\.header\)/);
+assert.match(shellBoot, /setBackgroundColor\(chrome\.background\)/);
+assert.match(shellBoot, /applyThemeChrome\(state\.settings\.theme\)/);
 
 const htmlSource = readFileSync(new URL("../miniapp/index.html", import.meta.url), "utf8");
 assert.match(htmlSource, /<style>[\s\S]*\.boot/);
 assert.match(htmlSource, /media="print" onload="this.media='all'"/);
 assert.match(htmlSource, /telegram-web-app\.js" defer/);
 assert.equal(htmlSource.includes('<script src="https://telegram.org/js/telegram-web-app.js"></script>'), false);
+assert.match(htmlSource, /theme === "new_year"/);
+assert.match(htmlSource, /dataset\.utTheme = "new_year"/);
+assert.equal(htmlSource.includes('theme === "dark"'), true);
+
+const shellCss = readFileSync(new URL("../miniapp/shell.css", import.meta.url), "utf8");
+assert.match(shellCss, /:root\[data-ut-theme="new_year"\]/);
+assert.match(shellCss, /--ut-zone-green:/);
+assert.match(shellCss, /--ut-zone-yellow:/);
+assert.match(shellCss, /--ut-zone-red:/);
+assert.match(shellCss, /:root\[data-ut-theme="new_year"\][\s\S]*--ut-ny-pine:/);
+assert.match(shellCss, /:root\[data-ut-theme="new_year"\] \.ut-support-mark \{ color: var\(--ut-ny-pine\); \}/);
+assert.match(shellCss, /:root\[data-ut-theme="new_year"\] \.ut-dot-green \{ background: var\(--ut-zone-green\); \}/);
+assert.match(shellCss, /:root\[data-ut-theme="new_year"\] \.ut-dot-yellow \{ background: var\(--ut-zone-yellow\); \}/);
+assert.match(shellCss, /:root\[data-ut-theme="new_year"\] \.ut-dot-red \{ background: var\(--ut-zone-red\); \}/);
 
 const vercel = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
 assert.equal(Array.isArray(vercel.headers), true);
