@@ -27,20 +27,47 @@ import {
 import { applyChecks, assessFlightRows, guideSlugFor, tripChecks } from "./trip_flow.js";
 import { backTarget, parseShellRoute, readTripEdit, readTripForm } from "./shell_router.js";
 import { DEMO_TRIP, defaultSettings, formatStay, renderShell } from "./shell_screens.js";
-import { buildMemo } from "./memo_content.js";
-import { buildMemoPdf, loadMemoFont } from "./memo_pdf.js";
-import { downloadPdf, sendMemoFeedback, sendMemoPdf } from "./memo_send.js";
-import {
-  clearSupportDraft,
-  compressScreenshot,
-  readSupportDraft,
-  sendSupportRequest,
-  supportTextError,
-  writeSupportDraft,
-} from "./support_send.js";
 import { ONBOARDING_KEY } from "./onboarding_stories.js";
 import { pickSubId, rememberSubId, storedSubId } from "./flow.js";
 import { setTicketSubId } from "./ticket_link.js";
+
+const SUPPORT_DRAFT_KEY = "ut.support.draft";
+
+let memoModules = null;
+let supportModules = null;
+
+function peekSupportDraft() {
+  try {
+    const value = globalThis.localStorage && globalThis.localStorage.getItem(SUPPORT_DRAFT_KEY);
+    return typeof value === "string" ? value.slice(0, 2000) : "";
+  } catch {
+    return "";
+  }
+}
+
+async function loadMemoModules() {
+  if (!memoModules) {
+    const [content, pdf, send] = await Promise.all([
+      import("./memo_content.js"),
+      import("./memo_pdf.js"),
+      import("./memo_send.js"),
+    ]);
+    memoModules = {
+      buildMemo: content.buildMemo,
+      buildMemoPdf: pdf.buildMemoPdf,
+      loadMemoFont: pdf.loadMemoFont,
+      downloadPdf: send.downloadPdf,
+      sendMemoFeedback: send.sendMemoFeedback,
+      sendMemoPdf: send.sendMemoPdf,
+    };
+  }
+  return memoModules;
+}
+
+async function loadSupportModules() {
+  if (!supportModules) supportModules = await import("./support_send.js");
+  return supportModules;
+}
 
 function memoTrip(trips) {
   for (const trip of trips || []) {
@@ -92,21 +119,62 @@ function captureSubId() {
   return subId;
 }
 
+function prepareTelegram() {
+  const tg = telegram();
+  if (!tg) return;
+  try { if (tg.ready) tg.ready(); } catch { /* desktop preview */ }
+  try { if (tg.expand) tg.expand(); } catch { /* desktop preview */ }
+  try { if (tg.setHeaderColor) tg.setHeaderColor("#eef2ff"); } catch { /* desktop preview */ }
+  try { if (tg.setBackgroundColor) tg.setBackgroundColor("#eef2ff"); } catch { /* desktop preview */ }
+}
+
+function applyPersonalRows(state, rows) {
+  if (!rows) return false;
+  let changed = false;
+  if (Object.prototype.hasOwnProperty.call(rows, "trips") && Array.isArray(rows.trips)) {
+    state.trips = rows.trips;
+    changed = true;
+  }
+  if (Object.prototype.hasOwnProperty.call(rows, "settings") && rows.settings && typeof rows.settings === "object") {
+    state.settings = normalizeSettings({
+      language: "Русский",
+      currency: "Рубли",
+      theme: "Обычная",
+      consentAt: "",
+      nameOrder: "given",
+      ...rows.settings,
+    });
+    changed = true;
+  }
+  if (Object.prototype.hasOwnProperty.call(rows, "passport")) {
+    state.passport = rows.passport && typeof rows.passport === "object" ? rows.passport : null;
+    changed = true;
+  }
+  if (Object.prototype.hasOwnProperty.call(rows, "loyalty") && Array.isArray(rows.loyalty)) {
+    state.loyalty = rows.loyalty;
+    changed = true;
+  }
+  if (Object.prototype.hasOwnProperty.call(rows, "payments") && Array.isArray(rows.payments)) {
+    state.payments = rows.payments;
+    changed = true;
+  }
+  return changed;
+}
+
 export async function startShell(root) {
+  prepareTelegram();
   const outside = outsideTelegram();
   captureSubId();
   const store = createPersonalStore();
-  const tripsRaw = await store.read("trips");
+  const tripsRaw = store.readLocal("trips");
   let trips = Array.isArray(tripsRaw) ? tripsRaw : null;
-  if (outside && trips == null) {
-    trips = [cloneDemo()];
-    await store.write("trips", trips);
-  }
+  const seedDemo = outside && trips == null;
+  if (seedDemo) trips = [cloneDemo()];
   if (!Array.isArray(trips)) trips = [];
-  const settingsRaw = await store.read("settings");
-  const passport = await store.read("passport");
-  const loyaltyRaw = await store.read("loyalty");
-  const paymentsRaw = await store.read("payments");
+  const settingsRaw = store.readLocal("settings");
+  const passport = store.readLocal("passport");
+  const loyaltyRaw = store.readLocal("loyalty");
+  const paymentsRaw = store.readLocal("payments");
   const settings = normalizeSettings({
     language: "Русский",
     currency: "Рубли",
@@ -115,9 +183,9 @@ export async function startShell(root) {
     nameOrder: "given",
     ...(settingsRaw && typeof settingsRaw === "object" ? settingsRaw : {}),
   });
-  if (settingsRaw && typeof settingsRaw === "object" && JSON.stringify(settingsRaw) !== JSON.stringify(settings)) {
-    await store.write("settings", settings);
-  }
+  const settingsNeedWrite = Boolean(
+    settingsRaw && typeof settingsRaw === "object" && JSON.stringify(settingsRaw) !== JSON.stringify(settings),
+  );
   const state = {
     route: parseShellRoute(location.hash),
     trips,
@@ -128,7 +196,7 @@ export async function startShell(root) {
     query: "",
     outside,
     supportOpen: false,
-    supportDraft: readSupportDraft(),
+    supportDraft: peekSupportDraft(),
     supportShot: null,
     supportBusy: false,
     sheet: "",
@@ -167,7 +235,7 @@ export async function startShell(root) {
   let keepNotice = false;
   let keepDraft = false;
   if (document.body) document.body.classList.add("ut-shell");
-  prepareTelegram();
+  wireTelegramBack();
 
   function onboardingSeen() {
     try {
@@ -268,13 +336,9 @@ export async function startShell(root) {
     } else if (back.hide) back.hide();
   }
 
-  function prepareTelegram() {
+  function wireTelegramBack() {
     const tg = telegram();
     if (!tg) return;
-    try { if (tg.ready) tg.ready(); } catch { /* desktop preview */ }
-    try { if (tg.expand) tg.expand(); } catch { /* desktop preview */ }
-    try { if (tg.setHeaderColor) tg.setHeaderColor("#eef2ff"); } catch { /* desktop preview */ }
-    try { if (tg.setBackgroundColor) tg.setBackgroundColor("#eef2ff"); } catch { /* desktop preview */ }
     const back = tg.BackButton;
     if (back && back.onClick) {
       back.onClick(() => {
@@ -332,7 +396,10 @@ export async function startShell(root) {
       return;
     }
     if (field.dataset.shellField === "support-text") {
-      state.supportDraft = writeSupportDraft(field.value);
+      state.supportDraft = field.value;
+      void loadSupportModules().then((mod) => {
+        state.supportDraft = mod.writeSupportDraft(field.value);
+      });
       return;
     }
     if (field.dataset.shellField === "latin") {
@@ -718,16 +785,17 @@ export async function startShell(root) {
     state.notice = "";
     draw(false);
     try {
-      const memo = buildMemo({ trip, sections, now: new Date() });
-      const font = await loadMemoFont();
-      const pdf = buildMemoPdf(memo, font);
+      const memoMods = await loadMemoModules();
+      const memo = memoMods.buildMemo({ trip, sections, now: new Date() });
+      const font = await memoMods.loadMemoFont();
+      const pdf = memoMods.buildMemoPdf(memo, font);
       let delivered = false;
       try {
-        delivered = Boolean((await sendMemoPdf(pdf)).delivered);
+        delivered = Boolean((await memoMods.sendMemoPdf(pdf)).delivered);
       } catch {
         delivered = false;
       }
-      if (!delivered) downloadPdf(pdf, "pamyatka.pdf");
+      if (!delivered) memoMods.downloadPdf(pdf, "pamyatka.pdf");
       const record = {
         id: `memo-${Date.now().toString(36)}`,
         sections,
@@ -757,7 +825,8 @@ export async function startShell(root) {
     const file = field && field.files && field.files[0];
     if (field) field.value = "";
     if (!file) return;
-    const prepared = await compressScreenshot(file);
+    const support = await loadSupportModules();
+    const prepared = await support.compressScreenshot(file);
     if (prepared.error) {
       state.notice = prepared.error;
       draw(false);
@@ -773,10 +842,11 @@ export async function startShell(root) {
 
   async function submitSupport() {
     if (state.supportBusy) return;
+    const support = await loadSupportModules();
     const field = root.querySelector("[data-shell-field='support-text']");
     const text = field ? field.value : (state.supportDraft || "");
-    state.supportDraft = writeSupportDraft(text);
-    const problem = supportTextError(text);
+    state.supportDraft = support.writeSupportDraft(text);
+    const problem = support.supportTextError(text);
     if (problem) {
       state.notice = problem;
       draw(false);
@@ -794,7 +864,7 @@ export async function startShell(root) {
       payload.screenshot_name = state.supportShot.name || "screenshot";
     }
     try {
-      const result = await sendSupportRequest(payload);
+      const result = await support.sendSupportRequest(payload);
       if (!result.saved) {
         state.supportBusy = false;
         state.notice = result.error || "Не удалось отправить обращение. Попробуйте ещё раз.";
@@ -807,7 +877,7 @@ export async function startShell(root) {
       draw(false);
       return;
     }
-    clearSupportDraft();
+    support.clearSupportDraft();
     state.supportDraft = "";
     state.supportShot = null;
     state.supportBusy = false;
@@ -843,8 +913,9 @@ export async function startShell(root) {
       return;
     }
     if (action === "support") {
+      const support = await loadSupportModules();
       state.supportOpen = true;
-      state.supportDraft = state.supportDraft || readSupportDraft();
+      state.supportDraft = state.supportDraft || support.readSupportDraft();
       state.sheet = "";
       state.notice = "";
       draw(false);
@@ -893,7 +964,8 @@ export async function startShell(root) {
       const text = field ? field.value : (state.memoFeedbackDraft || "");
       state.memoFeedbackDraft = text;
       try {
-        const result = await sendMemoFeedback({
+        const memoMods = await loadMemoModules();
+        const result = await memoMods.sendMemoFeedback({
           text,
           trip_id: trip.id || "",
           country: guideSlugFor(trip),
@@ -1346,7 +1418,10 @@ export async function startShell(root) {
       return;
     }
     if (action === "save-download") {
-      if (state.savePdf) downloadPdf(state.savePdf, "pamyatka.pdf");
+      if (state.savePdf) {
+        const memoMods = await loadMemoModules();
+        memoMods.downloadPdf(state.savePdf, "pamyatka.pdf");
+      }
       return;
     }
     if (action === "save-confirm") {
@@ -1458,4 +1533,12 @@ export async function startShell(root) {
   const next = location.hash.startsWith("#/") ? location.hash : "#/home";
   if (location.hash !== next) location.hash = next;
   else draw(false);
+
+  if (seedDemo) void store.write("trips", trips).catch(() => {});
+  if (settingsNeedWrite) void store.write("settings", settings).catch(() => {});
+  void store.syncFromCloud().then((result) => {
+    if (!result || !result.changed) return;
+    if (!applyPersonalRows(state, result.sections)) return;
+    draw(false);
+  }).catch(() => {});
 }

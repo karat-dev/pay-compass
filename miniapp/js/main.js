@@ -1,18 +1,40 @@
 import { afterPick, backPlan, beginIntroReplay, bootTarget, introExit, pickSubId, rememberSubId, storedSubId } from "./flow.js";
-import { render, parseRoute } from "./screens.js";
-import {
-  applyTheme,
-  countryBySlug,
-  isLocalHost,
-  mapStart,
-  sectionOf,
-  stepPosition,
-  groupDomIdForFact,
-  readExpanded,
-  visibleFacts,
-  visibleSteps,
-  writeExpanded,
-} from "./ui.js";
+
+let render;
+let parseRoute;
+let applyTheme;
+let countryBySlug;
+let mapStart;
+let sectionOf;
+let stepPosition;
+let groupDomIdForFact;
+let readExpanded;
+let visibleFacts;
+let visibleSteps;
+let writeExpanded;
+
+function isLocalHost() {
+  return location.hostname === "localhost" || location.hostname === "127.0.0.1";
+}
+
+async function loadLegacyUi() {
+  const [screens, ui] = await Promise.all([
+    import("./screens.js"),
+    import("./ui.js"),
+  ]);
+  render = screens.render;
+  parseRoute = screens.parseRoute;
+  applyTheme = ui.applyTheme;
+  countryBySlug = ui.countryBySlug;
+  mapStart = ui.mapStart;
+  sectionOf = ui.sectionOf;
+  stepPosition = ui.stepPosition;
+  groupDomIdForFact = ui.groupDomIdForFact;
+  readExpanded = ui.readExpanded;
+  visibleFacts = ui.visibleFacts;
+  visibleSteps = ui.visibleSteps;
+  writeExpanded = ui.writeExpanded;
+}
 
 const state = {
   catalog: null,
@@ -1092,15 +1114,12 @@ async function boot() {
       stored: storedSubId(window.localStorage),
     });
     if (subId) rememberSubId(window.localStorage, subId);
+    const shellReady = import("./shell.js");
     if (initData()) {
-      try {
-        await postJSON("/api/miniapp/session", subId ? { sub_id: subId } : {});
-      } catch {
-        /* the shell still opens if the session ping fails */
-      }
+      void postJSON("/api/miniapp/session", subId ? { sub_id: subId } : {}).catch(() => {});
     }
     try {
-      const { startShell } = await import("./shell.js");
+      const { startShell } = await shellReady;
       await startShell(app);
     } catch (error) {
       console.error(error);
@@ -1108,6 +1127,7 @@ async function boot() {
     }
     return;
   }
+  await loadLegacyUi();
   applyTheme();
   const tg = window.Telegram && window.Telegram.WebApp;
   if (tg) {

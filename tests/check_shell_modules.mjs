@@ -2025,4 +2025,149 @@ assert.match(landing, /utm_source/);
 assert.match(landing, /cleanLandingSubId/);
 assert.equal(landing.includes("?text="), false);
 
+const localFast = createMemoryBackend({
+  "ut.personal.trips": JSON.stringify([{ id: "trip-local", destination: "Казань" }]),
+  "ut.personal.settings": JSON.stringify({ language: "Русский", currency: "Рубли" }),
+  "ut.personal.passport": JSON.stringify({ given: "IVAN" }),
+  "ut.personal.loyalty": JSON.stringify([{ id: "card-1" }]),
+  "ut.personal.payments": JSON.stringify([{ id: "pay-1" }]),
+});
+const hangingCloud = {
+  getItem() {},
+  setItem(_key, _value, cb) { cb(null); },
+  removeItem(_key, cb) { cb(null); },
+};
+const fastStore = createPersonalStore({ local: localFast, cloud: hangingCloud });
+const localStarted = Date.now();
+assert.equal(fastStore.readLocal("trips")[0].destination, "Казань");
+assert.equal(fastStore.readAllLocal().passport.given, "IVAN");
+assert.equal(fastStore.readLocal("loyalty")[0].id, "card-1");
+assert.equal(fastStore.readLocal("payments")[0].id, "pay-1");
+assert.equal(Date.now() - localStarted < 50, true);
+
+let batchCalls = 0;
+const batchCloud = {
+  data: {
+    "ut.personal.trips": JSON.stringify([{ id: "trip-cloud", destination: "Пекин" }]),
+    "ut.personal.settings": JSON.stringify({ language: "Русский", currency: "Доллары США" }),
+  },
+  getItem(key, cb) {
+    cb(null, Object.prototype.hasOwnProperty.call(this.data, key) ? this.data[key] : null);
+  },
+  getItems(keys, cb) {
+    batchCalls += 1;
+    const values = {};
+    for (const key of keys) values[key] = Object.prototype.hasOwnProperty.call(this.data, key) ? this.data[key] : "";
+    cb(null, values);
+  },
+  setItem(key, value, cb) {
+    this.data[key] = value;
+    cb(null);
+  },
+  removeItem(key, cb) {
+    delete this.data[key];
+    cb(null);
+  },
+};
+const batchLocal = createMemoryBackend({
+  "ut.personal.trips": JSON.stringify([{ id: "trip-local", destination: "Казань" }]),
+});
+const batchStore = createPersonalStore({ local: batchLocal, cloud: batchCloud });
+const synced = await batchStore.syncFromCloud();
+assert.equal(batchCalls, 1);
+assert.equal(synced.changed, true);
+assert.equal(synced.sections.trips[0].destination, "Пекин");
+assert.equal(batchStore.readLocal("trips")[0].destination, "Пекин");
+assert.equal(batchStore.readLocal("settings").currency, "Доллары США");
+
+const mergeLocal = createMemoryBackend({
+  "ut.personal.trips": JSON.stringify([{ id: "trip-local", destination: "Казань" }]),
+});
+let releaseItems;
+const delayedCloud = {
+  data: {
+    "ut.personal.trips": JSON.stringify([{ id: "trip-cloud", destination: "Пекин" }]),
+  },
+  getItem(key, cb) {
+    cb(null, Object.prototype.hasOwnProperty.call(this.data, key) ? this.data[key] : null);
+  },
+  getItems(keys, cb) {
+    releaseItems = () => {
+      const values = {};
+      for (const key of keys) values[key] = Object.prototype.hasOwnProperty.call(this.data, key) ? this.data[key] : "";
+      cb(null, values);
+    };
+  },
+  setItem(key, value, cb) {
+    this.data[key] = value;
+    cb(null);
+  },
+  removeItem(key, cb) {
+    delete this.data[key];
+    cb(null);
+  },
+};
+const mergeStore = createPersonalStore({ local: mergeLocal, cloud: delayedCloud });
+const pendingSync = mergeStore.syncFromCloud();
+await mergeStore.write("trips", [{ id: "trip-edit", destination: "Сочи" }]);
+releaseItems();
+const merged = await pendingSync;
+assert.equal(merged.sections.trips, undefined);
+assert.equal(mergeStore.readLocal("trips")[0].destination, "Сочи");
+
+const fallbackLocal = createMemoryBackend();
+const fallbackCloud = {
+  data: { "ut.personal.loyalty": JSON.stringify([{ id: "cloud-card" }]) },
+  getItem(key, cb) {
+    cb(null, Object.prototype.hasOwnProperty.call(this.data, key) ? this.data[key] : null);
+  },
+  setItem(key, value, cb) {
+    this.data[key] = value;
+    cb(null);
+  },
+  removeItem(key, cb) {
+    delete this.data[key];
+    cb(null);
+  },
+};
+const fallbackStore = createPersonalStore({ local: fallbackLocal, cloud: fallbackCloud });
+const fallbackSync = await fallbackStore.syncFromCloud({ timeoutMs: 200 });
+assert.equal(fallbackSync.sections.loyalty[0].id, "cloud-card");
+
+const mainSource = readFileSync(new URL("../miniapp/js/main.js", import.meta.url), "utf8");
+assert.equal(mainSource.includes('from "./screens.js"'), false);
+assert.equal(mainSource.includes('from "./ui.js"'), false);
+assert.match(mainSource, /import\("\.\/screens\.js"\)/);
+assert.match(mainSource, /void postJSON\("\/api\/miniapp\/session"/);
+assert.equal(/await postJSON\("\/api\/miniapp\/session"/.test(mainSource.split("await loadLegacyUi()")[0]), false);
+assert.match(mainSource, /const shellReady = import\("\.\/shell\.js"\)/);
+
+const shellBoot = readFileSync(new URL("../miniapp/js/shell.js", import.meta.url), "utf8");
+assert.equal(shellBoot.includes('from "./memo_pdf.js"'), false);
+assert.equal(shellBoot.includes('from "./qr_code.js"'), false);
+assert.equal(shellBoot.includes('from "./memo_content.js"'), false);
+assert.equal(shellBoot.includes('from "./memo_send.js"'), false);
+assert.equal(shellBoot.includes('from "./support_send.js"'), false);
+assert.match(shellBoot, /import\("\.\/memo_pdf\.js"\)/);
+assert.match(shellBoot, /import\("\.\/support_send\.js"\)/);
+assert.match(shellBoot, /prepareTelegram\(\);\n  const outside = outsideTelegram\(\);/);
+assert.match(shellBoot, /store\.readLocal\("trips"\)/);
+assert.match(shellBoot, /store\.syncFromCloud\(\)/);
+
+const htmlSource = readFileSync(new URL("../miniapp/index.html", import.meta.url), "utf8");
+assert.match(htmlSource, /<style>[\s\S]*\.boot/);
+assert.match(htmlSource, /media="print" onload="this.media='all'"/);
+assert.match(htmlSource, /telegram-web-app\.js" defer/);
+assert.equal(htmlSource.includes('<script src="https://telegram.org/js/telegram-web-app.js"></script>'), false);
+
+const vercel = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
+assert.equal(Array.isArray(vercel.headers), true);
+const headerMap = Object.fromEntries(vercel.headers.map((row) => [row.source, row.headers[0].value]));
+assert.equal(headerMap["/miniapp/js/(.*)"], "public, max-age=300, stale-while-revalidate=86400");
+assert.equal(headerMap["/miniapp/(.*\\.css)"], "public, max-age=300, stale-while-revalidate=86400");
+assert.equal(headerMap["/miniapp/"], "public, max-age=0, must-revalidate");
+assert.equal(headerMap["/miniapp/index.html"], "public, max-age=0, must-revalidate");
+assert.equal(vercel.redirects[0].source, "/miniapp");
+assert.equal(vercel.rewrites.length, 2);
+
 console.log("shell modules ok");
