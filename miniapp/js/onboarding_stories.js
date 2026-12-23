@@ -111,7 +111,7 @@ function storyCard(story, index) {
 
 function finalCard(state) {
   const on = Boolean(state.storyConsent);
-  return `<section class="ut-story ut-story-final" data-story="final">
+  return `<section class="ut-story ut-story-final" style="background:linear-gradient(160deg,#1f4f8a 0%,#3a5bff 52%,#6b4dff 100%)" data-story="final">
     ${bars(STORY_COUNT - 1, STORY_COUNT)}
     <div class="ut-story-top"><span>🧭 Умный туризм</span></div>
     <div class="ut-story-art" aria-hidden="true"><span>🧭</span></div>

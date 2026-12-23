@@ -15,10 +15,11 @@ JS = ROOT / "miniapp" / "js"
 
 def test_shell_assets_and_tokens_are_wired():
     html = (ROOT / "miniapp" / "index.html").read_text(encoding="utf-8")
-    assert 'href="./shell.css"' in html
-    assert 'src="./js/main.js"' in html
+    assert 'href="./shell.css?v=20261224a"' in html
+    assert 'href="./styles.css?v=20261224a"' in html
+    assert 'src="./js/main.js?v=20261224a"' in html
     sdk = html.find("https://telegram.org/js/telegram-web-app.js")
-    module = html.find('src="./js/main.js"')
+    module = html.find('src="./js/main.js?v=20261224a"')
     assert 0 <= sdk < module
     for ref in ("shell.css", "styles.css", "js/main.js", "js/shell.js", "js/shell_screens.js", "js/shell_router.js", "js/personal_store.js"):
         assert (ROOT / "miniapp" / ref).is_file(), ref

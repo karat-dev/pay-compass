@@ -149,6 +149,35 @@ const GUIDE_REGIONS = [
   { title: "Южная Америка · доступно 0 из 12", open: false, items: [] },
 ];
 
+const THEME_CHOICES = ["Обычная", "Тёмная", "Новогодняя"];
+
+const SEARCH_CITIES = [
+  { name: "Пекин", slug: "china" },
+  { name: "Шанхай", slug: "china" },
+  { name: "Бангкок", slug: "thailand" },
+  { name: "Пхукет", slug: "thailand" },
+  { name: "Дубай", slug: "uae" },
+  { name: "Стамбул", slug: "turkey" },
+  { name: "Анталья", slug: "turkey" },
+  { name: "Тбилиси", slug: "georgia" },
+  { name: "Батуми", slug: "georgia" },
+  { name: "Гонконг", slug: "hong_kong" },
+];
+
+const SEARCH_TOPICS = [
+  { title: "Оплата", keys: ["alipay", "wechat", "unionpay", "карты", "карта", "оплата"], section: "pay" },
+  { title: "Связь", keys: ["esim", "связь", "роуминг"], section: "link" },
+  { title: "Страховка", keys: ["страховка"], section: "insurance" },
+  { title: "Въезд", keys: ["виза", "въезд"], section: "entry" },
+  { title: "Такси", keys: ["такси"], section: "taxi" },
+  { title: "Метро", keys: ["метро"], section: "metro" },
+  { title: "Трансфер", keys: ["трансфер"], section: "transfers" },
+  { title: "Автобус", keys: ["автобус"], section: "buses" },
+  { title: "Поезд", keys: ["поезд"], section: "buses" },
+  { title: "Аренда", keys: ["аренда"], section: "rental" },
+  { title: "Авиакомпании и мили", keys: ["мили", "авиакомпании", "авиакомпания"], section: "airlines" },
+];
+
 const COUNTRY_TITLES = {
   russia: "Россия",
   uae: "ОАЭ",
@@ -283,7 +312,7 @@ function headerHome(state) {
   return `<header class="ut-header">
     <h1 class="ut-brand"><span aria-hidden="true">🧭</span> Умный туризм</h1>
     <div class="ut-header-tools">
-      <button type="button" class="ut-theme" data-shell="route" data-path="/settings">Тема · ${esc(theme)} ▾</button>
+      <button type="button" class="ut-theme" data-shell="theme-open">Тема · ${esc(theme)} ▾</button>
       ${sosButton()}
     </div>
   </header>`;
@@ -330,6 +359,65 @@ function matches(query, text) {
   return String(text || "").toLowerCase().includes(query.trim().toLowerCase());
 }
 
+function queryText(query) {
+  return String(query || "").trim().toLowerCase();
+}
+
+function cityHits(query) {
+  const q = queryText(query);
+  if (!q) return [];
+  return SEARCH_CITIES.filter((city) => city.name.toLowerCase().includes(q) || q.includes(city.name.toLowerCase()));
+}
+
+function topicHits(query) {
+  const q = queryText(query);
+  if (!q) return [];
+  return SEARCH_TOPICS.filter((topic) => topic.keys.some((key) => key.includes(q) || q.includes(key)));
+}
+
+function countryMatchesQuery(item, query) {
+  if (!queryText(query)) return true;
+  if (matches(query, `${item.name} ${item.note || ""}`)) return true;
+  return cityHits(query).some((city) => city.slug === item.slug);
+}
+
+function searchGuideSlug(state) {
+  const trip = activeTrip(state);
+  return trip ? guideSlugFor(trip) : "";
+}
+
+function topicPath(section, slug) {
+  if (section === "airlines") return "/guide/airlines";
+  if (!slug) return "/guide";
+  if (section === "pay") return `/guide/${slug}/pay`;
+  if (section === "taxi" || section === "metro" || section === "buses" || section === "rental") {
+    return `/guide/${slug}/transport/${section}`;
+  }
+  if (section === "transfers") return `/guide/${slug}/transport`;
+  return `/guide/${slug}/${section}`;
+}
+
+function themeChoiceButtons(current) {
+  return THEME_CHOICES.map((name) => {
+    const on = current === name;
+    return `<button type="button" class="ut-chip${on ? " is-on" : ""}" data-shell="theme-set" data-id="${esc(name)}" aria-pressed="${on ? "true" : "false"}">${esc(name)}</button>`;
+  }).join("");
+}
+
+function renderSearchHits(state, skipAirlines) {
+  const query = state.query || "";
+  if (!queryText(query)) return "";
+  const slug = searchGuideSlug(state);
+  const countryName = (slug && COUNTRY_TITLES[slug]) || "";
+  return topicHits(query).filter((topic) => !(skipAirlines && topic.section === "airlines")).map((topic) => {
+    const path = topicPath(topic.section, slug);
+    const detail = topic.section === "airlines"
+      ? "Программы лояльности и кто летает"
+      : (countryName ? `Раздел справочника · ${countryName}` : "Раздел справочника");
+    return row(esc(topic.title), esc(detail), path);
+  }).join("");
+}
+
 function renderDemo(state) {
   const tripOn = state.trips.length === 1 && state.trips[0] && state.trips[0].id === DEMO_TRIP.id;
   const emptyOn = state.trips.length === 0;
@@ -343,13 +431,15 @@ function renderDemo(state) {
 function renderHome(state) {
   const trip = activeTrip(state);
   const query = state.query || "";
-  const countries = POPULAR.filter((item) => matches(query, item.name));
+  const countries = POPULAR.filter((item) => countryMatchesQuery(item, query));
   const countryHtml = countries.map((item) => (
     `<button type="button" class="ut-country" data-shell="route" data-path="/guide/${item.slug}">
       <span class="ut-flag" aria-hidden="true">${item.flag}</span>
       <b>${esc(item.name)}</b>
     </button>`
   )).join("");
+  const hitsHtml = renderSearchHits(state);
+  const emptySearch = queryText(query) && !countryHtml && !hitsHtml;
   const tripHtml = trip ? `<button type="button" class="ut-trip" data-shell="route" data-path="/trip">
       <span class="ut-trip-top"><b>${esc(trip.origin || "Москва")} → ${esc(trip.destination)}</b><span aria-hidden="true">✈️</span></span>
       <span class="ut-trip-dates">${esc(formatStay(trip.depart, trip.ret))}</span>
@@ -366,7 +456,9 @@ function renderHome(state) {
     ${renderHomePromo(state)}
     <div data-slot="home-trip">${tripHtml}</div>
     <div class="ut-section-head"><b>Популярные страны и территории</b><button type="button" class="ut-linkish" data-shell="route" data-path="/guide">Все ›</button></div>
-    <div class="ut-countries" data-slot="home-countries">${countryHtml || `<p class="ut-muted ut-pad">Ничего не нашли. Попробуйте другую страну или тему.</p>`}</div>
+    <div class="ut-countries" data-slot="home-countries">${countryHtml}</div>
+    <div data-slot="home-hits">${hitsHtml}</div>
+    ${emptySearch ? `<p class="ut-muted ut-pad">Ничего не нашли. Попробуйте другую страну или тему.</p>` : ""}
     <button type="button" class="ut-useful" data-shell="route" data-path="/guide">
       <b>Полезное перед поездкой</b>
       <span>eSIM, наличные, страховка — 5 советов</span>
@@ -415,12 +507,12 @@ function renderTrip(state) {
   const linkStamp = fromFacts("link");
   const transportStamp = fromFacts("transport");
   const tiles = [
-    ["#fff0e3", "🛂", "Въезд", "Условия въезда и проверка паспорта", entryStamp.zone, entryStamp.label, slug ? `/guide/${slug}` : "/guide"],
+    ["#fff0e3", "🛂", "Въезд", "Условия въезда и проверка паспорта", entryStamp.zone, entryStamp.label, slug ? `/guide/${slug}/entry` : "/guide"],
     ["#edf0f6", "📋", "Чек-лист", checklistCaption(trip), "", "", "/trip/checklist"],
     ["#e8f1fa", "🛫", "Перелёт и пересадки", flightDesc, "yellow", flightNote, "/trip/flight-add"],
     ["#e9f2fc", "💳", "Оплата", "Что подготовить до вылета", payStamp.zone, payStamp.label, "/trip/pay"],
-    ["#f0ebfc", "📶", "Связь", "eSIM на даты поездки, ссылки партнёров", linkStamp.zone, linkStamp.label, "/trip/checklist"],
-    ["#f0f3e9", "🛡", "Страховка", "Подобрать полис на даты", "yellow", "нужно действие", "/trip/checklist"],
+    ["#f0ebfc", "📶", "Связь", "eSIM на даты поездки, ссылки партнёров", linkStamp.zone, linkStamp.label, slug ? `/guide/${slug}/link` : "/guide"],
+    ["#f0f3e9", "🛡", "Страховка", "Подобрать полис на даты", "yellow", "нужно действие", slug ? `/guide/${slug}/insurance` : "/guide"],
     ["#edf0f6", "🚕", "Транспорт", `${trip.destination} → центр, метро, такси`, transportStamp.zone, transportStamp.label, "/trip/transport"],
   ];
   const cards = tiles.map(([bg, mark, title, desc, zone, note, path]) => {
@@ -715,9 +807,12 @@ function payRow(state, item, index) {
 function renderGuide(state) {
   const query = state.query || "";
   const offersRow = matches(query, "Акции скидки") ? row("Акции", "Скидки партнёров на жильё, туры и трансферы", "/offers") : "";
-  const airlines = matches(query, "Авиакомпании и мили") ? row("✈️ Авиакомпании и мили", "Программы лояльности и кто летает", "/guide/airlines") : "";
+  const airlines = (matches(query, "Авиакомпании и мили") || topicHits(query).some((topic) => topic.section === "airlines"))
+    ? row("✈️ Авиакомпании и мили", "Программы лояльности и кто летает", "/guide/airlines")
+    : "";
+  const hitsHtml = renderSearchHits(state, true);
   const regions = GUIDE_REGIONS.map((region) => {
-    const items = region.items.filter((item) => matches(query, `${item.name} ${item.note || ""} ${region.title}`));
+    const items = region.items.filter((item) => countryMatchesQuery(item, query) || matches(query, region.title));
     if (query && !items.length && !matches(query, region.title)) return "";
     if (query && !items.length) return "";
     const body = items.map((item) => {
@@ -734,13 +829,13 @@ function renderGuide(state) {
       ${body}
     </details>`;
   }).join("");
-  const empty = query && !offersRow && !airlines && !regions.trim()
+  const empty = query && !offersRow && !airlines && !hitsHtml.trim() && !regions.trim()
     ? `<p class="ut-muted ut-pad">Ничего не нашли. Попробуйте другую страну или тему.</p>`
     : "";
   return `${headerBar("Справочник", false)}
     ${searchField("Страна, город или тема", query)}
     ${legend()}
-    <div data-slot="guide">${offersRow}${airlines}${regions}${empty}</div>`;
+    <div data-slot="guide">${offersRow}${airlines}${hitsHtml}${regions}${empty}</div>`;
 }
 
 function guideRegionTitle(slug) {
@@ -1136,15 +1231,9 @@ function renderSettings(state) {
   const consent = formatDotDate(state.settings.consentAt);
   const status = consent ? `Согласие дано ${esc(consent)}` : "Согласие ещё не дано";
   const setting = (title, value, key) => {
-    const toggle = key === "theme";
-    const on = value === "Тёмная";
-    const mark = toggle
-      ? `<span class="ut-switch${on ? " is-on" : ""}" aria-hidden="true"></span>`
-      : `<span class="ut-chev" aria-hidden="true">›</span>`;
-    const pressed = toggle ? ` aria-pressed="${on ? "true" : "false"}"` : "";
-    return `<button type="button" class="ut-row" data-shell="setting" data-key="${esc(key)}"${pressed}>
+    return `<button type="button" class="ut-row" data-shell="setting" data-key="${esc(key)}">
       <span><span class="ut-row-title">${title}</span><span class="ut-row-text">${esc(value)}</span></span>
-      ${mark}
+      <span class="ut-chev" aria-hidden="true">›</span>
     </button>`;
   };
   const notifyText = notificationSummary(notificationPrefsFromSettings(state.settings));
@@ -1152,7 +1241,11 @@ function renderSettings(state) {
     <div data-slot="settings">
       ${setting("🌐 Язык", state.settings.language, "language")}
       ${setting("💱 Валюта подсказок", state.settings.currency, "currency")}
-      ${setting("🎨 Тема оформления", state.settings.theme, "theme")}
+      <section class="ut-theme-set" data-slot="theme-set">
+        <p class="ut-row-title">🎨 Тема оформления</p>
+        <p class="ut-row-text">${esc(state.settings.theme || "Обычная")}</p>
+        <div class="ut-chips ut-theme-chips">${themeChoiceButtons(state.settings.theme || "Обычная")}</div>
+      </section>
       ${row("🔔 Уведомления", esc(notifyText), "/settings/notifications")}
       ${row("📄 Отправлено в чат", chatDetail(state), "/chat")}
       <section class="ut-privacy">
@@ -1602,6 +1695,16 @@ function renderSheet(state) {
           <button type="button" class="ut-sheet-cancel" data-shell="sheet-close">Отмена</button>
           <button type="button" class="ut-sheet-ok" data-shell="memo-feedback-send">Отправить</button>
         </div>
+      </div>`;
+  }
+  if (state.sheet === "theme") {
+    const current = (state.settings && state.settings.theme) || "Обычная";
+    return `<div class="ut-dim" data-shell="sheet-close"></div>
+      <div class="ut-sheet" role="dialog" aria-labelledby="ut-sheet-title">
+        <h2 id="ut-sheet-title">Тема оформления</h2>
+        <p>Выберите оформление экрана. Тема сохраняется на этом устройстве.</p>
+        <div class="ut-chips ut-theme-chips">${themeChoiceButtons(current)}</div>
+        <div class="ut-sheet-btns"><button type="button" class="ut-sheet-ok" data-shell="sheet-close">Закрыть</button></div>
       </div>`;
   }
   if (state.sheet === "sos") {
