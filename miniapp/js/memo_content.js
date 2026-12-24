@@ -152,6 +152,20 @@ function langOnlyFact(text) {
     || /^[A-Z]{2}\s*\([^)]+\)$/.test(String(text || "").trim());
 }
 
+const TOPIC_PREFIX = {
+  public_transport: "Проезд в городе",
+  metro: "Метро и проезд",
+  physical_card: "Транспортная карта",
+  transport: "Проезд в городе",
+  bus: "Автобус",
+  rail: "Поезд",
+  airport_pair: "Между аэропортами",
+  airport_city: "Из аэропорта",
+  checkin_close: "Регистрация",
+  fare_open_data: "Проезд",
+  taxi: "Такси",
+};
+
 function memoFactText(fact) {
   let text = safeText(factText(fact));
   if (!text) return "";
@@ -162,6 +176,9 @@ function memoFactText(fact) {
   }
   if (service && !text.toLowerCase().startsWith(service.toLowerCase())) {
     text = `${service}: ${text}`;
+  } else if (!service && !text.includes(":")) {
+    const prefix = TOPIC_PREFIX[String((fact && fact.topic) || "").trim().toLowerCase()];
+    if (prefix) text = `${prefix}: ${text}`;
   }
   return text;
 }

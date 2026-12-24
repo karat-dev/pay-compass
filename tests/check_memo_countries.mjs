@@ -89,6 +89,7 @@ for (const trip of TRIPS) {
   }
   if (trip.slug === "china") {
     assert.equal(transportFacts.some((fact) => fact.text.startsWith("Welcome Pickups:") || fact.text.startsWith("AMap Global:")), true);
+    assert.equal(transportFacts.some((fact) => fact.text.startsWith("Транспортная карта:")), true);
     assert.equal(memo.links.some((item) => String(item.url).includes("itunes.apple.com")), false);
   }
   if (trip.slug === "georgia") {

@@ -188,6 +188,36 @@ const COUNTRY_TITLES = {
   airlines: "Авиакомпании и мили",
 };
 
+/** Guide URL slugs for the payment-country directory. Names stay in COUNTRIES. */
+const ISO_TO_SLUG = {
+  RU: "russia", BY: "belarus", KZ: "kazakhstan", UZ: "uzbekistan", AZ: "azerbaijan",
+  AM: "armenia", KG: "kyrgyzstan", TJ: "tajikistan", TM: "turkmenistan", MD: "moldova",
+  GE: "georgia", CN: "china", HK: "hong_kong", MO: "macau", TW: "taiwan",
+  JP: "japan", KR: "south_korea", MN: "mongolia", TH: "thailand", VN: "vietnam",
+  LA: "laos", KH: "cambodia", MM: "myanmar", MY: "malaysia", SG: "singapore",
+  ID: "indonesia", PH: "philippines", IN: "india", LK: "sri_lanka", NP: "nepal",
+  MV: "maldives", AE: "uae", SA: "saudi_arabia", QA: "qatar", BH: "bahrain",
+  KW: "kuwait", OM: "oman", IL: "israel", JO: "jordan", EG: "egypt", TR: "turkey",
+  CY: "cyprus", GR: "greece", DE: "germany", FR: "france", IT: "italy",
+  ES: "spain", PT: "portugal", NL: "netherlands", BE: "belgium", LU: "luxembourg",
+  CH: "switzerland", AT: "austria", CZ: "czechia", PL: "poland", HU: "hungary",
+  SK: "slovakia", SI: "slovenia", HR: "croatia", RS: "serbia", ME: "montenegro",
+  BA: "bosnia", BG: "bulgaria", RO: "romania", SE: "sweden", NO: "norway",
+  FI: "finland", DK: "denmark", IS: "iceland", IE: "ireland", GB: "united_kingdom",
+  EE: "estonia", LV: "latvia", LT: "lithuania", US: "usa", CA: "canada",
+  MX: "mexico", BR: "brazil", AR: "argentina", CL: "chile", PE: "peru",
+  CO: "colombia", CU: "cuba", ZA: "south_africa", MA: "morocco", TN: "tunisia",
+  KE: "kenya", TZ: "tanzania", AU: "australia", NZ: "new_zealand", FJ: "fiji",
+};
+
+function countryTitleOf(slug) {
+  const key = String(slug || "");
+  if (COUNTRY_TITLES[key]) return COUNTRY_TITLES[key];
+  const iso = Object.keys(ISO_TO_SLUG).find((code) => ISO_TO_SLUG[code] === key);
+  const row = iso ? COUNTRIES.find((item) => item.iso === iso) : null;
+  return (row && row.name) || "Страна";
+}
+
 const NAV = [
   ["home", "/home", "Главная", '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>'],
   ["trip", "/trip", "Поездка", '<path d="M2 16l20-6-20-6 4 6z"/><path d="M6 10h8"/>'],
@@ -408,7 +438,7 @@ function renderSearchHits(state, skipAirlines) {
   const query = state.query || "";
   if (!queryText(query)) return "";
   const slug = searchGuideSlug(state);
-  const countryName = (slug && COUNTRY_TITLES[slug]) || "";
+  const countryName = (slug && countryTitleOf(slug) !== "Страна" ? countryTitleOf(slug) : "") || "";
   return topicHits(query).filter((topic) => !(skipAirlines && topic.section === "airlines")).map((topic) => {
     const path = topicPath(topic.section, slug);
     const detail = topic.section === "airlines"
@@ -638,7 +668,7 @@ function renderTripPay(state) {
   const guide = slug && PAYMENT_CATALOG[slug] ? PAYMENT_CATALOG[slug].guide : null;
   const payments = Array.isArray(state.payments) ? state.payments : [];
   const names = joinNames(payments.map((item) => presentPayment(item).title));
-  const countryName = (slug && COUNTRY_TITLES[slug]) || trip.country || "этой стране";
+  const countryName = (slug && countryTitleOf(slug) !== "Страна" ? countryTitleOf(slug) : "") || trip.country || "этой стране";
   const matchPath = slug ? `/guide/${slug}/pay` : "/pay";
   const mine = payments.length
     ? `<p class="ut-sub">В профиле сохранены ${esc(names)}. Сверка с ${esc(countryName)} ещё не сделана.</p>
@@ -876,7 +906,7 @@ const SECTION_TITLES = {
 
 function renderCountry(state) {
   const slug = safeSlug(state.route.slug);
-  const title = COUNTRY_TITLES[slug] || "Страна";
+  const title = countryTitleOf(slug);
   if (!countryHasFacts(slug)) {
     return `${headerBar(title, true)}
       <section class="ut-slot" data-slot="country" data-slug="${esc(slug)}">
@@ -919,7 +949,7 @@ function renderCountrySection(state) {
 
 function renderCountryPay(state) {
   const slug = safeSlug(state.route.slug);
-  const title = COUNTRY_TITLES[slug] || "Страна";
+  const title = countryTitleOf(slug);
   const payments = Array.isArray(state.payments) ? state.payments : [];
   const guide = PAYMENT_CATALOG[slug] || null;
   const facts = paymentFactLines(slug, "", state.today);
