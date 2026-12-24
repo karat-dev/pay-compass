@@ -18,7 +18,7 @@ import {
 import { pinStaleAsOf } from "../miniapp/js/fact_freshness.js";
 import { DEMO_TRIP, renderShell, shellState } from "../miniapp/js/shell_screens.js";
 import { parseShellRoute } from "../miniapp/js/shell_router.js";
-import { TICKET_BUTTON, separateTickets, ticketVariants } from "../miniapp/js/ticket_link.js";
+import { separateTickets, ticketVariants } from "../miniapp/js/ticket_link.js";
 
 pinStaleAsOf("2026-12-15");
 
@@ -62,7 +62,7 @@ assert.equal([...shanghai.matchAll(new RegExp(SELF_TRANSFER_TEXT.replace(/[.*+?^
 assert.equal(shanghai.includes("дешевле"), false);
 const shanghaiWithoutAddons = shanghai.replace(/<section class="ut-seg" data-slot="ticket-addons">[\s\S]*?<\/section>/, "");
 assert.equal(shanghaiWithoutAddons.includes("₽"), false);
-assert.equal([...shanghai.matchAll(new RegExp(TICKET_BUTTON, "g"))].length, 1);
+assert.equal(shanghai.includes("Посмотреть билеты"), false);
 assert.equal(shanghai.includes('data-sanction="'), false);
 
 const chinaNames = matchedPairs({ destination: "Китай", country: "Китай" }).map((item) => item.id);
@@ -127,7 +127,7 @@ assert.match(mahanTrip, new RegExp(MEANING_TITLE));
 assert.match(mahanTrip, new RegExp(NOT_LEGAL));
 assert.match(mahanTrip, /сверено 15\.12\.2026/);
 assert.match(mahanTrip, /Mahan Air \(W5\) есть среди рейсов поездки/);
-assert.equal([...mahanTrip.matchAll(new RegExp(TICKET_BUTTON, "g"))].length, 1);
+assert.equal(mahanTrip.includes("Посмотреть билеты"), false);
 
 const aeroflot = renderShell(shellState({
   route: parseShellRoute("#/trip"),

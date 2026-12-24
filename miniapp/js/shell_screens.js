@@ -53,8 +53,6 @@ import { factDot, lineCheckLabel, shouldShowFact } from "./fact_stamp.js";
 import { gatheringCard, gatheringCountryCard } from "./gathering.js";
 import { esc } from "./ui.js";
 import { renderStories, STORY_DOCS } from "./onboarding_stories.js";
-import { renderHomePromo, renderPromo } from "./promo_catalog.js";
-import { renderCountryOffersLine, renderHomeOfferBanner, renderOffersBody } from "./promo_offers.js";
 import {
   countryCover,
   countryHasFacts,
@@ -78,7 +76,7 @@ import {
 } from "./trip_flow.js";
 import { airlineByCode, renderAirlineNotices, renderAttention, renderSanctionBadge } from "./attention.js";
 import { airlineModel, renderAirlineBody } from "./airline_page.js";
-import { TICKET_NOTE, legTicketButton, partnerSearchUrl, renderTicketButtons, separateTickets, ticketVariants } from "./ticket_link.js";
+import { separateTickets } from "./ticket_link.js";
 import { renderTicketAddons } from "./ticket_addons.js";
 
 export const DEMO_TRIP = {
@@ -453,8 +451,6 @@ function renderHome(state) {
     </section>`;
   return `${headerHome(state)}
     ${searchField("Страна, город или тема: Alipay, eSIM…", query)}
-    ${renderHomeOfferBanner(state)}
-    ${renderHomePromo(state)}
     <div data-slot="home-trip">${tripHtml}</div>
     <div class="ut-section-head"><b>Популярные страны и территории</b><button type="button" class="ut-linkish" data-shell="route" data-path="/guide">Все ›</button></div>
     <div class="ut-countries" data-slot="home-countries">${countryHtml}</div>
@@ -539,7 +535,6 @@ function renderTrip(state) {
       <span class="ut-progress">Подготовка: ${tripChecks(trip).length} из ${TRIP_CHECKS.length} шагов</span>
     </section>
     ${renderFlightList(flights)}
-    ${renderTicketButtons(trip)}
     ${renderTicketAddons(trip, { withBaggage: state.addonBaggage === "with" })}
     ${renderAttention(trip, { separate: separateTickets(trip) })}
     <button type="button" class="ut-primary ut-save" data-shell="save-trip">Сохранить поездку</button>
@@ -705,7 +700,7 @@ function flightRowHtml(row, assessed) {
   ].join("");
   const legs = row.legs.length
     ? `<p class="ut-hintline">Несколько участков в этот день. Выберите «откуда — куда». Пример, не расписание.</p>${row.legs.map((leg) => (
-      `<button type="button" class="ut-opt${leg.id === row.selectedLegId ? " is-on" : ""}" data-shell="flight-leg" data-index="${row.index}" data-leg="${esc(leg.id)}" aria-pressed="${leg.id === row.selectedLegId ? "true" : "false"}"><span class="ut-radio" aria-hidden="true"></span>${esc(leg.from)} — ${esc(leg.to)}</button>${legTicketButton(leg.from, leg.to, row.iso)}`
+      `<button type="button" class="ut-opt${leg.id === row.selectedLegId ? " is-on" : ""}" data-shell="flight-leg" data-index="${row.index}" data-leg="${esc(leg.id)}" aria-pressed="${leg.id === row.selectedLegId ? "true" : "false"}"><span class="ut-radio" aria-hidden="true"></span>${esc(leg.from)} — ${esc(leg.to)}</button>`
     )).join("")}`
     : "";
   const carrier = airlineByCode(airlineCodeFromNumber(row.number));
@@ -742,13 +737,9 @@ function renderFlightAdd(state) {
   const assessed = assessFlightRows(state.flightDraft, trip, formatStay(trip.depart, trip.ret));
   const rows = assessed.rows.map((row) => flightRowHtml(row, assessed)).join("");
   const idle = assessed.canSave ? "" : " is-idle";
-  const ticketNote = rows.includes("data-shell=\"ticket-link\"")
-    ? `<p class="ut-caption">${TICKET_NOTE}</p>`
-    : "";
   return `${headerBar("Добавить рейс", true)}
     <p class="ut-ctx">К поездке ${esc(trip.origin || "Москва")} → ${esc(trip.destination)}, ${esc(formatStay(trip.depart, trip.ret))}</p>
     <div data-slot="flight-add">${rows}</div>
-    ${ticketNote}
     <button type="button" class="ut-more" data-shell="flight-add-row">+ Ещё рейс</button>
     <button type="button" class="ut-primary ut-save${idle}" data-shell="flight-save" aria-disabled="${assessed.canSave ? "false" : "true"}">Добавить к поездке</button>`;
 }
@@ -807,7 +798,6 @@ function payRow(state, item, index) {
 
 function renderGuide(state) {
   const query = state.query || "";
-  const offersRow = matches(query, "Акции скидки") ? row("Акции", "Скидки партнёров на жильё, туры и трансферы", "/offers") : "";
   const airlines = (matches(query, "Авиакомпании и мили") || topicHits(query).some((topic) => topic.section === "airlines"))
     ? row("✈️ Авиакомпании и мили", "Программы лояльности и кто летает", "/guide/airlines")
     : "";
@@ -830,13 +820,13 @@ function renderGuide(state) {
       ${body}
     </details>`;
   }).join("");
-  const empty = query && !offersRow && !airlines && !hitsHtml.trim() && !regions.trim()
+  const empty = query && !airlines && !hitsHtml.trim() && !regions.trim()
     ? `<p class="ut-muted ut-pad">Ничего не нашли. Попробуйте другую страну или тему.</p>`
     : "";
   return `${headerBar("Справочник", false)}
     ${searchField("Страна, город или тема", query)}
     ${legend()}
-    <div data-slot="guide">${offersRow}${airlines}${hitsHtml}${regions}${empty}</div>`;
+    <div data-slot="guide">${airlines}${hitsHtml}${regions}${empty}</div>`;
 }
 
 function guideRegionTitle(slug) {
@@ -886,10 +876,8 @@ const SECTION_TITLES = {
 function renderCountry(state) {
   const slug = safeSlug(state.route.slug);
   const title = COUNTRY_TITLES[slug] || "Страна";
-  const offersLine = renderCountryOffersLine(slug, state.today);
   if (!countryHasFacts(slug)) {
     return `${headerBar(title, true)}
-      ${offersLine}
       <section class="ut-slot" data-slot="country" data-slug="${esc(slug)}">
         ${gatheringCountryCard()}
       </section>`;
@@ -904,7 +892,6 @@ function renderCountry(state) {
     <section data-slot="country" data-slug="${esc(slug)}">
       ${coverHtml}
       ${introHtml}
-      ${offersLine}
       <section class="ut-hub-card">
         <h2 class="ut-block-title">Подойдут ли ваши способы оплаты?</h2>
         <p class="ut-sub">Сопоставьте сохранённые способы с выбранной страной.</p>
@@ -1591,10 +1578,7 @@ function renderAirline(state) {
     return `${headerBar("Авиакомпания", true)}
       <p class="ut-lead">Такой авиакомпании в справочнике нет.</p>`;
   }
-  const trip = activeTrip(state);
-  const fromTrip = trip ? ticketVariants(trip)[0] : null;
-  const ticketUrl = (fromTrip && fromTrip.url) || partnerSearchUrl();
-  return `${headerBar(model.airline, true)}${renderAirlineBody(model, { ticketUrl })}`;
+  return `${headerBar(model.airline, true)}${renderAirlineBody(model)}`;
 }
 
 function renderScreen(state) {
@@ -1623,8 +1607,6 @@ function renderScreen(state) {
   if (name === "settings-notifications") return renderNotifications(state);
   if (name === "trips") return renderTrips(state);
   if (name === "save") return renderSave(state);
-  if (name === "promo") return renderPromo(state);
-  if (name === "offers") return `${headerBar("Акции", true)}${renderOffersBody(state)}`;
   if (name === "passport") return renderPassport(state);
   if (name === "loyalty") return renderWallet(state);
   if (name === "loyalty-add") return renderLoyaltyAdd(state);

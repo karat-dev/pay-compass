@@ -7,7 +7,6 @@ import { AIRLINE_RECORDS } from "../miniapp/js/attention.js";
 import { pinStaleAsOf } from "../miniapp/js/fact_freshness.js";
 import { renderShell, shellState } from "../miniapp/js/shell_screens.js";
 import { backTarget, parseShellRoute } from "../miniapp/js/shell_router.js";
-import { TICKET_BUTTON, TICKET_PARTNER } from "../miniapp/js/ticket_link.js";
 
 pinStaleAsOf("2026-12-15");
 
@@ -91,7 +90,6 @@ assert.equal(buySource({
   buy: { sourceUrl: "https://airline.example/where", text: "На сайте авиакомпании.", checked: "2026-12-15" },
 }).sourceUrl, "https://airline.example/where");
 
-const ticketUrl = `https://tp.media/r?marker=${TICKET_PARTNER.marker}`;
 const fixture = renderAirlineBody({
   id: "fixture",
   airline: "Fixture Air",
@@ -131,7 +129,7 @@ const fixture = renderAirlineBody({
     ],
     buy: { text: "Официальная касса авиакомпании.", sourceUrl: "https://airline.example/where", checked: "" },
   },
-}, { ticketUrl });
+});
 
 assert.match(fixture, /мало данных/);
 assert.match(fixture, /data-reliability="low"/);
@@ -148,8 +146,7 @@ assert.equal(fixture.includes("Скрытый зал"), false);
 assert.equal(fixture.includes("Стыковка"), false);
 assert.equal(fixture.includes("Где покупать выгоднее"), false);
 assert.equal(fixture.includes("data-slot=\"airline-buy\""), false);
-assert.equal([...fixture.matchAll(new RegExp(TICKET_BUTTON, "g"))].length, 0);
-assert.equal(fixture.includes(ticketUrl), false);
+assert.equal(fixture.includes("Посмотреть билеты"), false);
 assert.equal(fixture.includes("перк"), false);
 assert.equal(fixture.includes("плюшк"), false);
 assert.equal(fixture.includes("₽"), false);
@@ -160,10 +157,10 @@ const noBuy = renderAirlineBody({
   iata: "QQ",
   program: { id: "plain", airline: "Plain Air", iata: "QQ", allianceId: "out", program: "Plain Club", zone: "yellow", tag: "" },
   record: { rating: full, bonuses: [], stopover: null },
-}, { ticketUrl });
+});
 assert.equal(noBuy.includes("Где покупать выгоднее"), false);
 assert.equal(noBuy.includes("data-airline-site"), false);
-assert.equal(noBuy.includes(TICKET_BUTTON), false);
+assert.equal(noBuy.includes("Посмотреть билеты"), false);
 assert.match(noBuy, /Надёжность и удобство — 7 из 7/);
 assert.match(noBuy, /Бонусы — 0 из 3/);
 assert.match(noBuy, /мало данных/);
@@ -188,8 +185,7 @@ assert.equal(turkish.includes("не сверено"), false);
 assert.equal(turkish.includes("сверено "), false);
 assert.match(turkish, /turkishairlines\.com/);
 assert.equal(turkish.includes("/flights/stopover/"), false);
-assert.equal(turkish.includes("marker=765617"), false);
-assert.equal(turkish.includes(TICKET_BUTTON), false);
+assert.equal(turkish.includes("Посмотреть билеты"), false);
 assert.equal(turkish.includes("Где покупать выгоднее"), false);
 assert.equal(turkish.includes("перк"), false);
 assert.equal(turkish.includes("плюшк"), false);
@@ -202,7 +198,7 @@ assert.match(emirates, /emirates\.com/);
 assert.equal(emirates.includes("не сверено"), false);
 assert.equal(emirates.includes("Бесплатные отель"), false);
 assert.match(emirates, /мало данных/);
-assert.equal(emirates.includes(TICKET_BUTTON), false);
+assert.equal(emirates.includes("Посмотреть билеты"), false);
 assert.match(emirates, /Skywards/);
 assert.equal(emirates.includes("USD"), false);
 assert.equal(emirates.includes("$"), false);

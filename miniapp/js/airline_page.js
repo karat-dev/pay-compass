@@ -11,7 +11,6 @@ import {
   programFact,
   programLabel,
 } from "./loyalty_catalog.js";
-import { renderTicketButton } from "./ticket_link.js";
 import { esc } from "./ui.js";
 
 export const LOW_DATA = "мало данных";
@@ -177,18 +176,17 @@ function scoreLine(score) {
   return `${score.value} из ${score.max}`;
 }
 
-function offerHtml(item, ticketUrl) {
+function offerHtml(item) {
   const offer = bonusOffer(item);
   if (!offer.visible) return "";
   const via = offer.viaAviasales ? `<p data-via-aviasales="true">${esc(VIA_AVIASALES)}</p>` : "";
   const site = offer.siteUrl
     ? `<p><a href="${esc(offer.siteUrl)}" data-shell="source-link" data-url="${esc(offer.siteUrl)}" data-airline-site="true">${esc(AIRLINE_SITE)}</a></p>`
     : "";
-  const tickets = offer.tickets ? renderTicketButton(ticketUrl) : "";
   return `<div class="ut-attention-point" data-bonus="${esc(item.id || item.type || "bonus")}">
     <h3>${esc(item.title || "Бонус")}</h3>
     <p>${esc(item.text || "")}</p>
-    ${via}${site}${tickets}${stampFor(item)}
+    ${via}${site}${stampFor(item)}
   </div>`;
 }
 
@@ -249,13 +247,12 @@ function buyHtml(record) {
   </section>`;
 }
 
-export function renderAirlineBody(model, options = {}) {
+export function renderAirlineBody(model) {
   if (!model) return "";
   const record = model.record || {};
-  const ticketUrl = options.ticketUrl || "";
-  const bonuses = (Array.isArray(record.bonuses) ? record.bonuses : []).map((item) => offerHtml(item, ticketUrl)).join("");
+  const bonuses = (Array.isArray(record.bonuses) ? record.bonuses : []).map((item) => offerHtml(item)).join("");
   const bonusBlock = bonuses || `<p>${esc("Подтверждённых бонусов с официального сайта пока нет.")}</p>`;
-  const stops = stopoverItems(record).map((item) => offerHtml(item, ticketUrl)).join("");
+  const stops = stopoverItems(record).map((item) => offerHtml(item)).join("");
   const stopBlock = stops || `<p>${esc(LOW_DATA)}</p>`;
   const sanction = renderSanctionBadge(record);
   return `<div data-slot="airline-page" data-airline="${esc(model.id)}">

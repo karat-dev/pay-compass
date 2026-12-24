@@ -110,10 +110,8 @@ def test_china_trip_shows_its_own_breakdown():
     assert "Разбор этого маршрута пока не готов" not in ticket
     assert "Москва → Китай" in ticket
     assert "Москва → Гонконг через Пекин" not in ticket
-    assert "u=https%3A%2F%2Fwww.aviasales.ru%2Fsearch%2FMOW3110BJS1" in ticket
-    assert "u=https%3A%2F%2Fwww.aviasales.ru%2Fsearch%2FMOW3110SHA1" in ticket
-    assert "sub_id=miniapp_route" in ticket
-    assert "tp.media/r" in ticket
+    assert "Найти билеты" not in ticket
+    assert "tp.media" not in ticket
     assert "HKG" not in ticket
     assert "Китай до 30 дней" in ticket
     assert "40 минут" in ticket
@@ -126,8 +124,7 @@ def test_hong_kong_trip_keeps_its_breakdown():
     ticket = painted["ticket"]
     assert "Москва → Гонконг через Пекин" in ticket
     assert "MOW · PEK/PKX · HKG" in ticket
-    assert "MOW1211HKG1" in ticket
-    assert "marker=765617" in ticket
+    assert "Найти билеты" not in ticket
     assert "Разбор этого маршрута пока не готов" not in ticket
     assert "4–5" not in ticket
     assert "1,5" not in ticket
@@ -137,16 +134,13 @@ def test_thailand_trip_shows_its_breakdown_and_other_countries_wait():
     painted = _render_catalog(get_catalog(), RENDER_TRIPS)
     thailand = painted["thailand"]["ticket"]
     assert "Москва → Таиланд" in thailand
-    assert "u=https%3A%2F%2Fwww.aviasales.ru%2Fsearch%2FMOW0112BKK1" in thailand
-    assert "u=https%3A%2F%2Fwww.aviasales.ru%2Fsearch%2FMOW0112HKT1" in thailand
-    assert "sub_id=miniapp_route" in thailand
+    assert "Найти билеты" not in thailand
     assert "Таиланд до 30 дней" in thailand
     assert "от 60 до 120 минут" in thailand
     assert "Разбор этого маршрута пока не готов" not in thailand
     uae = painted["uae"]["ticket"]
     assert "Разбор этого маршрута пока не готов" in uae
-    assert "u=https%3A%2F%2Fwww.aviasales.ru%2Fsearch%2FMOW0112DXB1" in uae
-    assert "sub_id=miniapp_route" in uae
+    assert "Найти билеты" not in uae
     assert "marker%3D" not in uae
     assert "Москва → Таиланд" not in uae
     assert "Москва → Китай" not in uae
