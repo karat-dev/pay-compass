@@ -43,5 +43,5 @@ export function renderSave(state) {
     <button type="button" class="ut-primary ut-save${ready ? "" : " is-idle"}" data-shell="save-confirm" aria-disabled="${ready ? "false" : "true"}">Подтвердить сохранение</button>
     ${sentHtml}
     <button type="button" class="ut-secondary ut-inline-btn" data-shell="save-download" ${sent ? "" : "hidden"}>Скачать PDF</button>
-    <p class="ut-hint">Если поездки ещё нет — сначала выберите или создайте поездку.</p>`;
+    ${trip ? "" : `<p class="ut-hint">Если поездки ещё нет — сначала выберите или создайте поездку.</p>`}`;
 }

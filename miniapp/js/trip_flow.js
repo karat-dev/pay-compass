@@ -120,7 +120,7 @@ function dateOutside(iso, trip) {
 function rowLabel(index) {
   if (index === 0) return "Туда";
   if (index === 1) return "Обратно";
-  return `Рейс ${index + 1}`;
+  return `Пересадка / участок ${index + 1}`;
 }
 
 export function assessFlightRows(rows, trip, stayText) {
