@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler
 import hmac
 import json
 import asyncio
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 _PLACEHOLDER_WEBHOOK_SECRETS = {"", "travelpay_webhook_secret", "changeme", "secret"}
 _BLOCKED_SOURCE_PREFIXES = (
@@ -34,10 +34,20 @@ def _request_path(raw_path: str) -> str:
     return path
 
 
+def _forwarded_path(raw_path: str) -> str:
+    parsed = urlparse(raw_path or "")
+    forwarded = (parse_qs(parsed.query).get("path") or [""])[0].strip()
+    if forwarded:
+        return _request_path("/" + forwarded.lstrip("/"))
+    return _request_path(raw_path)
+
+
 def _is_blocked_source_path(raw_path: str) -> bool:
-    path = _request_path(raw_path)
+    path = _forwarded_path(raw_path)
     if path == "/api" or path.startswith("/api/"):
-        return False
+        path = _request_path(raw_path)
+        if path == "/api" or path.startswith("/api/"):
+            return False
     for prefix in _BLOCKED_SOURCE_PREFIXES:
         if path == prefix or path.startswith(prefix + "/"):
             return True

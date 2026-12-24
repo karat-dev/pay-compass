@@ -218,6 +218,8 @@ def test_handler_does_not_serve_repo_sources():
             "/database/miniapp_store.py",
             "/supabase/config.toml",
             "/requirements.txt",
+            "/api/index.py?path=config/settings.py",
+            "/api/index.py?path=main.py",
         ):
             status, _, body = _request(base + path)
             assert status == 404, path
@@ -231,18 +233,36 @@ def test_handler_does_not_serve_repo_sources():
 
 def test_vercel_blocks_sources_and_sets_miniapp_headers():
     config = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))
-    blocked = {route["src"] for route in config.get("routes", []) if route.get("status") == 404}
-    for pattern in (
-        "^/config(?:/.*)?$",
-        "^/bot(?:/.*)?$",
-        "^/database(?:/.*)?$",
-        "^/supabase(?:/.*)?$",
-        "^/scripts(?:/.*)?$",
-        "^/tests(?:/.*)?$",
-        "^/texts(?:/.*)?$",
-        "^/[^/]+\\.(?:py|txt|toml|json)$",
+    assert "routes" not in config
+    rewrites = config.get("rewrites", [])
+    rewrite_map = {entry["source"]: entry["destination"] for entry in rewrites}
+    for source in (
+        "/config/(.*)",
+        "/bot/(.*)",
+        "/database/(.*)",
+        "/supabase/(.*)",
+        "/scripts/(.*)",
+        "/tests/(.*)",
+        "/texts/(.*)",
+        "/:file([^/]+\\.py)",
+        "/:file([^/]+\\.txt)",
+        "/:file([^/]+\\.toml)",
+        "/:file([^/]+\\.json)",
     ):
-        assert pattern in blocked
+        assert rewrite_map[source] == "/api/index.py"
+    sources = [entry["source"] for entry in rewrites]
+    catch_all = sources.index("/((?!api/|miniapp/).*)")
+    assert sources.index("/config/(.*)") < catch_all
+    assert sources.index("/api/:path*") < catch_all
+    assert "/miniapp/(.*)" not in rewrite_map
+    assert rewrite_map["/api/:path*"] == "/api/index.py?path=:path*"
+
+    redirect_map = {entry["source"]: entry["destination"] for entry in config.get("redirects", [])}
+    assert redirect_map["/config/:path*"] == "/api/index.py?path=config/:path*"
+    assert redirect_map["/bot/:path*"] == "/api/index.py?path=bot/:path*"
+    assert redirect_map["/:file([^/]+\\.py)"] == "/api/index.py?path=:file"
+    assert "/miniapp/(.*)" not in redirect_map
+    assert "/api/:path*" not in redirect_map
 
     header_map = {}
     for entry in config.get("headers", []):

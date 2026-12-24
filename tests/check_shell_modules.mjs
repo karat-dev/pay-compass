@@ -2182,7 +2182,8 @@ assert.equal(headerMap["/miniapp/(.*\\.css)"], "public, max-age=300, stale-while
 assert.equal(headerMap["/miniapp/"], "public, max-age=0, must-revalidate");
 assert.equal(headerMap["/miniapp/index.html"], "public, max-age=0, must-revalidate");
 assert.equal(vercel.redirects[0].source, "/miniapp");
-assert.equal(vercel.rewrites.length, 2);
+assert.equal(vercel.rewrites.some((row) => row.source === "/api/:path*"), true);
+assert.equal(vercel.rewrites.at(-1).source, "/((?!api/|miniapp/).*)");
 
 const beijingTransport = renderShell(shellState({
   route: parseShellRoute("#/trip/transport"),

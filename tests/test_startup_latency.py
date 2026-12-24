@@ -54,7 +54,9 @@ def test_vercel_json_sets_miniapp_cache_headers():
     assert headers["/miniapp/"] == "public, max-age=0, must-revalidate"
     assert headers["/miniapp/index.html"] == "public, max-age=0, must-revalidate"
     assert payload["redirects"][0]["destination"] == "/miniapp/"
-    assert payload["rewrites"][0]["source"] == "/api/:path*"
+    rewrite_sources = [row["source"] for row in payload["rewrites"]]
+    assert "/api/:path*" in rewrite_sources
+    assert rewrite_sources.index("/api/:path*") < rewrite_sources.index("/((?!api/|miniapp/).*)")
 
 
 def test_shell_start_does_not_wait_for_cloud_storage():
