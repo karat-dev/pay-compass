@@ -2,7 +2,7 @@
 
 import { visibleSectionFacts } from "./country_hub.js";
 import { isFactStale } from "./fact_freshness.js";
-import { lineCheckLabel, shouldShowFact } from "./fact_stamp.js";
+import { factDot, lineCheckLabel, shouldShowFact } from "./fact_stamp.js";
 import { GATHERING_COUNTRY_TEXT, GATHERING_TEXT } from "./gathering.js";
 import { guideSlugFor } from "./trip_flow.js";
 
@@ -123,6 +123,7 @@ const TRANSPORT_TOPICS = new Set([
 ]);
 
 const COUNTRY_SECTIONS = new Set(["entry", "pay", "link", "insurance"]);
+const DIGEST_LIMIT = 4;
 
 function cityKey(trip) {
   const blob = `${trip.destination || ""} ${trip.country || ""}`.toLowerCase();
@@ -146,12 +147,32 @@ function factText(fact) {
   return fact.text || fact.availability || "";
 }
 
-function pushFact(lines, links, fact, title) {
+function factLine(text, stamp) {
+  return stamp ? `${text} — ${stamp}` : text;
+}
+
+function digestRank(fact) {
+  const stale = isFactStale(fact);
+  const zone = factDot(fact);
+  const official = String((fact && (fact.sourceKind || fact.source_kind)) || "").trim().toLowerCase() === "official"
+    || String((fact && fact.source_type) || "").trim().toLowerCase() === "official";
+  if (!stale && zone === "green" && official) return 0;
+  if (!stale && zone === "green") return 1;
+  if (!stale) return 2;
+  return 3;
+}
+
+function pushFact(rows, links, fact, title) {
   if (!fact || fact.unknown || !shouldShowFact(fact)) return;
   const text = safeText(factText(fact));
   if (!text) return;
-  const label = lineCheckLabel(fact);
-  lines.push(label ? `${text} — ${label}` : text);
+  const stamp = lineCheckLabel(fact);
+  rows.push({
+    text,
+    stamp,
+    zone: factDot(fact),
+    rank: digestRank(fact),
+  });
   if (fact.sourceUrl && fact.sourceKind === "official" && fact.zone === "green" && !isFactStale(fact)) {
     links.push({
       url: fact.sourceUrl,
@@ -159,6 +180,38 @@ function pushFact(lines, links, fact, title) {
       host: fact.sourceLabel || hostOf(fact.sourceUrl),
     });
   }
+}
+
+function moreDetailsLine(extra) {
+  const n = Number(extra) || 0;
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  let word = "подробностей";
+  if (mod10 === 1 && mod100 !== 11) word = "подробность";
+  else if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) word = "подробности";
+  return `Ещё ${n} ${word} — в приложении`;
+}
+
+function digestBlock(rows, gathering) {
+  if (!rows.length) {
+    const text = gathering;
+    return {
+      facts: [{ text, stamp: "", zone: "" }],
+      more: "",
+      extra: 0,
+      lines: [text],
+    };
+  }
+  const ranked = rows
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => a.row.rank - b.row.rank || a.index - b.index);
+  const picked = ranked.slice(0, DIGEST_LIMIT).map((item) => item.row);
+  const extra = rows.length - picked.length;
+  const more = extra > 0 ? moreDetailsLine(extra) : "";
+  const facts = picked.map((row) => ({ text: row.text, stamp: row.stamp, zone: row.zone }));
+  const lines = facts.map((row) => factLine(row.text, row.stamp));
+  if (more) lines.push(more);
+  return { facts, more, extra, lines };
 }
 
 function inferredCity(fact, slug) {
@@ -186,9 +239,10 @@ function gatheringFor(id) {
 }
 
 function catalogBlock(id, trip, slug) {
-  const lines = [];
+  const rows = [];
   const links = [];
-  if (!slug) return { lines: [gatheringFor(id)], links };
+  const gathering = gatheringFor(id);
+  if (!slug) return { ...digestBlock([], gathering), links };
   let facts = visibleSectionFacts(slug, id);
   if (id === "transport") {
     const fitted = facts.filter((fact) => factFitsTrip(fact, trip, slug));
@@ -201,9 +255,9 @@ function catalogBlock(id, trip, slug) {
     const text = safeText(factText(fact));
     if (!text || seen.has(text)) continue;
     seen.add(text);
-    pushFact(lines, links, fact, title);
+    pushFact(rows, links, fact, title);
   }
-  return { lines, links };
+  return { ...digestBlock(rows, gathering), links };
 }
 
 function blockFor(id, trip, slug) {
@@ -241,7 +295,14 @@ export function buildMemo(input) {
   for (const id of chosen) {
     const built = blockFor(id, { origin, destination, country }, slug);
     const [title, hint] = TITLES[id];
-    blocks.push({ title, hint, lines: built.lines.length ? built.lines : [gatheringFor(id)] });
+    blocks.push({
+      title,
+      hint,
+      facts: built.facts,
+      more: built.more,
+      extra: built.extra,
+      lines: built.lines.length ? built.lines : [gatheringFor(id)],
+    });
     for (const link of built.links) {
       if (!links.some((item) => item.url === link.url)) links.push(link);
     }
