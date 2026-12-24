@@ -58,6 +58,7 @@ assert.match(shanghai, /210 минут/);
 assert.match(shanghai, /срок сверки истёк · последняя сверка 28\.03\.2025/);
 assert.equal(shanghai.includes("PEK и PKX (Пекин)"), false);
 assert.match(shanghai, new RegExp(SELF_TRANSFER_TEXT.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+assert.equal([...shanghai.matchAll(new RegExp(SELF_TRANSFER_TEXT.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"))].length, 1);
 assert.equal(shanghai.includes("дешевле"), false);
 const shanghaiWithoutAddons = shanghai.replace(/<section class="ut-seg" data-slot="ticket-addons">[\s\S]*?<\/section>/, "");
 assert.equal(shanghaiWithoutAddons.includes("₽"), false);

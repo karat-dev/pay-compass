@@ -109,6 +109,136 @@ const PLACE_GUIDES = {
   },
 };
 
+const CITY_PROFILES = {
+  shanghai: {
+    airports: { PVG: "Пудун", SHA: "Хунцяо" },
+    defaultAirport: "PVG",
+    centerPlace: "Народная площадь",
+    centerHint: "Ориентиры времени и стоимости до центра",
+    pairLabel: "🔁 Пудун → Хунцяо",
+    pairHint: "Между аэропортами · сколько закладывать",
+    pairCodes: ["PVG", "SHA"],
+  },
+  beijing: {
+    airports: { PEK: "PEK", PKX: "PKX" },
+    defaultAirport: "PEK",
+    centerPlace: "центр",
+    centerHint: "Ориентиры времени и стоимости до центра",
+    pairLabel: "",
+    pairHint: "",
+    pairCodes: [],
+  },
+  guangzhou: {
+    airports: {},
+    defaultAirport: "",
+    centerPlace: "",
+    centerHint: "",
+    pairLabel: "",
+    pairHint: "",
+    pairCodes: [],
+  },
+  istanbul: {
+    airports: { IST: "Стамбул", SAW: "Сабиха Гёкчен" },
+    defaultAirport: "IST",
+    centerPlace: "Таксим",
+    centerHint: "Ориентиры времени до центра",
+    pairLabel: "🔁 Стамбул → Сабиха Гёкчен",
+    pairHint: "Между аэропортами",
+    pairCodes: ["IST", "SAW"],
+  },
+  antalya: {
+    airports: {},
+    defaultAirport: "",
+    centerPlace: "",
+    centerHint: "",
+    pairLabel: "",
+    pairHint: "",
+    pairCodes: [],
+  },
+  bangkok: {
+    airports: { BKK: "Суварнабхуми", DMK: "Донмыанг" },
+    defaultAirport: "BKK",
+    centerPlace: "Пхая Тхай",
+    centerHint: "Ориентиры времени до центра",
+    pairLabel: "🔁 Суварнабхуми → Донмыанг",
+    pairHint: "Между аэропортами",
+    pairCodes: ["BKK", "DMK"],
+  },
+  phuket: {
+    airports: { HKT: "Пхукет" },
+    defaultAirport: "HKT",
+    centerPlace: "центр",
+    centerHint: "Ориентиры времени до центра",
+    pairLabel: "",
+    pairHint: "",
+    pairCodes: [],
+  },
+  dubai: {
+    airports: { DXB: "Дубай", DWC: "Аль-Мактум" },
+    defaultAirport: "DXB",
+    centerPlace: "центр",
+    centerHint: "Ориентиры времени до центра",
+    pairLabel: "🔁 Дубай → Аль-Мактум",
+    pairHint: "Между аэропортами",
+    pairCodes: ["DXB", "DWC"],
+  },
+  abudhabi: {
+    airports: { AUH: "Заид" },
+    defaultAirport: "AUH",
+    centerPlace: "центр",
+    centerHint: "Ориентиры времени до центра",
+    pairLabel: "",
+    pairHint: "",
+    pairCodes: [],
+  },
+  sharjah: {
+    airports: {},
+    defaultAirport: "",
+    centerPlace: "",
+    centerHint: "",
+    pairLabel: "",
+    pairHint: "",
+    pairCodes: [],
+  },
+  tbilisi: {
+    airports: { TBS: "Тбилиси" },
+    defaultAirport: "TBS",
+    centerPlace: "центр",
+    centerHint: "Ориентиры времени до центра",
+    pairLabel: "",
+    pairHint: "",
+    pairCodes: [],
+  },
+  batumi: {
+    airports: {},
+    defaultAirport: "",
+    centerPlace: "",
+    centerHint: "",
+    pairLabel: "",
+    pairHint: "",
+    pairCodes: [],
+  },
+  hong_kong: {
+    airports: { HKG: "Чек Лап Кок" },
+    defaultAirport: "HKG",
+    centerPlace: "Центральный",
+    centerHint: "Ориентиры времени до центра",
+    pairLabel: "",
+    pairHint: "",
+    pairCodes: [],
+  },
+};
+
+const EMPTY_CITY_PROFILE = {
+  airports: {},
+  defaultAirport: "",
+  centerPlace: "",
+  centerHint: "",
+  pairLabel: "",
+  pairHint: "",
+  pairCodes: [],
+};
+
 function placeGuide(state) {
   const slug = contextSlug(state) || "china";
   return PLACE_GUIDES[slug] || null;
@@ -151,11 +281,61 @@ function payPath(state) {
   return slug ? `/guide/${slug}/pay` : "/pay";
 }
 
+function transportCityId(state) {
+  const guide = placeGuide(state);
+  const route = state.route || {};
+  if (route.tab === "guide") {
+    const picked = state.transportCardCity;
+    if (picked && cityPlace(guide, picked)) return picked;
+    return (guide && guide.example) || "";
+  }
+  const selected = cardSelection(state);
+  const listed = listedCityId(selected, guide);
+  if (listed) return listed;
+  if (!tripDestination(state)) return (guide && guide.example) || "";
+  return "";
+}
+
+function cityProfile(state) {
+  const guide = placeGuide(state);
+  if (!guide) return null;
+  const city = transportCityId(state);
+  const profile = (city && CITY_PROFILES[city]) || EMPTY_CITY_PROFILE;
+  return { ...guide, ...profile, city };
+}
+
+function hasAirportPair(state) {
+  const profile = cityProfile(state);
+  return Boolean(profile && profile.pairLabel && Object.keys(profile.airports || {}).length >= 2);
+}
+
+function pairJump(state, base) {
+  if (hasAirportPair(state)) {
+    return { path: `${base}/transfers/pair`, title: "🛬 Из аэропорта и между аэропортами" };
+  }
+  return { path: `${base}/transfers/center`, title: "🛬 Из аэропорта" };
+}
+
 function airportCode(state) {
-  const place = placeGuide(state);
+  const profile = cityProfile(state);
   const current = state.transportAirport;
-  if (place && place.airports[current]) return current;
-  return (place && place.defaultAirport) || "PVG";
+  if (profile && profile.airports[current]) return current;
+  return (profile && profile.defaultAirport) || "";
+}
+
+function airportBelongsToCity(item, city) {
+  if (!city) return false;
+  if (item && item.city) return item.city === city;
+  const airport = String((item && item.airport) || "");
+  if (city === "beijing") return /PEK|PKX/.test(airport);
+  if (city === "shanghai") return /PVG|SHA/.test(airport);
+  const profile = CITY_PROFILES[city];
+  if (!profile) return false;
+  return Object.keys(profile.airports).some((code) => airport.includes(code));
+}
+
+function noPairCard() {
+  return `<p class="ut-gather">В этом городе нет переезда между двумя аэропортами</p>`;
 }
 
 function popSource(label) {
@@ -228,33 +408,34 @@ function header(title) {
 
 function renderOverview(state) {
   const catalog = countryCatalog(state);
-  const place = placeGuide(state);
+  const place = cityProfile(state);
   if (!catalog || !place) {
     return `${header("Транспорт")}<div data-slot="${state.route.tab === "guide" ? "guide-transport" : "trip-transport"}">${missing("Транспорт")}</div>`;
   }
   const code = airportCode(state);
-  const name = place.airports[code];
+  const name = place.airports[code] || "";
   const base = rootPath(state);
   const open = Boolean(state.transportAirportOpen);
-  const menu = open
+  const airportIds = Object.keys(place.airports || {});
+  const menu = open && airportIds.length
     ? `<div class="ut-tr-menu">${Object.entries(place.airports).map(([id, label]) => (
       `<button type="button" data-shell="transport-airport" data-id="${id}">${esc(label)}</button>`
     )).join("")}</div>`
     : "";
   const slot = state.route.tab === "guide" ? "guide-transport" : "trip-transport";
-  const sources = (catalog.airports || []).filter((item) => item.topic !== "visa" && item.topic !== "entry").map((item) => (
+  const sources = (catalog.airports || []).filter((item) => (
+    item.topic !== "visa" && item.topic !== "entry" && airportBelongsToCity(item, place.city)
+  )).map((item) => (
     factLine(state, item, `${item.airport === "PEK/PKX" ? "Пекин. " : ""}${item.text}`)
   )).join("");
-  const pair = place.pairLabel
+  const pair = hasAirportPair(state)
     ? `<button type="button" class="ut-tr-item" data-shell="route" data-path="${esc(`${base}/transfers/pair`)}">
           <span class="ut-tr-copy"><b>${esc(place.pairLabel)} <span class="ut-tr-swap">⇄</span></b><span>${esc(place.pairHint)}</span></span>
           <span class="ut-chev" aria-hidden="true">›</span>
         </button>`
     : "";
-  return `${header("Транспорт")}
-    <div data-slot="${slot}">
-      ${kicker(state)}
-      <div class="ut-tr-heading"><span>✈️ Трансферы</span><button type="button" class="ut-tr-quiet" data-shell="transport-airport-toggle">Аэропорт: ${esc(name)} ▾</button></div>
+  const transfers = airportIds.length
+    ? `<div class="ut-tr-heading"><span>✈️ Трансферы</span><button type="button" class="ut-tr-quiet" data-shell="transport-airport-toggle">Аэропорт: ${esc(name)} ▾</button></div>
       ${menu}
       <section class="ut-tr-group is-blue">
         <button type="button" class="ut-tr-item" data-shell="route" data-path="${esc(`${base}/transfers/center`)}">
@@ -262,7 +443,13 @@ function renderOverview(state) {
           <span class="ut-chev" aria-hidden="true">›</span>
         </button>
         ${pair}
-      </section>
+      </section>`
+    : `<div class="ut-tr-heading"><span>✈️ Трансферы</span></div>
+      ${gatheringCard()}`;
+  return `${header("Транспорт")}
+    <div data-slot="${slot}">
+      ${kicker(state)}
+      ${transfers}
       <div class="ut-tr-heading">🏙 По городу</div>
       <section class="ut-tr-group">
         <button type="button" class="ut-tr-item" data-shell="route" data-path="${esc(`${base}/metro`)}"><span class="ut-tr-copy"><b>🚇 Метро</b><span>Схема, оплата и правила проезда</span></span><span class="ut-chev" aria-hidden="true">›</span></button>
@@ -374,7 +561,7 @@ function renderTaxi(state, catalog) {
       ${gap}
       <button type="button" class="ut-tr-quiet" data-shell="route" data-path="${esc(path)}">Сверить с моими способами ›</button>
       <p class="ut-tr-hint">Сравнение по стране не гарантирует оплату в конкретной службе такси.</p>
-      <button type="button" class="ut-tr-quiet" data-shell="route" data-path="${esc(`${base}/transfers/pair`)}">Между аэропортами · в «Трансферах»</button>
+      ${hasAirportPair(state) ? `<button type="button" class="ut-tr-quiet" data-shell="route" data-path="${esc(`${base}/transfers/pair`)}">Между аэропортами · в «Трансферах»</button>` : ""}
       ${saveStub()}
     </div>`;
 }
@@ -506,6 +693,7 @@ function busesPayFold(state) {
 function renderBuses(state, catalog) {
   const base = rootPath(state);
   const city = selectedCity(state);
+  const jump = pairJump(state, base);
   const cityNote = `<p class="ut-tr-short">Набор сведений зависит от выбранного города.</p>`;
   const inCity = `${gatheringCard()}<button type="button" class="ut-tr-quiet" data-shell="route" data-path="${esc(`${base}/card`)}">Транспортная карта ›</button>`;
   return `${header("Автобусы и поезда")}
@@ -513,7 +701,7 @@ function renderBuses(state, catalog) {
       ${kicker(state)}
       ${cityNote}
       <section class="ut-tr-summary"><h2><span class="ut-tr-bi">🚌</span>Коротко об автобусах и поездах</h2><p>Автобус по городу и билет на поезд или междугородний автобус.<br>Это не расписание и не касса.</p></section>
-      <button type="button" class="ut-tr-jump" data-shell="route" data-path="${esc(`${base}/transfers/pair`)}"><span><b>🛬 Из аэропорта и между аэропортами</b><span>в «Трансферах»</span></span><span aria-hidden="true">›</span></button>
+      <button type="button" class="ut-tr-jump" data-shell="route" data-path="${esc(jump.path)}"><span><b>${jump.title}</b><span>в «Трансферах»</span></span><span aria-hidden="true">›</span></button>
       <button type="button" class="ut-tr-jump" data-shell="route" data-path="${esc(`${base}/metro`)}"><span><b>🚇 Метро</b><span>схема, оплата и правила</span></span><span aria-hidden="true">›</span></button>
       <section class="ut-tr-group">
         ${fold("<span class=\"ut-tr-bi\">🏙</span>В городе", inCity, true)}
@@ -791,31 +979,60 @@ function modeChips(state) {
   )).join("")}</div>`;
 }
 
-function renderCountryTransfer(state, catalog) {
+function pairFactMatches(fact, profile) {
+  const codes = (profile && profile.pairCodes) || [];
+  if (codes.length < 2) return false;
+  if (fact.topic === "airport_city") return false;
+  const blob = `${fact.id || ""} ${fact.direction || ""} ${fact.airport || ""} ${fact.text || ""}`.toUpperCase();
+  return codes.every((code) => blob.includes(code));
+}
+
+function cityTransferFacts(state, catalog, ref) {
   const guide = placeGuide(state);
-  const selected = cardSelection(state);
-  const city = listedCityId(selected, guide);
-  const ref = state.route.ref === "pair" ? "pair" : "center";
+  const profile = cityProfile(state);
+  const city = (profile && profile.city) || "";
   const facts = factsFor((catalog.transfers && catalog.transfers.facts) || [], {
     country: (guide && guide.country) || "",
     region: "",
     city,
-  });
+  }).filter((fact) => !fact.city || !city || fact.city === city);
+  if (ref === "pair") return facts.filter((fact) => pairFactMatches(fact, profile));
+  return facts.filter((fact) => fact.topic !== "airport_pair" && fact.topic !== "public_transport");
+}
+
+function renderCountryTransfer(state, catalog) {
+  const profile = cityProfile(state);
+  const ref = state.route.ref === "pair" ? "pair" : "center";
+  const base = rootPath(state);
+  if (ref === "pair" && !hasAirportPair(state)) {
+    return `${header("Трансфер")}
+    <div data-slot="transport-transfer" data-transport-ref="pair">
+      ${noPairCard()}
+      <button type="button" class="ut-tr-linkrow" data-shell="route" data-path="${esc(base)}"><span>🔗 Все варианты</span><span>›</span></button>
+    </div>`;
+  }
+  const facts = cityTransferFacts(state, catalog, ref);
   const lines = facts.map((fact) => factLine(state, fact)).join("");
   const code = airportCode(state);
-  const airportName = guide && guide.airports[code] ? guide.airports[code] : "";
-  const origin = ref === "pair" ? (guide && guide.pairLabel ? guide.pairLabel.replace(/^🔁\s*/, "").split("→")[0].trim() : airportName) : airportName;
+  const airportName = profile && profile.airports[code] ? profile.airports[code] : "";
+  const origin = ref === "pair" ? (profile && profile.pairLabel ? profile.pairLabel.replace(/^🔁\s*/, "").split("→")[0].trim() : airportName) : airportName;
   const destination = ref === "pair"
-    ? (guide && guide.pairLabel ? guide.pairLabel.replace(/^🔁\s*/, "").split("→").slice(1).join("→").trim() : "")
-    : (guide && guide.centerPlace) || "";
+    ? (profile && profile.pairLabel ? profile.pairLabel.replace(/^🔁\s*/, "").split("→").slice(1).join("→").trim() : "")
+    : (profile && profile.centerPlace) || "";
+  if (!origin || !destination) {
+    return `${header("Трансфер")}
+    <div data-slot="transport-transfer" data-transport-ref="${esc(ref)}">
+      ${gatheringCard()}
+      <button type="button" class="ut-tr-linkrow" data-shell="route" data-path="${esc(base)}"><span>🔗 Все варианты</span><span>›</span></button>
+    </div>`;
+  }
   const reverse = Boolean(state.transportReverse);
   const from = reverse ? destination : origin;
   const to = reverse ? origin : destination;
-  const base = rootPath(state);
   return `${header("Трансфер")}
     <div data-slot="transport-transfer" data-transport-ref="${esc(ref)}">
       <p class="ut-tr-route"><span class="ut-tr-bi">✈️</span>${esc(from)}<br><span class="ut-tr-down">↓</span> ${esc(to)}</p>
-      <p class="ut-tr-short">${ref === "center" ? "До вашего адреса время может отличаться." : "Между аэропортами. Обратные цифры не копируем из прямого направления."}</p>
+      <p class="ut-tr-short">${ref === "center" ? "До вашего адреса время может отличаться." : "Между аэропортами. Для обратного направления нужны отдельные сведения."}</p>
       <div class="ut-tr-actions"><button type="button" data-shell="transport-static" data-text="Маршрут на карте из приложения не открываем.">Показать маршрут на карте ↗</button><button type="button" data-shell="transport-reverse" aria-pressed="${reverse ? "true" : "false"}">Развернуть маршрут ⇄</button></div>
       ${lines || gatheringCard()}
       <button type="button" class="ut-tr-linkrow" data-shell="route" data-path="${esc(base)}"><span>🔗 Все варианты</span><span>›</span></button>
@@ -837,6 +1054,7 @@ function pairFacts(state, catalog, reverse, mode) {
 
 function renderTransfer(state, catalog) {
   if ((contextSlug(state) || "") !== "china") return renderCountryTransfer(state, catalog);
+  if (transportCityId(state) !== "shanghai") return renderCountryTransfer(state, catalog);
   const ref = state.route.ref === "pair" ? "pair" : "center";
   const reverse = Boolean(state.transportReverse);
   const mode = state.transportMode === "transit" ? "transit" : "taxi";
@@ -853,7 +1071,7 @@ function renderTransfer(state, catalog) {
   return `${header("Трансфер")}
     <div data-slot="transport-transfer" data-transport-ref="${esc(ref)}">
       <p class="ut-tr-route"><span class="ut-tr-bi">✈️</span>${esc(from)}<br><span class="ut-tr-down">↓</span> ${esc(to)}</p>
-      ${ref === "center" ? `<p class="ut-tr-short">Точка в центре — Народная площадь. До вашего адреса время может отличаться.</p>` : `<p class="ut-tr-short">Между аэропортами. Обратные цифры не копируем из прямого направления.</p>`}
+      ${ref === "center" ? `<p class="ut-tr-short">Точка в центре — Народная площадь. До вашего адреса время может отличаться.</p>` : `<p class="ut-tr-short">Между аэропортами. Для обратного направления нужны отдельные сведения.</p>`}
       <div class="ut-tr-actions"><button type="button" data-shell="transport-static" data-text="Маршрут на карте из приложения не открываем.">Показать маршрут на карте ↗</button><button type="button" data-shell="transport-reverse" aria-pressed="${reverse ? "true" : "false"}">Развернуть маршрут ⇄</button></div>
       <p class="ut-tr-short">Обратное направление — отдельные замеры.</p>
       ${modeChips(state)}

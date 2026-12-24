@@ -3765,7 +3765,7 @@
               "status_derived_from": "zone"
             },
             {
-              "text": "Сбер: TR QR — официального подтверждения не найдено (в репо ссылка на общую страницу QR).",
+              "text": "Сбер: TR QR — официального подтверждения не найдено. Есть ссылка на общую страницу QR.",
               "status": "confirmed",
               "checked_at": "2026-10-13",
               "source": "https://www.sberbank.ru/ru/person/payments/qr",

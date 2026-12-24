@@ -321,6 +321,12 @@ const otherDay = assessFlightRows([{ number: "SU 204", date: "13.12.2026", legId
 assert.equal(otherDay.rows[0].duplicate, false);
 assert.equal(otherDay.rows[0].legs.length, 0);
 assert.equal(otherDay.canSave, true);
+const thirdLeg = assessFlightRows([
+  { number: "SU 204", date: "12.12.2026", legId: "" },
+  { number: "MU 510", date: "20.12.2026", legId: "" },
+  { number: "TK 400", date: "16.12.2026", legId: "" },
+], baseTrip, stay);
+assert.equal(thirdLeg.rows[2].label, "Пересадка / участок 3");
 
 const savedFlight = { id: "flt-1", number: "SU 204", date: "2026-12-12", from: "Казань", to: "Шанхай", sample: true };
 const duplicate = assessFlightRows(
@@ -1063,7 +1069,7 @@ assert.match(taxiScreen, /Выберите разделы и поездку/);
 assert.match(taxiScreen, /Между аэропортами · в «Трансферах»/);
 assert.match(taxiScreen, /Сверить с моими способами/);
 assert.equal(taxiScreen.includes("Способы оплаты по стране"), false);
-assert.match(taxiScreen, /DiDi · официальная страница не открылась \(404\); работает по замерам владельца · язык: EN, ZH \(RU нет\) · PEK, PKX, PVG, SHA/);
+assert.match(taxiScreen, /DiDi · официальная страница недоступна; работает по нашим замерам · язык: EN, ZH \(RU нет\) · PEK, PKX, PVG, SHA/);
 assert.match(taxiScreen, /Amap · агрегатор; работает по замерам владельца · дороги сверху · PEK, PKX, PVG, SHA/);
 assert.equal(taxiScreen.includes("владельца 31.10"), false);
 assert.equal(taxiScreen.includes("(замеры)"), false);
@@ -1112,7 +1118,7 @@ assert.equal(taxiBeijing.includes("ХУНЦЯО"), false);
 assert.equal(taxiBeijing.includes("от 35"), false);
 assert.equal(taxiBeijing.includes("ЗОНА ПОСАДКИ"), false);
 assert.match(taxiBeijing, /Китая нет в списке стран Uber/);
-assert.match(taxiBeijing, /DiDi · официальная страница не открылась/);
+assert.match(taxiBeijing, /DiDi · официальная страница недоступна/);
 assert.equal(taxiBeijing.includes("Собираем данные по этому городу — добавим, как только сверим"), false);
 assert.equal((taxiBeijing.match(/<details class="ut-tr-fold"/g) || []).length, 1);
 const taxiGuangzhou = renderShell(shellState({
@@ -2027,6 +2033,8 @@ const memoTrips = renderShell(shellState({
 }));
 assert.match(memoTrips, /Оставить отзыв о памятке/);
 assert.match(memoTrips, /data-shell="memo-feedback"/);
+assert.match(memoTrips, /Памятка · Въезд · 2026-11-01/);
+assert.equal(memoTrips.includes("Памятка · entry"), false);
 const memoFeedback = renderShell(shellState({
   route: parseShellRoute("#/trips/feedback"),
   trips: [memoTrip],
@@ -2237,9 +2245,9 @@ assert.match(htmlSource, /<style>[\s\S]*\.boot/);
 assert.match(htmlSource, /media="print" onload="this.media='all'"/);
 assert.match(htmlSource, /telegram-web-app\.js" defer/);
 assert.equal(htmlSource.includes('<script src="https://telegram.org/js/telegram-web-app.js"></script>'), false);
-assert.match(htmlSource, /styles\.css\?v=20261224a/);
-assert.match(htmlSource, /shell\.css\?v=20261224a/);
-assert.match(htmlSource, /js\/main\.js\?v=20261224a/);
+assert.match(htmlSource, /styles\.css\?v=20261224b/);
+assert.match(htmlSource, /shell\.css\?v=20261224b/);
+assert.match(htmlSource, /js\/main\.js\?v=20261224b/);
 assert.match(htmlSource, /theme === "new_year"/);
 assert.match(htmlSource, /dataset\.utTheme = "new_year"/);
 assert.equal(htmlSource.includes('theme === "dark"'), true);
@@ -2269,5 +2277,115 @@ assert.equal(headerMap["/miniapp/"], "public, max-age=0, must-revalidate");
 assert.equal(headerMap["/miniapp/index.html"], "public, max-age=0, must-revalidate");
 assert.equal(vercel.redirects[0].source, "/miniapp");
 assert.equal(vercel.rewrites.length, 2);
+
+const beijingTransport = renderShell(shellState({
+  route: parseShellRoute("#/trip/transport"),
+  trips: [{ ...DEMO_TRIP, destination: "Пекин" }],
+}));
+assert.match(beijingTransport, /<p class="ut-lead ut-tr-kicker">Пекин<\/p>/);
+assert.equal(beijingTransport.includes("Пудун"), false);
+assert.equal(beijingTransport.includes("Хунцяо"), false);
+assert.match(beijingTransport, /PEK/);
+const pickedBeijing = renderShell(shellState({
+  route: parseShellRoute("#/trip/transport"),
+  trips: [DEMO_TRIP],
+  transportCardCity: "beijing",
+}));
+assert.match(pickedBeijing, /<p class="ut-lead ut-tr-kicker">Пекин<\/p>/);
+assert.equal(pickedBeijing.includes("Пудун"), false);
+const phuketTransport = renderShell(shellState({
+  route: parseShellRoute("#/trip/transport"),
+  trips: [{ ...DEMO_TRIP, destination: "Пхукет", country: "Таиланд" }],
+}));
+assert.match(phuketTransport, /Пхукет/);
+assert.equal(phuketTransport.includes("Суварнабхуми"), false);
+assert.equal(phuketTransport.includes("Донмыанг"), false);
+const antalyaTransport = renderShell(shellState({
+  route: parseShellRoute("#/trip/transport"),
+  trips: [{ ...DEMO_TRIP, destination: "Анталья", country: "Турция" }],
+}));
+assert.match(antalyaTransport, /Анталья/);
+assert.equal(antalyaTransport.includes("Сабиха"), false);
+assert.match(antalyaTransport, /Собираем данные по этому городу/);
+const batumiTransport = renderShell(shellState({
+  route: parseShellRoute("#/trip/transport"),
+  trips: [{ ...DEMO_TRIP, destination: "Батуми", country: "Грузия" }],
+}));
+assert.match(batumiTransport, /Батуми/);
+assert.equal(batumiTransport.includes("Тбилиси"), false);
+assert.match(batumiTransport, /Собираем данные по этому городу/);
+const abuDhabiTransport = renderShell(shellState({
+  route: parseShellRoute("#/trip/transport"),
+  trips: [{ ...DEMO_TRIP, destination: "Абу-Даби", country: "ОАЭ" }],
+}));
+assert.match(abuDhabiTransport, /Заид/);
+assert.equal(abuDhabiTransport.includes("Аль-Мактум"), false);
+
+const georgiaPair = renderShell(shellState({
+  route: parseShellRoute("#/guide/georgia/transport/transfers/pair"),
+}));
+assert.match(georgiaPair, /В этом городе нет переезда между двумя аэропортами/);
+assert.equal(georgiaPair.includes("ut-tr-down"), false);
+assert.equal(georgiaPair.includes("Автобус 337"), false);
+const hongKongPair = renderShell(shellState({
+  route: parseShellRoute("#/guide/hong_kong/transport/transfers/pair"),
+}));
+assert.match(hongKongPair, /В этом городе нет переезда между двумя аэропортами/);
+assert.equal(hongKongPair.includes("Airport Express"), false);
+const georgiaBuses = renderShell(shellState({
+  route: parseShellRoute("#/guide/georgia/transport/buses"),
+}));
+assert.equal(georgiaBuses.includes("/transfers/pair"), false);
+assert.match(georgiaBuses, /\/transfers\/center/);
+const georgiaTaxi = renderShell(shellState({
+  route: parseShellRoute("#/guide/georgia/transport/taxi"),
+}));
+assert.equal(georgiaTaxi.includes("Между аэропортами"), false);
+
+const thaiPair = renderShell(shellState({
+  route: parseShellRoute("#/guide/thailand/transport/transfers/pair"),
+}));
+assert.match(thaiPair, /Суварнабхуми/);
+assert.match(thaiPair, /Донмыанг/);
+assert.equal(thaiPair.includes("Airport Rail Link"), false);
+assert.match(thaiPair, /Собираем данные по этому городу/);
+const turkeyPair = renderShell(shellState({
+  route: parseShellRoute("#/guide/turkey/transport/transfers/pair"),
+}));
+assert.equal(turkeyPair.includes("Havaist"), false);
+assert.match(turkeyPair, /Собираем данные по этому городу/);
+const uaePair = renderShell(shellState({
+  route: parseShellRoute("#/guide/uae/transport/transfers/pair"),
+}));
+assert.equal(uaePair.includes("Red Line"), false);
+assert.match(uaePair, /Собираем данные по этому городу/);
+
+assert.equal(JSON.stringify(TRANSPORT_CATALOG).includes("в репо ссылка"), false);
+assert.equal(JSON.stringify(TRANSPORT_CATALOG).includes("официальная страница не открылась"), false);
+assert.equal(JSON.stringify(TRANSPORT_CATALOG).includes("Moovit, жёлтое"), false);
+assert.equal(JSON.stringify(TRANSPORT_CATALOG).includes("по метаданным App Store"), false);
+assert.equal(readFileSync(new URL("../miniapp/js/transport_screens.js", import.meta.url), "utf8").includes("Обратные цифры не копируем"), false);
+
+const homeCopy = renderShell(shellState({ route: parseShellRoute("#/home") }));
+assert.equal(homeCopy.includes("5 советов"), false);
+assert.match(homeCopy, /Справочник по странам/);
+const tripForm = renderShell(shellState({ route: parseShellRoute("#/trip") }));
+assert.match(tripForm, /placeholder="Например, Таиланд"/);
+assert.equal(tripForm.includes('placeholder="Китай"'), false);
+
+const saveWithTrip = renderShell(shellState({
+  route: parseShellRoute("#/save"),
+  trips: [DEMO_TRIP],
+}));
+assert.equal(saveWithTrip.includes("Если поездки ещё нет"), false);
+const saveWithoutTrip = renderShell(shellState({
+  route: parseShellRoute("#/save"),
+  trips: [],
+}));
+assert.match(saveWithoutTrip, /Если поездки ещё нет — сначала выберите или создайте поездку/);
+
+assert.match(shellCss, /\.ut-sos \{[\s\S]*white-space: nowrap/);
+assert.match(shellCss, /--ut-faint: #4f5868/);
+assert.match(shellCss, /@media \(max-width: 390px\)/);
 
 console.log("shell modules ok");

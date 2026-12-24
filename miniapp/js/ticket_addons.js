@@ -15,7 +15,7 @@ export const SEAT_TEXT = "Место в салоне — обычно платн
 export const SEAT_FREE = "Место в салоне — бесплатно";
 export const TRANSFER_TEXT = "Трансфер до города — мало данных";
 export const CHANGE_TEXT = "Смена аэропорта — заложите время и деньги на переезд";
-export const CARD_NOTE = "доплаты на сайте авиакомпании могут требовать зарубежную карту — проверь заранее";
+export const CARD_NOTE = "доплаты на сайте авиакомпании могут требовать зарубежную карту — проверьте заранее";
 export const BAGGAGE_LINK = "Подробнее о багаже";
 
 function norm(value) {
@@ -247,9 +247,11 @@ export function renderTicketAddons(trip, options = {}) {
   const total = quote.showTotal
     ? `<p class="ut-addon-total" data-addon-total="${quote.sum.min}-${quote.sum.max}">${esc(ADDON_TITLE)}: +${esc(formatRubRange(quote.sum.min, quote.sum.max))}</p>`
     : "";
-  const links = quote.airlines.map((item) => (
-    `<p><button type="button" class="ut-inline-link" data-shell="route" data-path="/guide/airlines/${esc(item.id)}" data-airline="${esc(item.id)}">${esc(BAGGAGE_LINK)}</button></p>`
-  )).join("");
+  const links = quote.airlines.length === 1
+    ? `<p><button type="button" class="ut-inline-link" data-shell="route" data-path="/guide/airlines/${esc(quote.airlines[0].id)}" data-airline="${esc(quote.airlines[0].id)}">${esc(BAGGAGE_LINK)}</button></p>`
+    : quote.airlines.map((item) => (
+      `<p><button type="button" class="ut-inline-link" data-shell="route" data-path="/guide/airlines/${esc(item.id)}" data-airline="${esc(item.id)}">${esc(BAGGAGE_LINK)} · ${esc(item.airline)}</button></p>`
+    )).join("");
   return `<section class="ut-seg" data-slot="ticket-addons">
     <div class="ut-seg-head"><h2>${esc(ADDON_TITLE)}</h2></div>
     ${toggle}

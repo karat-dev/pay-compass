@@ -58,6 +58,8 @@ assert.match(html, /Багаж — зависит от тарифа, прове�
 assert.match(html, /Место в салоне — обычно платно, можно не покупать/);
 assert.match(html, /Трансфер до города — мало данных/);
 assert.match(html, new RegExp(CARD_NOTE));
+assert.match(html, /проверьте заранее/);
+assert.equal(html.includes("проверь заранее"), false);
 assert.equal(html.includes("Смена аэропорта"), false);
 
 const istanbul = {
@@ -70,6 +72,7 @@ const istanbul = {
 const ist = renderTicketAddons(istanbul);
 assert.match(ist, /data-path="\/guide\/airlines\/turkish-airlines"/);
 assert.match(ist, /Подробнее о багаже/);
+assert.equal([...ist.matchAll(/Подробнее о багаже/g)].length, 1);
 assert.equal(ist.includes("₽"), false);
 assert.equal(ist.includes("addon-baggage"), false);
 assert.equal(ist.includes("data-addon-total"), false);
@@ -142,3 +145,16 @@ assert.equal(screen.includes("₽"), false);
 assert.match(screen, /Багаж — зависит от тарифа/);
 assert.equal(screen.includes("полная цена"), false);
 assert.equal(screen.includes(CHANGE_TEXT), false);
+
+const twoAirlines = renderTicketAddons({
+  origin: "Москва",
+  destination: "Стамбул",
+  country: "Турция",
+  flights: [
+    { number: "TK 400", from: "Москва", to: "Стамбул", date: "2026-12-12" },
+    { number: "EK 132", from: "Стамбул", to: "Дубай", date: "2026-12-13" },
+  ],
+});
+assert.equal([...twoAirlines.matchAll(/Подробнее о багаже/g)].length, 2);
+assert.match(twoAirlines, /Подробнее о багаже · Turkish Airlines/);
+assert.match(twoAirlines, /Подробнее о багаже · Emirates/);

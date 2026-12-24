@@ -62,8 +62,8 @@ export const LIVE_PAYMENT = {
         "subsection": ""
       },
       {
-        "id": "pay:2_pay_on_site:1c1c19a7",
-        "text": "Сбер: TR QR — официального подтверждения не найдено (в репо ссылка на общую страницу QR).",
+        "id": "pay:2_pay_on_site:8ffe8b8",
+        "text": "Сбер: TR QR — официального подтверждения не найдено. Есть ссылка на общую страницу QR.",
         "checked": "2026-10-13",
         "dateField": "date_verified",
         "date_verified": "2026-10-13",
@@ -1042,7 +1042,7 @@ export const LIVE_TRANSPORT = {
         "zone": "green",
         "availability": "Бангкок и Пхукет в списке провинций",
         "pricing": "предварительная цена без платных дорог и сборов",
-        "interfaceLang": "RU, EN (по метаданным App Store)",
+        "interfaceLang": "RU, EN (по данным App Store)",
         "airport": "предзаказ в аэропорт от 90 дней до 75 мин",
         "samples": 0,
         "topic": "ride"
@@ -1065,7 +1065,7 @@ export const LIVE_TRANSPORT = {
         "zone": "green",
         "availability": "Бангкок и Пхукет в списке провинций",
         "pricing": "предварительная цена без платных дорог и сборов",
-        "interfaceLang": "RU, EN (по метаданным App Store)",
+        "interfaceLang": "RU, EN (по данным App Store)",
         "airport": "предзаказ в аэропорт от 90 дней до 75 мин",
         "samples": 0,
         "topic": "ride"
@@ -1690,7 +1690,7 @@ export const LIVE_TRANSPORT = {
       },
       {
         "id": "airport:georgia|TBS|bus",
-        "text": "Автобус 337 аэропорт — центр — вокзальная площадь (90 мин пересадок с Metro Money/банковской картой), 06:59–22:59; в пути ≈60 мин (Moovit, жёлтое).",
+        "text": "Автобус 337 аэропорт — центр — вокзальная площадь (90 мин пересадок с Metro Money/банковской картой), 06:59–22:59; в пути ≈60 мин.",
         "checked": "2026-10-27",
         "sourceUrl": "https://tbilisiairport.com/en-EN/to-from-the-airport/page/bus",
         "sourceLabel": "tbilisiairport.com",
@@ -1727,7 +1727,7 @@ export const LIVE_TRANSPORT = {
       "facts": [
         {
           "id": "transfer:georgia|TBS|bus",
-          "text": "Автобус 337 аэропорт — центр — вокзальная площадь (90 мин пересадок с Metro Money/банковской картой), 06:59–22:59; в пути ≈60 мин (Moovit, жёлтое).",
+          "text": "Автобус 337 аэропорт — центр — вокзальная площадь (90 мин пересадок с Metro Money/банковской картой), 06:59–22:59; в пути ≈60 мин.",
           "checked": "2026-10-27",
           "sourceUrl": "https://tbilisiairport.com/en-EN/to-from-the-airport/page/bus",
           "sourceLabel": "tbilisiairport.com",

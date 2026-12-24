@@ -5,7 +5,7 @@
 :root {
   --ut-ink: #1d2433;
   --ut-muted: #5b6475;
-  --ut-faint: #8a93a3;
+  --ut-faint: #4f5868;
   --ut-blue: #1a73e8;
   --ut-sos: #e24545;
   --ut-line: rgba(255, 255, 255, 0.95);
@@ -77,10 +77,12 @@ body.ut-shell {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   font-size: 20px;
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.2;
+  white-space: nowrap;
 }
 .ut-header-tools { display: flex; align-items: center; gap: 8px; }
 .ut-theme, .ut-sos, .ut-linkish, .ut-inline-link, .ut-replay, .ut-chip, .ut-primary, .ut-secondary,
@@ -99,6 +101,7 @@ body.ut-shell {
   padding: 5px 10px;
   font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
   backdrop-filter: blur(8px);
 }
 .ut-sos {
@@ -109,6 +112,8 @@ body.ut-shell {
   padding: 5px 11px;
   font-size: 12px;
   font-weight: 700;
+  white-space: nowrap;
+  flex: none;
   box-shadow: 0 4px 12px rgba(226, 69, 69, 0.28);
 }
 .ut-back {
@@ -449,7 +454,7 @@ button.ut-tile {
   align-items: center;
   gap: 5px;
   font-size: 10px;
-  color: #778194;
+  color: var(--ut-muted);
 }
 
 .ut-dot {
@@ -745,7 +750,7 @@ button.ut-tile {
   font-size: 11px;
   font-weight: 500;
 }
-.ut-nav-btn span { max-width: 100%; overflow-wrap: anywhere; }
+.ut-nav-btn span { max-width: 100%; overflow-wrap: normal; white-space: nowrap; }
 .ut-nav-btn.is-on {
   color: var(--ut-blue);
   font-weight: 700;
@@ -829,7 +834,7 @@ button.ut-tile {
   color: var(--ut-ink);
   min-height: 44px;
 }
-.ut-field::placeholder { color: #8a93a3; font-weight: 500; }
+.ut-field::placeholder { color: var(--ut-faint); font-weight: 500; }
 .ut-field.is-bad { border-color: #e24a4a; }
 .ut-err { margin: 6px 0 0; font-size: 11px; color: #c0392b; font-weight: 600; line-height: 1.35; }
 .ut-ver { margin: 8px 0 0; font-size: 11px; color: #4a5568; font-weight: 600; line-height: 1.35; }
@@ -1149,7 +1154,7 @@ button.ut-ref-open { width: 100%; border: 0; background: transparent; color: inh
   gap: 5px;
   max-width: 48%;
   font-size: 10px;
-  color: #778194;
+  color: var(--ut-muted);
   text-align: right;
 }
 .ut-sub { margin: 6px 0 0; font-size: 12px; line-height: 1.45; color: #5b6475; }
@@ -1896,6 +1901,8 @@ button.ut-ref-open { width: 100%; border: 0; background: transparent; color: inh
 :root[data-ut-theme="dark"] .ut-note,
 :root[data-ut-theme="dark"] .ut-row-text,
 :root[data-ut-theme="dark"] .ut-hint,
+:root[data-ut-theme="dark"] .ut-date,
+:root[data-ut-theme="dark"] .ut-stamp,
 :root[data-ut-theme="dark"] .ut-muted,
 :root[data-ut-theme="dark"] .ut-tile p,
 :root[data-ut-theme="dark"] .ut-pay-item span,
@@ -2131,6 +2138,37 @@ button.ut-ref-open { width: 100%; border: 0; background: transparent; color: inh
 :root[data-ut-theme="new_year"] .ut-disclaimer,
 :root[data-ut-theme="new_year"] .ut-caption,
 :root[data-ut-theme="new_year"] .ut-legend,
-:root[data-ut-theme="new_year"] .ut-checked {
+:root[data-ut-theme="new_year"] .ut-checked,
+:root[data-ut-theme="new_year"] .ut-hint,
+:root[data-ut-theme="new_year"] .ut-date,
+:root[data-ut-theme="new_year"] .ut-stamp {
   color: var(--ut-muted);
+}
+
+@media (max-width: 390px) {
+  .ut-header {
+    gap: 6px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .ut-brand {
+    gap: 4px;
+    font-size: 16px;
+  }
+  .ut-theme {
+    padding: 4px 7px;
+    font-size: 10px;
+  }
+  .ut-sos {
+    padding: 5px 9px;
+  }
+  .ut-nav {
+    left: 8px;
+    right: 8px;
+    padding: 0 4px;
+  }
+  .ut-nav-btn {
+    max-width: none;
+    font-size: 10px;
+  }
 }

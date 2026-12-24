@@ -64,6 +64,7 @@ import {
   sectionStamp,
   visibleSectionFacts,
 } from "./country_hub.js";
+import { SAVE_SECTIONS } from "./memo_content.js";
 import { renderSave } from "./save_screen.js";
 import { renderTransport } from "./transport_screens.js";
 import {
@@ -461,7 +462,7 @@ function renderHome(state) {
     ${emptySearch ? `<p class="ut-muted ut-pad">Ничего не нашли. Попробуйте другую страну или тему.</p>` : ""}
     <button type="button" class="ut-useful" data-shell="route" data-path="/guide">
       <b>Полезное перед поездкой</b>
-      <span>eSIM, наличные, страховка — 5 советов</span>
+      <span>Справочник по странам</span>
     </button>`;
 }
 
@@ -483,7 +484,7 @@ function renderTrip(state) {
       <form class="ut-form" data-shell-form="trip" data-slot="trip-form">
         <label>Откуда<input name="origin" maxlength="40" autocomplete="off" value="Москва"></label>
         <label>Куда<input name="destination" maxlength="40" autocomplete="off" placeholder="Город"></label>
-        <label>Страна<input name="country" maxlength="40" autocomplete="off" placeholder="Китай"></label>
+        <label>Страна<input name="country" maxlength="40" autocomplete="off" placeholder="Например, Таиланд"></label>
         <label>Туда<input name="depart" type="date" autocomplete="off"></label>
         <label>Обратно<input name="ret" type="date" autocomplete="off"></label>
         <button type="submit" class="ut-primary">Сохранить поездку</button>
@@ -1262,11 +1263,19 @@ function renderFrame(title, slot, text) {
     <section class="ut-slot" data-slot="${esc(slot)}"><p class="ut-lead">${text}</p></section>`;
 }
 
+function memoSectionLabels(sections) {
+  return (sections || []).map((id) => {
+    const row = SAVE_SECTIONS.find((item) => item.id === id);
+    return row ? row.label : "";
+  }).filter(Boolean);
+}
+
 function renderTrips(state) {
   const items = (state.trips || []).map((trip) => {
-    const memos = (trip.memos || []).map((memo) => (
-      `<span class="ut-memo-line">Памятка · ${esc((memo.sections || []).join(", ") || "разделы")} · ${esc(memo.created || "")}</span>`
-    )).join("");
+    const memos = (trip.memos || []).map((memo) => {
+      const labels = memoSectionLabels(memo.sections);
+      return `<span class="ut-memo-line">Памятка · ${esc(labels.join(", ") || "разделы")} · ${esc(memo.created || "")}</span>`;
+    }).join("");
     return `<button type="button" class="ut-row" data-shell="route" data-path="/trip">
       <span><span class="ut-row-title">${esc(trip.origin || "Москва")} → ${esc(trip.destination)}</span>
       <span class="ut-row-text">${esc(formatStay(trip.depart, trip.ret))}</span>${memos}</span>
