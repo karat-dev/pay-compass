@@ -12,12 +12,14 @@ const FACT_SIZE = 8.8;
 const FACT_LEAD = 11.4;
 const STAMP_SIZE = 7.5;
 const STAMP_LEAD = 9.4;
-const FACT_GAP = 4;
+const FACT_GAP = 6;
 const SECTION_HEAD = 18;
 const SECTION_GAP = 8;
 const CARD_PAD_X = 10;
 const CARD_PAD_BOTTOM = 8;
 const TEXT_INSET = 16;
+const COL_GAP = 10;
+const VOLUME_TITLES = new Set(["Въезд", "Оплата в стране", "Транспорт"]);
 
 const SECTION_ACCENT = {
   "Въезд": "0.29 0.45 0.72",
@@ -257,17 +259,99 @@ function accentOf(title) {
   return SECTION_ACCENT[title] || "0.62 0.71 0.89";
 }
 
-function sectionBodyHeight(fonts, item, contentW) {
-  const facts = sectionFacts(item);
-  const textW = contentW - TEXT_INSET - CARD_PAD_X;
-  let height = 8;
-  facts.forEach((fact, index) => {
-    height += wrapFact(fonts, fact.text, FACT_SIZE, textW).length * FACT_LEAD;
-    if (fact.stamp) height += wrapText(fonts.regular, fact.stamp, STAMP_SIZE, textW).length * STAMP_LEAD;
-    if (index < facts.length - 1) height += FACT_GAP;
+function factBlockHeight(fonts, fact, textW) {
+  let height = wrapFact(fonts, fact.text, FACT_SIZE, textW).length * FACT_LEAD;
+  if (fact.stamp) height += wrapText(fonts.regular, fact.stamp, STAMP_SIZE, textW).length * STAMP_LEAD;
+  return height;
+}
+
+function factsAreShort(fonts, facts, cardW) {
+  if (facts.length < 2) return false;
+  const colW = (cardW - CARD_PAD_X * 2 - COL_GAP) / 2;
+  const textW = colW - TEXT_INSET + 4;
+  return facts.every((fact) => {
+    const lines = wrapFact(fonts, fact.text, FACT_SIZE, textW);
+    const stampLines = fact.stamp ? wrapText(fonts.regular, fact.stamp, STAMP_SIZE, textW).length : 0;
+    return lines.length <= 2 && stampLines <= 1;
   });
-  if (item.more) height += 4 + wrapText(fonts.regular, item.more, STAMP_SIZE, contentW - CARD_PAD_X * 2).length * STAMP_LEAD;
+}
+
+function sectionBodyHeight(fonts, item, cardW) {
+  const facts = sectionFacts(item);
+  const twoCol = factsAreShort(fonts, facts, cardW);
+  let height = 8;
+  if (twoCol) {
+    const colW = (cardW - CARD_PAD_X * 2 - COL_GAP) / 2;
+    const textW = colW - TEXT_INSET + 4;
+    for (let i = 0; i < facts.length; i += 2) {
+      const left = factBlockHeight(fonts, facts[i], textW);
+      const right = facts[i + 1] ? factBlockHeight(fonts, facts[i + 1], textW) : 0;
+      height += Math.max(left, right);
+      if (i + 2 < facts.length) height += FACT_GAP;
+    }
+  } else {
+    const textW = cardW - TEXT_INSET - CARD_PAD_X;
+    facts.forEach((fact, index) => {
+      height += factBlockHeight(fonts, fact, textW);
+      if (index < facts.length - 1) height += FACT_GAP;
+    });
+  }
+  if (item.more) height += 4 + wrapText(fonts.regular, item.more, STAMP_SIZE, cardW - CARD_PAD_X * 2).length * STAMP_LEAD;
   return height + CARD_PAD_BOTTOM;
+}
+
+function sectionCardHeight(fonts, item, cardW) {
+  return SECTION_HEAD + sectionBodyHeight(fonts, item, cardW);
+}
+
+function isCompactSection(item) {
+  if (!item || item.kind !== "section") return false;
+  if (VOLUME_TITLES.has(item.title)) return false;
+  if (item.more) return false;
+  const facts = sectionFacts(item);
+  if (item.title === "Связь" || item.title === "Страховка") return facts.length <= 2;
+  return facts.length <= 2 && facts.every((fact) => String(fact.text || "").length <= 96);
+}
+
+function groupSections(sections) {
+  const rows = [];
+  for (let i = 0; i < sections.length; i += 1) {
+    const current = sections[i];
+    const next = sections[i + 1];
+    if (isCompactSection(current) && isCompactSection(next)) {
+      rows.push({ kind: "pair", left: current, right: next });
+      i += 1;
+    } else {
+      rows.push(current);
+    }
+  }
+  return rows;
+}
+
+function heroHeight(fonts, item, contentW) {
+  const inner = contentW - 20;
+  let height = 12;
+  height += 12;
+  height += wrapText(fonts.bold, item.title, 17, inner).length * 20;
+  height += wrapText(fonts.regular, item.meta, 9, inner).length * 12;
+  height += 20;
+  return height + 8;
+}
+
+function warnHeight(fonts, text, contentW) {
+  return wrapText(fonts.regular, text, 7.5, contentW - 16).length * 9.5 + 8;
+}
+
+function qrsHeight() {
+  return 18 + 122 + 10;
+}
+
+function sourcesHeight(fonts, item, contentW) {
+  const colW = (contentW - 20 - COL_GAP) / 2;
+  const left = [];
+  for (const row of item.rows) left.push(...wrapText(fonts.regular, `${row.k}: ${row.v}`, 8, colW));
+  const right = wrapText(fonts.regular, item.note, 8, colW);
+  return 22 + Math.max(left.length, right.length) * 11 + 10;
 }
 
 function fillCircle(write, cx, cy, r) {
@@ -339,106 +423,149 @@ function paintPage(fonts, spec, used) {
   color("0.36 0.40 0.45");
   const pageLabel = `${spec.page} / 2`;
   textAt(PAGE_W - MARGIN_X - textWidth(fonts.regular, pageLabel, 8), 18, pageLabel, 8);
+  const drawFact = (x, lineY, fact, textW) => {
+    const marker = zoneColor(fact.zone);
+    if (marker) {
+      color(marker);
+      fillCircle(write, x + 8, lineY + 2.4, 2.3);
+    }
+    const wrapped = wrapFact(fonts, fact.text, FACT_SIZE, textW);
+    color("0.10 0.12 0.16");
+    let cursor = lineY;
+    for (const tokens of wrapped) {
+      drawMixed(x + TEXT_INSET - 2, cursor, tokens, FACT_SIZE);
+      cursor -= FACT_LEAD;
+    }
+    if (fact.stamp) {
+      color("0.45 0.49 0.54");
+      for (const line of wrapText(fonts.regular, fact.stamp, STAMP_SIZE, textW)) {
+        textAt(x + TEXT_INSET - 2, cursor + 1.2, line, STAMP_SIZE);
+        cursor -= STAMP_LEAD;
+      }
+    }
+    return cursor;
+  };
+  const paintSection = (item, x, y, cardW, cardH) => {
+    const facts = sectionFacts(item);
+    color("0.99 0.99 1");
+    fill(x, y - cardH, cardW, cardH);
+    color("0.96 0.97 0.98");
+    fill(x, y - SECTION_HEAD, cardW, SECTION_HEAD);
+    color(accentOf(item.title));
+    fill(x, y - cardH, 3.2, cardH);
+    stroke("0.85 0.87 0.90");
+    write("0.7 w\n");
+    write(`${x.toFixed(2)} ${(y - cardH).toFixed(2)} ${cardW.toFixed(2)} ${cardH.toFixed(2)} re S\n`);
+    color("0.10 0.12 0.16");
+    textAt(x + 10, y - 13, item.title, 10.5, "bold");
+    if (item.hint && cardW > 220) {
+      color("0.45 0.49 0.54");
+      textAt(x + cardW - textWidth(fonts.regular, item.hint, 8) - 8, y - 12.5, item.hint, 8);
+    }
+    const twoCol = factsAreShort(fonts, facts, cardW);
+    let lineY = y - SECTION_HEAD - 12;
+    if (twoCol) {
+      const colW = (cardW - CARD_PAD_X * 2 - COL_GAP) / 2;
+      const textW = colW - TEXT_INSET + 4;
+      for (let i = 0; i < facts.length; i += 2) {
+        const leftH = factBlockHeight(fonts, facts[i], textW);
+        const rightH = facts[i + 1] ? factBlockHeight(fonts, facts[i + 1], textW) : 0;
+        drawFact(x + CARD_PAD_X - 4, lineY, facts[i], textW);
+        if (facts[i + 1]) drawFact(x + CARD_PAD_X + colW + COL_GAP - 4, lineY, facts[i + 1], textW);
+        lineY -= Math.max(leftH, rightH);
+        if (i + 2 < facts.length) {
+          stroke("0.92 0.94 0.96");
+          write("0.6 w\n");
+          write(`${(x + 8).toFixed(2)} ${(lineY + 3).toFixed(2)} m ${(x + cardW - 8).toFixed(2)} ${(lineY + 3).toFixed(2)} l S\n`);
+          lineY -= FACT_GAP;
+        }
+      }
+    } else {
+      const textW = cardW - TEXT_INSET - CARD_PAD_X;
+      facts.forEach((fact, index) => {
+        lineY = drawFact(x, lineY, fact, textW);
+        if (index < facts.length - 1) {
+          stroke("0.92 0.94 0.96");
+          write("0.6 w\n");
+          write(`${(x + 8).toFixed(2)} ${(lineY + 2).toFixed(2)} m ${(x + cardW - 8).toFixed(2)} ${(lineY + 2).toFixed(2)} l S\n`);
+          lineY -= FACT_GAP;
+        }
+      });
+    }
+    if (item.more) {
+      lineY -= 2;
+      color("0.45 0.49 0.54");
+      for (const line of wrapText(fonts.regular, item.more, STAMP_SIZE, cardW - CARD_PAD_X * 2)) {
+        textAt(x + CARD_PAD_X, lineY, line, STAMP_SIZE);
+        lineY -= STAMP_LEAD;
+      }
+    }
+  };
   let y = PAGE_H - MARGIN_TOP;
   const contentW = PAGE_W - MARGIN_X * 2;
+  const colW = (contentW - COL_GAP) / 2;
   for (const item of spec.items) {
     if (item.kind === "brand") {
       color("0.36 0.40 0.45");
       textAt(MARGIN_X, y - 9, item.text, 8);
       y -= 14;
-    } else if (item.kind === "title") {
-      color("0.10 0.12 0.16");
-      const lines = wrapText(fonts.bold, item.text, 17, contentW);
-      for (const line of lines) {
-        textAt(MARGIN_X, y - 17, line, 17, "bold");
-        y -= 20;
-      }
-      y -= 6;
-    } else if (item.kind === "meta") {
-      color("0.29 0.34 0.39");
-      for (const line of wrapText(fonts.regular, item.text, 9, contentW)) {
-        textAt(MARGIN_X, y - 11, line, 9);
-        y -= 12;
-      }
-      y -= 2;
-    } else if (item.kind === "chips") {
-      let x = MARGIN_X;
-      for (const chip of item.chips) {
-        const w = textWidth(fonts.regular, chip, 8) + 10;
-        color("0.93 0.95 0.99");
-        fill(x, y - 14, w, 13);
-        color("0.10 0.31 0.59");
-        textAt(x + 5, y - 11, chip, 8);
-        x += w + 4;
-      }
-      y -= 22;
-    } else if (item.kind === "warn") {
-      const lines = wrapText(fonts.regular, item.text, 8, contentW - 16);
-      const h = lines.length * 11 + 10;
-      color("1 0.97 0.91");
+    } else if (item.kind === "hero") {
+      const h = heroHeight(fonts, item, contentW);
+      color("0.96 0.97 0.99");
       fill(MARGIN_X, y - h, contentW, h);
-      stroke("0.90 0.84 0.72");
-      write("0.6 w\n");
-      write(`${MARGIN_X.toFixed(2)} ${(y - h).toFixed(2)} ${contentW.toFixed(2)} ${h.toFixed(2)} re S\n`);
-      color("0.29 0.24 0.13");
-      let lineY = y - 14;
-      for (const line of lines) {
-        textAt(MARGIN_X + 8, lineY, line, 8);
-        lineY -= 11;
-      }
-      y -= h + 8;
-    } else if (item.kind === "section") {
-      const facts = sectionFacts(item);
-      const bodyH = sectionBodyHeight(fonts, item, contentW);
-      const h = SECTION_HEAD + bodyH;
-      color("0.99 0.99 1");
-      fill(MARGIN_X, y - h, contentW, h);
-      color("0.96 0.97 0.98");
-      fill(MARGIN_X, y - SECTION_HEAD, contentW, SECTION_HEAD);
-      color(accentOf(item.title));
-      fill(MARGIN_X, y - h, 3.2, h);
       stroke("0.85 0.87 0.90");
       write("0.7 w\n");
       write(`${MARGIN_X.toFixed(2)} ${(y - h).toFixed(2)} ${contentW.toFixed(2)} ${h.toFixed(2)} re S\n`);
+      color("0.36 0.40 0.45");
+      textAt(MARGIN_X + 10, y - 14, item.brand, 8);
+      let innerY = y - 32;
       color("0.10 0.12 0.16");
-      textAt(MARGIN_X + 10, y - 13, item.title, 10.5, "bold");
-      if (item.hint) {
-        color("0.45 0.49 0.54");
-        textAt(PAGE_W - MARGIN_X - textWidth(fonts.regular, item.hint, 8) - 8, y - 12.5, item.hint, 8);
+      for (const line of wrapText(fonts.bold, item.title, 17, contentW - 20)) {
+        textAt(MARGIN_X + 10, innerY, line, 17, "bold");
+        innerY -= 20;
       }
-      const textW = contentW - TEXT_INSET - CARD_PAD_X;
-      let lineY = y - SECTION_HEAD - 12;
-      facts.forEach((fact, index) => {
-        const marker = zoneColor(fact.zone);
-        if (marker) {
-          color(marker);
-          fillCircle(write, MARGIN_X + 10, lineY + 2.4, 2.3);
-        }
-        const wrapped = wrapFact(fonts, fact.text, FACT_SIZE, textW);
-        color("0.10 0.12 0.16");
-        for (const tokens of wrapped) {
-          drawMixed(MARGIN_X + TEXT_INSET, lineY, tokens, FACT_SIZE);
-          lineY -= FACT_LEAD;
-        }
-        if (fact.stamp) {
-          color("0.45 0.49 0.54");
-          for (const line of wrapText(fonts.regular, fact.stamp, STAMP_SIZE, textW)) {
-            textAt(MARGIN_X + TEXT_INSET, lineY + 1.2, line, STAMP_SIZE);
-            lineY -= STAMP_LEAD;
-          }
-        }
-        if (index < facts.length - 1) lineY -= FACT_GAP;
-      });
-      if (item.more) {
-        lineY -= 2;
-        color("0.45 0.49 0.54");
-        for (const line of wrapText(fonts.regular, item.more, STAMP_SIZE, contentW - CARD_PAD_X * 2)) {
-          textAt(MARGIN_X + CARD_PAD_X, lineY, line, STAMP_SIZE);
-          lineY -= STAMP_LEAD;
-        }
+      color("0.29 0.34 0.39");
+      for (const line of wrapText(fonts.regular, item.meta, 9, contentW - 20)) {
+        textAt(MARGIN_X + 10, innerY, line, 9);
+        innerY -= 12;
       }
+      let chipX = MARGIN_X + 10;
+      for (const chip of item.chips) {
+        const w = textWidth(fonts.regular, chip, 8) + 10;
+        color("0.90 0.93 0.98");
+        fill(chipX, innerY - 12, w, 13);
+        color("0.10 0.31 0.59");
+        textAt(chipX + 5, innerY - 9, chip, 8);
+        chipX += w + 4;
+      }
+      y -= h + 8;
+    } else if (item.kind === "warn") {
+      const lines = wrapText(fonts.regular, item.text, 7.5, contentW - 16);
+      const h = lines.length * 9.5 + 8;
+      color("1 0.97 0.91");
+      fill(MARGIN_X, y - h, contentW, h);
+      color("0.86 0.68 0.28");
+      fill(MARGIN_X, y - h, 3, h);
+      color("0.42 0.34 0.16");
+      let lineY = y - 11;
+      for (const line of lines) {
+        textAt(MARGIN_X + 10, lineY, line, 7.5);
+        lineY -= 9.5;
+      }
+      y -= h + 8;
+    } else if (item.kind === "section") {
+      const h = sectionCardHeight(fonts, item, contentW);
+      paintSection(item, MARGIN_X, y, contentW, h);
+      y -= h + SECTION_GAP;
+    } else if (item.kind === "pair") {
+      const h = Math.max(sectionCardHeight(fonts, item.left, colW), sectionCardHeight(fonts, item.right, colW));
+      paintSection(item.left, MARGIN_X, y, colW, h);
+      paintSection(item.right, MARGIN_X + colW + COL_GAP, y, colW, h);
       y -= h + SECTION_GAP;
     } else if (item.kind === "qrs") {
+      color("0.10 0.12 0.16");
+      textAt(MARGIN_X, y - 12, item.title || "Официальные ссылки", 10.5, "bold");
+      y -= 18;
       const gap = 8;
       const cardW = (contentW - gap * Math.max(0, item.cards.length - 1)) / Math.max(1, item.cards.length);
       const cardH = 122;
@@ -446,7 +573,7 @@ function paintPage(fonts, spec, used) {
         const x = MARGIN_X + index * (cardW + gap);
         const image = card.url ? qrImage(card.url) : null;
         const box = 64;
-        color("1 1 1");
+        color("0.96 0.97 0.99");
         fill(x, y - cardH, cardW, cardH);
         stroke("0.85 0.87 0.90");
         write("0.7 w\n");
@@ -469,31 +596,31 @@ function paintPage(fonts, spec, used) {
       });
       y -= cardH + 10;
     } else if (item.kind === "sources") {
-      const rows = [];
-      for (const row of item.rows) rows.push(...wrapText(fonts.regular, `${row.k}: ${row.v}`, 8, contentW - 20));
-      const noteLines = wrapText(fonts.regular, item.note, 8, contentW - 20);
-      const h = 22 + rows.length * 11 + noteLines.length * 11 + 10;
-      color("0.99 0.99 1");
+      const colInner = (contentW - 20 - COL_GAP) / 2;
+      const left = [];
+      for (const row of item.rows) left.push(...wrapText(fonts.regular, `${row.k}: ${row.v}`, 8, colInner));
+      const right = wrapText(fonts.regular, item.note, 8, colInner);
+      const h = 22 + Math.max(left.length, right.length) * 11 + 10;
+      color("0.96 0.97 0.99");
       fill(MARGIN_X, y - h, contentW, h);
-      color("0.96 0.97 0.98");
+      color("0.93 0.95 0.98");
       fill(MARGIN_X, y - 18, contentW, 18);
-      color("0.36 0.40 0.45");
-      fill(MARGIN_X, y - h, 3.2, h);
       stroke("0.85 0.87 0.90");
       write("0.7 w\n");
       write(`${MARGIN_X.toFixed(2)} ${(y - h).toFixed(2)} ${contentW.toFixed(2)} ${h.toFixed(2)} re S\n`);
       color("0.10 0.12 0.16");
       textAt(MARGIN_X + 10, y - 13, item.title, 10.5, "bold");
-      let lineY = y - 30;
+      let leftY = y - 30;
       color("0.10 0.12 0.16");
-      for (const line of rows) {
-        textAt(MARGIN_X + 10, lineY, line, 8);
-        lineY -= 11;
+      for (const line of left) {
+        textAt(MARGIN_X + 10, leftY, line, 8);
+        leftY -= 11;
       }
+      let rightY = y - 30;
       color("0.45 0.49 0.54");
-      for (const line of noteLines) {
-        textAt(MARGIN_X + 10, lineY, line, 8);
-        lineY -= 11;
+      for (const line of right) {
+        textAt(MARGIN_X + 10 + colInner + COL_GAP, rightY, line, 8);
+        rightY -= 11;
       }
       y -= h + 8;
     }
@@ -503,44 +630,45 @@ function paintPage(fonts, spec, used) {
 
 function measureItems(fonts, items) {
   const width = PAGE_W - MARGIN_X * 2;
+  const colW = (width - COL_GAP) / 2;
   let height = 0;
   for (const item of items) {
     if (item.kind === "brand") height += 14;
-    else if (item.kind === "title") height += wrapText(fonts.bold, item.text, 17, width).length * 20 + 6;
-    else if (item.kind === "meta") height += wrapText(fonts.regular, item.text, 9, width).length * 12 + 2;
-    else if (item.kind === "chips") height += 22;
-    else if (item.kind === "warn") height += wrapText(fonts.regular, item.text, 8, width - 16).length * 11 + 18;
-    else if (item.kind === "section") height += SECTION_HEAD + sectionBodyHeight(fonts, item, width) + SECTION_GAP;
-    else if (item.kind === "qrs") height += 132;
-    else if (item.kind === "sources") {
-      const rows = [];
-      for (const row of item.rows) rows.push(...wrapText(fonts.regular, `${row.k}: ${row.v}`, 8, width - 20));
-      height += 22 + rows.length * 11 + wrapText(fonts.regular, item.note, 8, width - 20).length * 11 + 18;
-    }
+    else if (item.kind === "hero") height += heroHeight(fonts, item, width) + 8;
+    else if (item.kind === "warn") height += warnHeight(fonts, item.text, width) + 8;
+    else if (item.kind === "section") height += sectionCardHeight(fonts, item, width) + SECTION_GAP;
+    else if (item.kind === "pair") {
+      height += Math.max(sectionCardHeight(fonts, item.left, colW), sectionCardHeight(fonts, item.right, colW)) + SECTION_GAP;
+    } else if (item.kind === "qrs") height += qrsHeight();
+    else if (item.kind === "sources") height += sourcesHeight(fonts, item, width) + 8;
   }
   return height;
 }
 
 function splitItems(fonts, memo) {
   const header = [
-    { kind: "brand", text: "Умный туризм · памятка поездки" },
-    { kind: "title", text: memo.title },
-    { kind: "meta", text: memo.subtitle },
-    { kind: "chips", chips: memo.chips },
+    {
+      kind: "hero",
+      brand: "Умный туризм · памятка поездки",
+      title: memo.title,
+      meta: memo.subtitle,
+      chips: memo.chips,
+    },
     { kind: "warn", text: memo.disclaimer },
   ];
-  const sections = memo.blocks.map((block) => ({
+  const sections = groupSections(memo.blocks.map((block) => ({
     kind: "section",
     title: block.title,
     hint: block.hint,
     facts: block.facts,
     more: block.more,
     lines: block.lines,
-  }));
+  })));
   const tail = [];
   if (memo.links.length) {
     tail.push({
       kind: "qrs",
+      title: "Официальные ссылки",
       cards: memo.links.slice(0, 4).map((link) => ({
         url: link.url,
         title: link.title,

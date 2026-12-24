@@ -87,6 +87,8 @@ for (const trip of TRIPS) {
   assert.equal(read.text.includes("Гонконг · Гонконг"), false, `${trip.slug} pdf subtitle`);
   assert.match(read.text, /Москва/);
   assert.match(read.text, new RegExp(trip.destination));
+  assert.match(read.text, /Официальные ссылки/);
+  assert.match(read.text, /Источники и свежесть/);
   const flat = compact(read.text);
   for (const block of memo.blocks) {
     for (const fact of block.facts) {

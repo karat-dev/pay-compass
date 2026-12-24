@@ -1758,6 +1758,8 @@ assert.equal(read.text.includes("источник от 11.04.2024"), false);
 assert.match(read.text, /Ещё \d+ подробност/);
 assert.match(read.text, /Москва/);
 assert.match(read.text, /Шанхай/);
+assert.match(read.text, /Официальные ссылки/);
+assert.match(read.text, /Источники и свежесть/);
 assert.match(read.text, /2026/);
 assert.match(read.text, /Умный туризм/);
 assert.equal(read.text.includes("4510123456"), false);
