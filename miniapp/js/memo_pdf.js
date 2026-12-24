@@ -8,6 +8,24 @@ const PAGE_H = 841.89;
 const MARGIN_X = 32;
 const MARGIN_TOP = 34;
 const MARGIN_BOTTOM = 36;
+const FACT_SIZE = 8.8;
+const FACT_LEAD = 11.4;
+const STAMP_SIZE = 7.5;
+const STAMP_LEAD = 9.4;
+const FACT_GAP = 4;
+const SECTION_HEAD = 18;
+const SECTION_GAP = 8;
+const CARD_PAD_X = 10;
+const CARD_PAD_BOTTOM = 8;
+const TEXT_INSET = 16;
+
+const SECTION_ACCENT = {
+  "Въезд": "0.29 0.45 0.72",
+  "Оплата в стране": "0.22 0.55 0.42",
+  "Связь": "0.45 0.40 0.68",
+  "Страховка": "0.28 0.52 0.58",
+  "Транспорт": "0.72 0.52 0.28",
+};
 
 function tag(view, offset) {
   return String.fromCharCode(view.getUint8(offset), view.getUint8(offset + 1), view.getUint8(offset + 2), view.getUint8(offset + 3));
@@ -83,6 +101,28 @@ function readCmap(view, cmap) {
   };
 }
 
+function asBytes(value) {
+  if (!value) return null;
+  if (value instanceof Uint8Array) return value;
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  return null;
+}
+
+function resolveFonts(fontInput) {
+  const single = asBytes(fontInput);
+  if (single) {
+    const regular = parseFont(single);
+    return { regular, bold: regular };
+  }
+  const source = fontInput || {};
+  const regularBytes = asBytes(source.regular) || asBytes(source.font);
+  if (!regularBytes) throw new Error("font");
+  const regular = parseFont(regularBytes);
+  const boldBytes = asBytes(source.bold);
+  return { regular, bold: boldBytes ? parseFont(boldBytes) : regular };
+}
+
 function pdfWidth(font, gid) {
   return Math.round((font.widthOf(gid) * 1000) / font.unitsPerEm);
 }
@@ -99,7 +139,7 @@ function textWidth(font, text, size) {
 
 function protectCheckStamp(text) {
   return String(text || "")
-    .replace(/(сверено|наш замер|источник от|последняя сверка|По опыту путешественников ·)[ \t]+(\d{2}\.\d{2}\.\d{4})/g, "$1\u00A0$2")
+    .replace(/(сверено|наш замер|источник от|последняя сверка|По опыту путешественников ·)[ \t\u00A0]+(\d{2}\.\d{2}\.\d{4})/g, "$1\u00A0$2")
     .replace(/[ \t]+—[ \t]+(?=(?:сверено|наш замер|источник от|срок сверки истёк|По опыту путешественников|\d{2}\.\d{2}\.\d{4}))/g, "\u00A0—\u00A0");
 }
 
@@ -118,6 +158,48 @@ function wrapText(font, text, size, width) {
   }
   if (line) lines.push(line);
   return lines.length ? lines : [""];
+}
+
+function factLead(text) {
+  const raw = String(text || "");
+  const at = raw.indexOf(":");
+  if (at <= 0) return { lead: "", rest: raw };
+  if (raw.slice(0, at).length > 42) return { lead: "", rest: raw };
+  return { lead: raw.slice(0, at + 1), rest: raw.slice(at + 1).trim() };
+}
+
+function wrapFact(fonts, text, size, width) {
+  const parts = factLead(text);
+  const tokens = [];
+  if (parts.lead) {
+    for (const word of protectCheckStamp(parts.lead).split(/[ \t\r\n\f\v]+/).filter(Boolean)) {
+      tokens.push({ word, bold: true });
+    }
+  }
+  if (parts.rest) {
+    for (const word of protectCheckStamp(parts.rest).split(/[ \t\r\n\f\v]+/).filter(Boolean)) {
+      tokens.push({ word, bold: false });
+    }
+  }
+  const lines = [];
+  let current = [];
+  let currentW = 0;
+  const spaceW = textWidth(fonts.regular, " ", size);
+  for (const token of tokens) {
+    const font = token.bold ? fonts.bold : fonts.regular;
+    const widthOf = textWidth(font, token.word, size);
+    const nextW = current.length ? currentW + spaceW + widthOf : widthOf;
+    if (current.length && nextW > width) {
+      lines.push(current);
+      current = [token];
+      currentW = widthOf;
+      continue;
+    }
+    current.push(token);
+    currentW = nextW;
+  }
+  if (current.length) lines.push(current);
+  return lines.length ? lines : [[]];
 }
 
 function hexText(font, text, used) {
@@ -160,20 +242,82 @@ function qrImage(url) {
   return { size, rowBytes, bytes };
 }
 
-function paintPage(font, spec, used) {
+function sectionFacts(item) {
+  if (Array.isArray(item.facts) && item.facts.length) return item.facts;
+  return (item.lines || []).map((line) => ({ text: line, stamp: "", zone: "" }));
+}
+
+function zoneColor(zone) {
+  if (zone === "green") return "0.22 0.62 0.38";
+  if (zone === "yellow") return "0.86 0.68 0.18";
+  return "";
+}
+
+function accentOf(title) {
+  return SECTION_ACCENT[title] || "0.62 0.71 0.89";
+}
+
+function sectionBodyHeight(fonts, item, contentW) {
+  const facts = sectionFacts(item);
+  const textW = contentW - TEXT_INSET - CARD_PAD_X;
+  let height = 8;
+  facts.forEach((fact, index) => {
+    height += wrapFact(fonts, fact.text, FACT_SIZE, textW).length * FACT_LEAD;
+    if (fact.stamp) height += wrapText(fonts.regular, fact.stamp, STAMP_SIZE, textW).length * STAMP_LEAD;
+    if (index < facts.length - 1) height += FACT_GAP;
+  });
+  if (item.more) height += 4 + wrapText(fonts.regular, item.more, STAMP_SIZE, contentW - CARD_PAD_X * 2).length * STAMP_LEAD;
+  return height + CARD_PAD_BOTTOM;
+}
+
+function fillCircle(write, cx, cy, r) {
+  const k = 0.5522847498;
+  write(`${(cx + r).toFixed(2)} ${cy.toFixed(2)} m\n`);
+  write(`${(cx + r).toFixed(2)} ${(cy + k * r).toFixed(2)} ${(cx + k * r).toFixed(2)} ${(cy + r).toFixed(2)} ${cx.toFixed(2)} ${(cy + r).toFixed(2)} c\n`);
+  write(`${(cx - k * r).toFixed(2)} ${(cy + r).toFixed(2)} ${(cx - r).toFixed(2)} ${(cy + k * r).toFixed(2)} ${(cx - r).toFixed(2)} ${cy.toFixed(2)} c\n`);
+  write(`${(cx - r).toFixed(2)} ${(cy - k * r).toFixed(2)} ${(cx - k * r).toFixed(2)} ${(cy - r).toFixed(2)} ${cx.toFixed(2)} ${(cy - r).toFixed(2)} c\n`);
+  write(`${(cx + k * r).toFixed(2)} ${(cy - r).toFixed(2)} ${(cx + r).toFixed(2)} ${(cy - k * r).toFixed(2)} ${(cx + r).toFixed(2)} ${cy.toFixed(2)} c\n`);
+  write("f\n");
+}
+
+function paintPage(fonts, spec, used) {
   const ops = [];
   const links = [];
   const write = (text) => ops.push(text);
   const color = (rgb) => write(`${rgb} rg\n`);
+  const stroke = (rgb) => write(`${rgb} RG\n`);
   const fill = (x, y, w, h) => write(`${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f\n`);
-  const textAt = (x, y, text, size) => {
-    const hex = hexText(font, text, used);
+  const textAt = (x, y, text, size, weight) => {
+    const bold = weight === "bold";
+    const font = bold ? fonts.bold : fonts.regular;
+    const hex = hexText(font, text, bold ? used.bold : used.regular);
     if (!hex) return;
     write("BT\n");
-    write(`/F1 ${size.toFixed(2)} Tf\n`);
+    write(`/${bold ? "F2" : "F1"} ${size.toFixed(2)} Tf\n`);
     write(`1 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)} Tm\n`);
     write(`<${hex}> Tj\n`);
     write("ET\n");
+  };
+  const drawMixed = (x, y, tokens, size) => {
+    let cursor = x;
+    let run = [];
+    let runBold = false;
+    const flush = () => {
+      if (!run.length) return;
+      const text = run.join(" ");
+      textAt(cursor, y, text, size, runBold ? "bold" : "regular");
+      cursor += textWidth(runBold ? fonts.bold : fonts.regular, text, size);
+      run = [];
+    };
+    tokens.forEach((token, index) => {
+      if (index && token.bold !== runBold) {
+        flush();
+        cursor += textWidth(fonts.regular, " ", size);
+      }
+      if (!run.length) runBold = token.bold;
+      run.push(token.word);
+    });
+    flush();
   };
   color("0.62 0.71 0.89");
   fill(0, PAGE_H - 7, PAGE_W * 0.42, 7);
@@ -186,15 +330,15 @@ function paintPage(font, spec, used) {
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
   write(`${cos.toFixed(4)} ${sin.toFixed(4)} ${(-sin).toFixed(4)} ${cos.toFixed(4)} 78 470 Tm\n`);
-  write(`<${hexText(font, "Умный туризм", used)}> Tj\nET\nQ\n`);
+  write(`<${hexText(fonts.regular, "Умный туризм", used.regular)}> Tj\nET\nQ\n`);
   color("0.36 0.40 0.45");
   textAt(MARGIN_X, 18, "Создано в приложении «Умный туризм» · бот @TravelPaymentsGuideBot", 8);
-  const botWidth = textWidth(font, "@TravelPaymentsGuideBot", 8);
-  const botX = MARGIN_X + textWidth(font, "Создано в приложении «Умный туризм» · бот ", 8);
+  const botWidth = textWidth(fonts.regular, "@TravelPaymentsGuideBot", 8);
+  const botX = MARGIN_X + textWidth(fonts.regular, "Создано в приложении «Умный туризм» · бот ", 8);
   links.push({ x: botX, y: 16, w: botWidth + 2, h: 11, url: spec.botUrl });
   color("0.36 0.40 0.45");
   const pageLabel = `${spec.page} / 2`;
-  textAt(PAGE_W - MARGIN_X - textWidth(font, pageLabel, 8), 18, pageLabel, 8);
+  textAt(PAGE_W - MARGIN_X - textWidth(fonts.regular, pageLabel, 8), 18, pageLabel, 8);
   let y = PAGE_H - MARGIN_TOP;
   const contentW = PAGE_W - MARGIN_X * 2;
   for (const item of spec.items) {
@@ -204,133 +348,180 @@ function paintPage(font, spec, used) {
       y -= 14;
     } else if (item.kind === "title") {
       color("0.10 0.12 0.16");
-      textAt(MARGIN_X, y - 16, item.text, 15);
-      y -= 20;
+      const lines = wrapText(fonts.bold, item.text, 17, contentW);
+      for (const line of lines) {
+        textAt(MARGIN_X, y - 17, line, 17, "bold");
+        y -= 20;
+      }
+      y -= 6;
     } else if (item.kind === "meta") {
       color("0.29 0.34 0.39");
-      for (const line of wrapText(font, item.text, 9, contentW)) {
+      for (const line of wrapText(fonts.regular, item.text, 9, contentW)) {
         textAt(MARGIN_X, y - 11, line, 9);
         y -= 12;
       }
+      y -= 2;
     } else if (item.kind === "chips") {
       let x = MARGIN_X;
       for (const chip of item.chips) {
-        const w = textWidth(font, chip, 8) + 10;
+        const w = textWidth(fonts.regular, chip, 8) + 10;
         color("0.93 0.95 0.99");
         fill(x, y - 14, w, 13);
         color("0.10 0.31 0.59");
         textAt(x + 5, y - 11, chip, 8);
         x += w + 4;
       }
-      y -= 20;
+      y -= 22;
     } else if (item.kind === "warn") {
-      const lines = wrapText(font, item.text, 8, contentW - 12);
-      const h = lines.length * 11 + 8;
+      const lines = wrapText(fonts.regular, item.text, 8, contentW - 16);
+      const h = lines.length * 11 + 10;
       color("1 0.97 0.91");
       fill(MARGIN_X, y - h, contentW, h);
+      stroke("0.90 0.84 0.72");
+      write("0.6 w\n");
+      write(`${MARGIN_X.toFixed(2)} ${(y - h).toFixed(2)} ${contentW.toFixed(2)} ${h.toFixed(2)} re S\n`);
       color("0.29 0.24 0.13");
       let lineY = y - 14;
       for (const line of lines) {
-        textAt(MARGIN_X + 6, lineY, line, 8);
+        textAt(MARGIN_X + 8, lineY, line, 8);
         lineY -= 11;
       }
-      y -= h + 6;
+      y -= h + 8;
     } else if (item.kind === "section") {
-      const body = [];
-      for (const line of item.lines) body.push(...wrapText(font, line, 9, contentW - 12));
-      const h = 16 + body.length * 12 + 6;
-      color("0.93 0.95 0.98");
-      fill(MARGIN_X, y - 16, contentW, 16);
-      color("0.62 0.71 0.89");
-      fill(MARGIN_X, y - 16, 3, 16);
-      color("0.10 0.12 0.16");
-      textAt(MARGIN_X + 8, y - 12, item.title, 10);
-      if (item.hint) {
-        color("0.36 0.40 0.45");
-        textAt(PAGE_W - MARGIN_X - textWidth(font, item.hint, 8) - 6, y - 11, item.hint, 8);
-      }
-      color("0.77 0.79 0.83");
+      const facts = sectionFacts(item);
+      const bodyH = sectionBodyHeight(fonts, item, contentW);
+      const h = SECTION_HEAD + bodyH;
+      color("0.99 0.99 1");
+      fill(MARGIN_X, y - h, contentW, h);
+      color("0.96 0.97 0.98");
+      fill(MARGIN_X, y - SECTION_HEAD, contentW, SECTION_HEAD);
+      color(accentOf(item.title));
+      fill(MARGIN_X, y - h, 3.2, h);
+      stroke("0.85 0.87 0.90");
+      write("0.7 w\n");
       write(`${MARGIN_X.toFixed(2)} ${(y - h).toFixed(2)} ${contentW.toFixed(2)} ${h.toFixed(2)} re S\n`);
-      let lineY = y - 28;
       color("0.10 0.12 0.16");
-      for (const line of body) {
-        textAt(MARGIN_X + 8, lineY, line, 9);
-        lineY -= 12;
+      textAt(MARGIN_X + 10, y - 13, item.title, 10.5, "bold");
+      if (item.hint) {
+        color("0.45 0.49 0.54");
+        textAt(PAGE_W - MARGIN_X - textWidth(fonts.regular, item.hint, 8) - 8, y - 12.5, item.hint, 8);
       }
-      y -= h + 6;
+      const textW = contentW - TEXT_INSET - CARD_PAD_X;
+      let lineY = y - SECTION_HEAD - 12;
+      facts.forEach((fact, index) => {
+        const marker = zoneColor(fact.zone);
+        if (marker) {
+          color(marker);
+          fillCircle(write, MARGIN_X + 10, lineY + 2.4, 2.3);
+        }
+        const wrapped = wrapFact(fonts, fact.text, FACT_SIZE, textW);
+        color("0.10 0.12 0.16");
+        for (const tokens of wrapped) {
+          drawMixed(MARGIN_X + TEXT_INSET, lineY, tokens, FACT_SIZE);
+          lineY -= FACT_LEAD;
+        }
+        if (fact.stamp) {
+          color("0.45 0.49 0.54");
+          for (const line of wrapText(fonts.regular, fact.stamp, STAMP_SIZE, textW)) {
+            textAt(MARGIN_X + TEXT_INSET, lineY + 1.2, line, STAMP_SIZE);
+            lineY -= STAMP_LEAD;
+          }
+        }
+        if (index < facts.length - 1) lineY -= FACT_GAP;
+      });
+      if (item.more) {
+        lineY -= 2;
+        color("0.45 0.49 0.54");
+        for (const line of wrapText(fonts.regular, item.more, STAMP_SIZE, contentW - CARD_PAD_X * 2)) {
+          textAt(MARGIN_X + CARD_PAD_X, lineY, line, STAMP_SIZE);
+          lineY -= STAMP_LEAD;
+        }
+      }
+      y -= h + SECTION_GAP;
     } else if (item.kind === "qrs") {
-      const cardW = (contentW - 12) / Math.max(1, item.cards.length);
+      const gap = 8;
+      const cardW = (contentW - gap * Math.max(0, item.cards.length - 1)) / Math.max(1, item.cards.length);
+      const cardH = 122;
       item.cards.forEach((card, index) => {
-        const x = MARGIN_X + index * (cardW + 4);
+        const x = MARGIN_X + index * (cardW + gap);
         const image = card.url ? qrImage(card.url) : null;
-        const box = 62;
+        const box = 64;
         color("1 1 1");
-        fill(x, y - 108, cardW, 108);
-        color("0.77 0.79 0.83");
-        write(`${x.toFixed(2)} ${(y - 108).toFixed(2)} ${cardW.toFixed(2)} 108 re S\n`);
+        fill(x, y - cardH, cardW, cardH);
+        stroke("0.85 0.87 0.90");
+        write("0.7 w\n");
+        write(`${x.toFixed(2)} ${(y - cardH).toFixed(2)} ${cardW.toFixed(2)} ${cardH.toFixed(2)} re S\n`);
         if (image) {
           const name = `Im${spec.images.length}`;
           spec.images.push(image);
-          write(`q\n${box} 0 0 ${box} ${(x + (cardW - box) / 2).toFixed(2)} ${(y - 70).toFixed(2)} cm\n/${name} Do\nQ\n`);
-          links.push({ x: x + 4, y: y - 104, w: cardW - 8, h: 96, url: card.url });
+          write(`q\n${box} 0 0 ${box} ${(x + (cardW - box) / 2).toFixed(2)} ${(y - 74).toFixed(2)} cm\n/${name} Do\nQ\n`);
+          links.push({ x: x + 4, y: y - cardH + 4, w: cardW - 8, h: cardH - 8, url: card.url });
         }
         color("0.10 0.31 0.59");
-        const titleLines = wrapText(font, card.title, 7.5, cardW - 8).slice(0, 2);
-        let titleY = y - 80;
+        const titleLines = wrapText(fonts.regular, card.title, 7.5, cardW - 10).slice(0, 2);
+        let titleY = y - 86;
         for (const line of titleLines) {
-          textAt(x + 4, titleY, line, 7.5);
+          textAt(x + 5, titleY, line, 7.5);
           titleY -= 9;
         }
-        color("0.36 0.40 0.45");
-        textAt(x + 4, y - 100, card.host || "", 7);
+        color("0.45 0.49 0.54");
+        textAt(x + 5, y - 112, card.host || "", 7);
       });
-      y -= 114;
+      y -= cardH + 10;
     } else if (item.kind === "sources") {
-      color("0.10 0.12 0.16");
-      textAt(MARGIN_X, y - 12, item.title, 10);
-      y -= 18;
-      for (const row of item.rows) {
-        const line = `${row.k}: ${row.v}`;
-        color("0.10 0.12 0.16");
-        for (const part of wrapText(font, line, 8, contentW)) {
-          textAt(MARGIN_X, y - 10, part, 8);
-          y -= 11;
-        }
-      }
+      const rows = [];
+      for (const row of item.rows) rows.push(...wrapText(fonts.regular, `${row.k}: ${row.v}`, 8, contentW - 20));
+      const noteLines = wrapText(fonts.regular, item.note, 8, contentW - 20);
+      const h = 22 + rows.length * 11 + noteLines.length * 11 + 10;
+      color("0.99 0.99 1");
+      fill(MARGIN_X, y - h, contentW, h);
+      color("0.96 0.97 0.98");
+      fill(MARGIN_X, y - 18, contentW, 18);
       color("0.36 0.40 0.45");
-      for (const line of wrapText(font, item.note, 8, contentW)) {
-        textAt(MARGIN_X, y - 10, line, 8);
-        y -= 11;
+      fill(MARGIN_X, y - h, 3.2, h);
+      stroke("0.85 0.87 0.90");
+      write("0.7 w\n");
+      write(`${MARGIN_X.toFixed(2)} ${(y - h).toFixed(2)} ${contentW.toFixed(2)} ${h.toFixed(2)} re S\n`);
+      color("0.10 0.12 0.16");
+      textAt(MARGIN_X + 10, y - 13, item.title, 10.5, "bold");
+      let lineY = y - 30;
+      color("0.10 0.12 0.16");
+      for (const line of rows) {
+        textAt(MARGIN_X + 10, lineY, line, 8);
+        lineY -= 11;
       }
+      color("0.45 0.49 0.54");
+      for (const line of noteLines) {
+        textAt(MARGIN_X + 10, lineY, line, 8);
+        lineY -= 11;
+      }
+      y -= h + 8;
     }
   }
   return { content: ops.join(""), links, images: spec.images };
 }
 
-function measureItems(font, items) {
+function measureItems(fonts, items) {
   const width = PAGE_W - MARGIN_X * 2;
   let height = 0;
   for (const item of items) {
     if (item.kind === "brand") height += 14;
-    else if (item.kind === "title") height += 20;
-    else if (item.kind === "meta") height += wrapText(font, item.text, 9, width).length * 12;
-    else if (item.kind === "chips") height += 20;
-    else if (item.kind === "warn") height += wrapText(font, item.text, 8, width - 12).length * 11 + 14;
-    else if (item.kind === "section") {
-      let lines = 0;
-      for (const line of item.lines) lines += wrapText(font, line, 9, width - 12).length;
-      height += 16 + lines * 12 + 12;
-    } else if (item.kind === "qrs") height += 114;
+    else if (item.kind === "title") height += wrapText(fonts.bold, item.text, 17, width).length * 20 + 6;
+    else if (item.kind === "meta") height += wrapText(fonts.regular, item.text, 9, width).length * 12 + 2;
+    else if (item.kind === "chips") height += 22;
+    else if (item.kind === "warn") height += wrapText(fonts.regular, item.text, 8, width - 16).length * 11 + 18;
+    else if (item.kind === "section") height += SECTION_HEAD + sectionBodyHeight(fonts, item, width) + SECTION_GAP;
+    else if (item.kind === "qrs") height += 132;
     else if (item.kind === "sources") {
-      height += 18;
-      for (const row of item.rows) height += wrapText(font, `${row.k}: ${row.v}`, 8, width).length * 11;
-      height += wrapText(font, item.note, 8, width).length * 11;
+      const rows = [];
+      for (const row of item.rows) rows.push(...wrapText(fonts.regular, `${row.k}: ${row.v}`, 8, width - 20));
+      height += 22 + rows.length * 11 + wrapText(fonts.regular, item.note, 8, width - 20).length * 11 + 18;
     }
   }
   return height;
 }
 
-function splitItems(font, memo) {
+function splitItems(fonts, memo) {
   const header = [
     { kind: "brand", text: "Умный туризм · памятка поездки" },
     { kind: "title", text: memo.title },
@@ -342,6 +533,8 @@ function splitItems(font, memo) {
     kind: "section",
     title: block.title,
     hint: block.hint,
+    facts: block.facts,
+    more: block.more,
     lines: block.lines,
   }));
   const tail = [];
@@ -372,16 +565,11 @@ function splitItems(font, memo) {
   const first = header.slice();
   const rest = [];
   for (const section of sections) {
-    if (measureItems(font, first.concat(section)) <= room) first.push(section);
+    if (measureItems(fonts, first.concat(section)) <= room) first.push(section);
     else rest.push(section);
   }
   const second = [{ kind: "brand", text: "Умный туризм · памятка поездки · лист 2" }].concat(rest, tail);
-  while (measureItems(font, second) > room && rest.length) {
-    const block = rest[rest.length - 1];
-    if (block.lines.length > 1) block.lines = block.lines.slice(0, -1);
-    else rest.pop();
-  }
-  if (measureItems(font, second) > room) {
+  if (measureItems(fonts, second) > room) {
     second.splice(1, second.length - 1, {
       kind: "section",
       title: "Состав",
@@ -423,46 +611,62 @@ function latin1(bytes) {
   return text;
 }
 
-export async function loadMemoFont() {
-  const url = new URL("../fonts/DejaVuSans.ttf", import.meta.url);
+function embedFont(add, font, used, baseName, stemV) {
+  const widths = [...used.keys()].sort((a, b) => a - b).map((gid) => `${gid} [${pdfWidth(font, gid)}]`).join(" ");
+  const fontFile = add(font.bytes);
+  const unicode = add(toUnicode(used));
+  const descriptor = add(
+    `<< /Type /FontDescriptor /FontName /${baseName} /Flags 32 /ItalicAngle 0 /Ascent 928 /Descent -236 /CapHeight 729 /StemV ${stemV} /FontBBox [-1021 -463 1793 1232] /FontFile2 ${fontFile} 0 R >>`,
+  );
+  const cid = add(
+    `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${baseName} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${descriptor} 0 R /CIDToGIDMap /Identity /DW 500 /W [${widths}] >>`,
+  );
+  return add(
+    `<< /Type /Font /Subtype /Type0 /BaseFont /${baseName} /Encoding /Identity-H /DescendantFonts [${cid} 0 R] /ToUnicode ${unicode} 0 R >>`,
+  );
+}
+
+async function loadFontFile(name) {
+  const url = new URL(`../fonts/${name}`, import.meta.url);
   const response = await fetch(url);
   if (!response.ok) throw new Error("font");
   return new Uint8Array(await response.arrayBuffer());
 }
 
-export function buildMemoPdf(memo, fontBytes) {
-  const font = parseFont(fontBytes);
-  const used = new Map();
-  const [pageOne, pageTwo] = splitItems(font, memo);
+export async function loadMemoFont() {
+  const regular = await loadFontFile("DejaVuSans.ttf");
+  try {
+    const bold = await loadFontFile("DejaVuSans-Bold.ttf");
+    return { regular, bold };
+  } catch {
+    return { regular, bold: regular };
+  }
+}
+
+export function buildMemoPdf(memo, fontInput) {
+  const fonts = resolveFonts(fontInput);
+  const used = { regular: new Map(), bold: new Map() };
+  const [pageOne, pageTwo] = splitItems(fonts, memo);
   const images = [];
-  const painted = [pageOne, pageTwo].map((items, index) => paintPage(font, {
+  const painted = [pageOne, pageTwo].map((items, index) => paintPage(fonts, {
     items,
     page: index + 1,
     botUrl: memo.botUrl,
     images,
   }, used));
-  const widths = [...used.keys()].sort((a, b) => a - b).map((gid) => `${gid} [${pdfWidth(font, gid)}]`).join(" ");
   const objects = [];
   const add = (body) => {
     objects.push(body);
     return objects.length;
   };
-  const fontFile = add(font.bytes);
-  const unicode = add(toUnicode(used));
-  const descriptor = add(
-    `<< /Type /FontDescriptor /FontName /DejaVuSans /Flags 32 /ItalicAngle 0 /Ascent 928 /Descent -236 /CapHeight 729 /StemV 80 /FontBBox [-1021 -463 1793 1232] /FontFile2 ${fontFile} 0 R >>`,
-  );
-  const cid = add(
-    `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /DejaVuSans /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${descriptor} 0 R /CIDToGIDMap /Identity /DW 500 /W [${widths}] >>`,
-  );
-  const type0 = add(
-    `<< /Type /Font /Subtype /Type0 /BaseFont /DejaVuSans /Encoding /Identity-H /DescendantFonts [${cid} 0 R] /ToUnicode ${unicode} 0 R >>`,
-  );
+  const type0 = embedFont(add, fonts.regular, used.regular, "DejaVuSans", 80);
+  const boldName = fonts.bold === fonts.regular ? "DejaVuSans" : "DejaVuSans-Bold";
+  const type0Bold = embedFont(add, fonts.bold, used.bold, boldName, 120);
   const imageIds = images.map((image) => add(image));
   const ext = add("<< /Type /ExtGState /ca 0.055 /CA 0.055 >>");
   const pageIds = [];
   painted.forEach((page, index) => {
-    const resources = [`/Font << /F1 ${type0} 0 R >>`, `/ExtGState << /GS1 ${ext} 0 R >>`];
+    const resources = [`/Font << /F1 ${type0} 0 R /F2 ${type0Bold} 0 R >>`, `/ExtGState << /GS1 ${ext} 0 R >>`];
     if (index === 1 && imageIds.length) {
       const names = imageIds.map((id, imageIndex) => `/Im${imageIndex} ${id} 0 R`).join(" ");
       resources.push(`/XObject << ${names} >>`);
@@ -534,6 +738,17 @@ function decodeHex(hex) {
   return chars;
 }
 
+function parseCmapBlock(block) {
+  const cmap = new Map();
+  const bf = /<([0-9A-Fa-f]{4})> <([0-9A-Fa-f]{4})>/g;
+  let pair = bf.exec(block);
+  while (pair) {
+    cmap.set(parseInt(pair[1], 16), parseInt(pair[2], 16));
+    pair = bf.exec(block);
+  }
+  return cmap;
+}
+
 export function readMemoPdf(bytes) {
   const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const text = latin1(data);
@@ -546,25 +761,30 @@ export function readMemoPdf(bytes) {
     links.push(raw);
     match = uri.exec(text);
   }
-  const cmap = new Map();
-  const bf = /<([0-9A-Fa-f]{4})> <([0-9A-Fa-f]{4})>/g;
-  let pair = bf.exec(text);
-  while (pair) {
-    cmap.set(parseInt(pair[1], 16), parseInt(pair[2], 16));
-    pair = bf.exec(text);
-  }
+  const cmaps = [];
+  const blocks = text.split("begincmap");
+  for (let i = 1; i < blocks.length; i += 1) cmaps.push(parseCmapBlock(blocks[i]));
+  const fontMaps = {
+    F1: cmaps[0] || new Map(),
+    F2: cmaps[1] || cmaps[0] || new Map(),
+  };
   let visible = "";
-  const shown = /<([0-9A-Fa-f]+)> Tj/g;
-  let glyph = shown.exec(text);
-  while (glyph) {
-    const codes = decodeHex(glyph[1]);
-    for (let i = 0; i + 1 < codes.length; i += 2) {
-      const gid = (codes[i] << 8) | codes[i + 1];
-      const code = cmap.get(gid);
-      if (code) visible += String.fromCharCode(code);
+  let current = "F1";
+  const tokens = /\/(F[12])\s+[\d.]+\s+Tf|<([0-9A-Fa-f]+)>\s*Tj/g;
+  let token = tokens.exec(text);
+  while (token) {
+    if (token[1]) current = token[1];
+    else if (token[2]) {
+      const cmap = fontMaps[current] || fontMaps.F1;
+      const codes = decodeHex(token[2]);
+      for (let i = 0; i + 1 < codes.length; i += 2) {
+        const gid = (codes[i] << 8) | codes[i + 1];
+        const code = cmap.get(gid);
+        if (code) visible += String.fromCharCode(code);
+      }
+      visible += "\n";
     }
-    visible += "\n";
-    glyph = shown.exec(text);
+    token = tokens.exec(text);
   }
   return { pages, links: [...new Set(links)], text: visible };
 }
