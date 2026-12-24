@@ -55,6 +55,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: node tests/check_ticket_link.mjs
 
+      - name: No partner ads
+        if: ${{ !cancelled() }}
+        run: node tests/check_no_partner_ads.mjs
+
       - name: Route attention
         if: ${{ !cancelled() }}
         run: node tests/check_attention.mjs

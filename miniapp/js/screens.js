@@ -1,4 +1,4 @@
-import { backPlan, routeForTrip, searchTicketsUrl, tripCountdown, tripWhen } from "./flow.js";
+import { backPlan, routeForTrip, tripCountdown, tripWhen } from "./flow.js";
 import {
   cardSummary,
   countryBySlug,
@@ -19,7 +19,6 @@ import {
   stepPosition,
   summaryPlain,
   ruCount,
-  ticketLinks,
   topicGroups,
   visibleFacts,
   visibleSteps,
@@ -292,29 +291,16 @@ function tripScreen(state) {
       <button type="button" class="text-btn" data-action="start-pick">Подобрать под поездку</button>
     </article>
     ${dateNote}
-    ${route ? routeCard(state, route) : unmatchedRoute(state, trip)}
+    ${route ? routeCard(state, route) : unmatchedRoute()}
     ${checklist(state, country)}
   </section>`;
 }
 
-function unmatchedRoute(state, trip) {
-  const city = state.catalog.cities.find((item) => item.id === trip.departure_city_id);
-  const country = countryBySlug(state.catalog, trip.destination_slug);
-  const url = searchTicketsUrl({
-    origin: city && city.iata,
-    destination: country && country.ticket_iata,
-    depart: trip.depart_date,
-    partner: state.catalog.aviasales,
-    subId: "miniapp_route",
-  });
-  const link = url
-    ? `<a class="primary tickets" href="${esc(url)}" data-action="link" data-url="${esc(url)}">Найти билеты</a>`
-    : "";
+function unmatchedRoute() {
   return `<article class="ticket">
     <p class="eyebrow">Разбор маршрута</p>
     <h2>Разбор этого маршрута пока не готов</h2>
     <p class="lead">Чек-лист ниже — по стране поездки.</p>
-    ${link}
   </article>`;
 }
 
@@ -369,10 +355,7 @@ function routeCard(state, route) {
     return `<button type="button" class="chip${on ? " is-on" : ""}" data-action="route-section" data-id="${esc(section.id)}" aria-expanded="${on ? "true" : "false"}">${esc(section.title)}</button>`;
   }).join("");
   const current = route.sections.find((section) => section.id === open);
-  const depart = state.trip && state.trip.depart_date;
-  const links = ticketLinks(route, depart);
   const iata = route.iata ? `<p class="iata">${esc(route.iata)}</p>` : "";
-  const link = links.map((item) => `<a class="primary tickets" href="${esc(item.url)}" data-action="link" data-url="${esc(item.url)}">${esc(item.label)}</a>`).join("");
   const lead = (route.lead_facts || []).length
     ? routeLeadHtml(state, route)
     : route.summary.map((paragraph) => `<p class="ticket-copy">${esc(passportLine(paragraph, state.profile))}</p>`).join("");
@@ -383,42 +366,27 @@ function routeCard(state, route) {
     <div class="ticket-rule"></div>
     ${lead}
     ${airlineFold(route)}
-    ${link}
     <div class="chip-row">${chips}</div>
     ${current ? routeCopy(state, current) : ""}
   </article>`;
 }
 
-function partnerNote(state) {
-  const note = state.catalog.partner_note || "";
-  return note ? `<span class="partner-note">${esc(note)}</span>` : "";
-}
-
 function liveLinks(links) {
-  return (links || []).filter((link) => !link.placeholder && /^https:\/\//.test(link.url));
+  return (links || []).filter((link) => !link.placeholder && !link.partner && /^https:\/\//.test(link.url));
 }
 
 function routeCopy(state, current) {
-  const note = state.catalog.partner_note || "";
   const links = liveLinks(current.links);
   const anchors = links.map((link) => `<a href="${esc(link.url)}" data-action="link" data-url="${esc(link.url)}">${esc(link.label)}</a>`).join("");
-  let text = current.text || "";
-  let tail = "";
-  if (note && text.includes(note)) {
-    const at = text.indexOf(note);
-    tail = text.slice(at + note.length).trim();
-    text = text.slice(0, at).trim();
-  }
+  const text = current.text || "";
   const facts = current.facts || [];
   const blocks = routeFactBlocks(state, facts, current.id, current.title);
   const showProse = current.role === "payment" || !facts.length;
   const prose = showProse && text
     ? `<p>${compassText(state, passportLine(text, state.profile))}</p>`
     : "";
-  const disclosure = links.some((link) => link.partner) ? `<p class="partner-line">${partnerNote(state)}</p>` : "";
-  const tailHtml = tail && showProse ? `<p>${compassText(state, passportLine(tail, state.profile))}</p>` : "";
   const linksHtml = anchors ? `<p class="source">${anchors}</p>` : "";
-  return `<div class="route-copy">${blocks.summary}${blocks.visible}${prose}${linksHtml}${disclosure}${tailHtml}${blocks.toggle}${blocks.hidden}</div>`;
+  return `<div class="route-copy">${blocks.summary}${blocks.visible}${prose}${linksHtml}${blocks.toggle}${blocks.hidden}</div>`;
 }
 
 function routeLeadHtml(state, route) {
@@ -460,17 +428,6 @@ function factPool(facts, state, cardId, title, hiddenOnly, renderFact) {
     html: groups.map((group) => topicGroupHtml(group, state, renderFact)).join(""),
     groups,
   };
-}
-
-function checklistOffers(state) {
-  return (state.catalog.offers || []).filter((offer) => offer.placement === "checklist" && /^https:\/\//.test(offer.url || ""));
-}
-
-function checklistOfferRow(state) {
-  const offers = checklistOffers(state);
-  if (!offers.length) return "";
-  const links = offers.map((offer) => `<a href="${esc(offer.url)}" data-action="link" data-url="${esc(offer.url)}">${esc(offer.label)}</a>`).join("");
-  return `<div class="partner-row">${links}${partnerNote(state)}</div>`;
 }
 
 function zoneMixHtml(facts, catalog) {
@@ -556,9 +513,8 @@ function checklist(state, country) {
   if (!country) return "";
   const section = sectionOf(country, "1_checklist");
   if (!section) return "";
-  const offer = checklistOfferRow(state);
   if (!section.applicable) {
-    return `<section class="block"><h2>Чек-лист до вылета</h2><p>${esc(section.note || "Раздел не применим.")}</p>${offer}</section>`;
+    return `<section class="block"><h2>Чек-лист до вылета</h2><p>${esc(section.note || "Раздел не применим.")}</p></section>`;
   }
   const show = Boolean(state.unverified.checklist);
   const facts = section.facts || [];
@@ -586,7 +542,6 @@ function checklist(state, country) {
     ${cardSummaryHtml(visible.groups.concat(hidden.groups), state, cardId)}
     ${visible.html || hidden.html ? orderHint() : ""}
     ${visible.html || `<p class="hint">В зелёной и жёлтой зоне пунктов нет.</p>`}
-    ${offer}
     ${toggle}
     ${hidden.html}
   </section>`;
@@ -645,9 +600,8 @@ function sectionScreen(state, screen) {
   if (!section) return missing();
   const scope = `${country.slug}/${section.key}`;
   const show = Boolean(state.unverified[scope]);
-  const offer = section.key === "1_checklist" ? checklistOfferRow(state) : "";
   if (!section.applicable) {
-    return `<section class="screen"><h2>${esc(section.title)}</h2><p class="lead">Раздел не применим: ${esc(section.note || "")}</p>${offer}</section>`;
+    return `<section class="screen"><h2>${esc(section.title)}</h2><p class="lead">Раздел не применим: ${esc(section.note || "")}</p></section>`;
   }
   const pools = sectionPools(section);
   const hidden = pools.some((pool) => hasHidden(pool.facts));
@@ -669,7 +623,6 @@ function sectionScreen(state, screen) {
     ${anyFacts ? orderHint() : ""}
     ${visible.html}
     ${empty}
-    ${offer}
     ${toggle}
     ${hiddenBlocks.html}
     <div class="instruction-block">${guides}</div>

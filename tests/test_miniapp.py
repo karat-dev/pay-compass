@@ -2,7 +2,6 @@
 
 import json
 import time
-from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
 
@@ -19,7 +18,6 @@ from database.knowledge_base import (
 )
 from database.miniapp_catalog import SHORT_SECTION_TITLES, get_catalog
 from database.miniapp_store import FileMiniappStore, SupabaseMiniappStore, set_store, supabase_is_configured
-from database.routes import AVIASALES_MARKER
 
 
 def _walk_keys(node, found):
@@ -88,15 +86,10 @@ def test_banks_come_from_guides_and_route_card_has_no_price():
     assert route["departure_city_id"] == "mow"
     assert route["destination_slug"] == "hong_kong"
     assert route["iata"] == "MOW · PEK/PKX · HKG"
-    assert route["marker"] == AVIASALES_MARKER
-    assert catalog["tickets_marker"] == AVIASALES_MARKER
-    assert route["tickets_url"].startswith("https://tp.media/r?")
-    assert "sub_id=miniapp_route" in route["tickets_url"]
-    assert f"marker={AVIASALES_MARKER}" in route["tickets_url"]
-    inner = unquote(parse_qs(urlsplit(route["tickets_url"]).query)["u"][0])
-    assert inner.startswith("https://www.aviasales.ru/search/")
-    assert "HKG" in inner
-    assert "marker" not in inner
+    assert route["marker"] == ""
+    assert catalog["tickets_marker"] == ""
+    assert route["tickets_url"] is None
+    assert route["ticket_links"] == []
     china = next(country for country in catalog["countries"] if country["slug"] == "china")
     assert china["ticket_iata"] == "BJS"
     assert "HKG" not in china["ticket_iata"]
@@ -115,51 +108,19 @@ def test_banks_come_from_guides_and_route_card_has_no_price():
         "Пересадка", "Трансфер", "Связь", "Ввоз и вывоз", "Штампы и отметки", "Оплата",
     ]
     transfer = route["sections"][1]
-    assert transfer["links"] == [
-        {
-            "label": "KiwiTaxi",
-            "url": "https://kiwitaxi.tpk.lv/SYHLlog7?erid=2VtzqwJNmCZ",
-            "placeholder": False,
-            "partner": True,
-        },
-        {
-            "label": "GetTransfer",
-            "url": "https://gettransfer.tpk.lv/ZfIWEo1o?erid=2VtzqwTGgtd",
-            "placeholder": False,
-            "partner": True,
-        },
-    ]
+    assert transfer["links"] == []
     assert "Welcome Pickups" not in transfer["text"]
-    assert "партнёрская ссылка" in transfer["text"]
-    assert not any("PLACEHOLDER" in link["url"] for link in transfer["links"])
+    assert "партнёрская ссылка" not in transfer["text"]
+    assert "{KIWITAXI_LINK}" not in transfer["text"]
     internet = route["sections"][2]
-    assert "Airalo" in internet["text"]
-    assert "Yesim" in internet["text"]
-    assert internet["links"] == [
-        {
-            "label": "Airalo",
-            "url": "https://airalo.tpk.lv/NK1pNs4y?erid=2VtzqwXiejf",
-            "placeholder": False,
-            "partner": True,
-        },
-        {
-            "label": "Yesim",
-            "url": "https://yesim.tpk.lv/acVRMvIx?erid=2VtzqwNpj3b",
-            "placeholder": False,
-            "partner": True,
-        },
-    ]
-    assert "партнёрская ссылка" in internet["text"]
+    assert internet["links"] == []
+    assert "партнёрская ссылка" not in internet["text"]
+    assert "{AIRALO_LINK}" not in internet["text"]
+    assert "{YESIM_LINK}" not in internet["text"]
     assert "example.com" not in internet["text"]
-    offers = {offer["id"]: offer for offer in catalog["offers"]}
-    assert catalog["partner_note"] == "партнёрская ссылка"
-    assert offers["cherehapa"] == {
-        "id": "cherehapa",
-        "placement": "checklist",
-        "label": "Оформить страховку",
-        "url": "https://cherehapa.tpk.lv/gacNF5aA?erid=2VtzqwQJiKw",
-    }
-    assert "welcome_pickups" not in offers
+    assert catalog["partner_note"] == ""
+    assert catalog["offers"] == []
+    assert catalog["aviasales"] == {}
     assert "закрытый тест" in catalog["privacy"]
     assert "23 декабря 2026" in catalog["privacy"]
     assert "[" not in catalog["privacy"]
@@ -323,8 +284,7 @@ def test_client_flow_keeps_intro_ahead_of_deep_links():
 
     root = Path(__file__).resolve().parents[1]
     script = """
-import { afterPick, bootTarget, introExit, routeForTrip, searchTicketsUrl, tripCountdown, tripWhen } from "./miniapp/js/flow.js";
-import { ticketsUrl } from "./miniapp/js/ui.js";
+import { afterPick, bootTarget, introExit, routeForTrip, tripCountdown, tripWhen } from "./miniapp/js/flow.js";
 const assert = (ok, message) => { if (!ok) { console.error(message); process.exit(1); } };
 assert(bootTarget({ introSeen: false, deepLink: "/guide/china", hash: "#/sos" }) === "/intro", "intro first");
 assert(bootTarget({ introSeen: true, deepLink: "/guide/china", hash: "" }) === "/guide/china", "then deep link");
@@ -339,37 +299,15 @@ assert(tripWhen("") === "Дата не выбрана", "missing date");
 assert(tripWhen(null) === "Дата не выбрана", "null date");
 assert(tripCountdown(null) === "", "no countdown");
 assert(tripCountdown(0) === "Вылет сегодня", "chosen today");
-const partner = {
-  base: "https://tp.media/r",
-  campaign_id: "100",
-  erid: "2VtzqvzaupR",
-  marker: "765617",
-  p: "4114",
-  trs: "563800",
-  search: "https://www.aviasales.ru/search/{origin}{date}{destination}1",
-};
 const hkg = {
   id: "mow_hkg_via_pek",
   departure_city_id: "mow",
   destination_slug: "hong_kong",
-  tickets_url: "https://tp.media/r?campaign_id=100&erid=2VtzqvzaupR&marker=765617&p=4114&sub_id=miniapp_route&trs=563800&u=https%3A%2F%2Fwww.aviasales.ru%2Fsearch%2FMOW%7BDDMM%7DHKG1",
 };
 const routes = [hkg];
 assert(routeForTrip(routes, { departure_city_id: "mow", destination_slug: "china" }) === null, "china has no hkg card");
 assert(routeForTrip(routes, { departure_city_id: "led", destination_slug: "hong_kong" }) === null, "other origin");
 assert(routeForTrip(routes, { departure_city_id: "mow", destination_slug: "hong_kong" }) === hkg, "moscow hong kong");
-const chinaUrl = searchTicketsUrl({ origin: "MOW", destination: "BJS", depart: "2026-10-31", partner, subId: "miniapp_route" });
-assert(chinaUrl === "https://tp.media/r?campaign_id=100&erid=2VtzqvzaupR&marker=765617&p=4114&sub_id=miniapp_route&trs=563800&u=https%3A%2F%2Fwww.aviasales.ru%2Fsearch%2FMOW3110BJS1", chinaUrl);
-const chinaParams = new URL(chinaUrl).searchParams;
-for (const key of ["campaign_id", "erid", "marker", "p", "sub_id", "trs", "u"]) {
-  assert(chinaParams.get(key), key);
-}
-const chinaInner = chinaParams.get("u");
-assert(chinaInner === "https://www.aviasales.ru/search/MOW3110BJS1", chinaInner);
-assert(!chinaInner.includes("marker"), "no marker inside u");
-assert(!chinaUrl.includes("HKG"), "china link is not hong kong");
-assert(searchTicketsUrl({ origin: "MOW", destination: "", depart: "2026-10-31", partner, subId: "miniapp_route" }) === "", "hide a link we cannot build");
-assert(searchTicketsUrl({ origin: "MOW", destination: "BJS", depart: "2026-10-31", partner, subId: "MiniApp" }) === "", "sub_id charset");
 import { cleanSubId, partnerSubId, pickSubId } from "./miniapp/js/flow.js";
 assert(cleanSubId("tg_blog") === "tg_blog", "keep campaign tag");
 assert(cleanSubId("bad label") === "", "reject spaces");
@@ -379,11 +317,6 @@ assert(pickSubId({ startParam: "", search: "?start=tg_blog", stored: "old" }) ==
 assert(pickSubId({ startParam: "guide_china", search: "", stored: "ig_bio" }) === "ig_bio", "screen is not a tag");
 assert(partnerSubId("ig-bio") === "ig_bio", "partner charset");
 assert(partnerSubId("") === "miniapp_route", "default partner tag");
-const tagged = searchTicketsUrl({ origin: "MOW", destination: "BJS", depart: "2026-10-31", partner, subId: partnerSubId("tg_blog") });
-assert(tagged.includes("sub_id=tg_blog") && tagged.includes("marker=765617") && tagged.includes("trs=563800"), tagged);
-const hkgUrl = ticketsUrl(hkg, "2026-11-12");
-assert(hkgUrl.includes("MOW1211HKG1") && hkgUrl.includes("marker=765617"), hkgUrl);
-assert(!new URL(hkgUrl).searchParams.get("u").includes("marker"), "filled date keeps marker out of u");
 """
     result = subprocess.run(
         ["node", "--input-type=module", "-e", script],
@@ -434,7 +367,7 @@ def test_page_loads_telegram_sdk_and_names_the_failed_step():
     root = Path(__file__).resolve().parents[1]
     html = (root / "miniapp" / "index.html").read_text(encoding="utf-8")
     sdk = html.find("https://telegram.org/js/telegram-web-app.js")
-    module = html.find('src="./js/main.js?v=20261224b"')
+    module = html.find('src="./js/main.js?v=20261224c"')
     assert 0 <= sdk < module
     assert "if (live) return;" in html
     main = (root / "miniapp" / "js" / "main.js").read_text(encoding="utf-8")
@@ -818,18 +751,11 @@ def test_partner_links_and_bot_username(monkeypatch):
 
     from database.partners import partner_href
 
-    kiwi = partner_href("kiwitaxi")
-    assert kiwi == "https://kiwitaxi.tpk.lv/SYHLlog7?erid=2VtzqwJNmCZ"
-    assert partner_href("kiwitaxi", project_id="4242") == kiwi
-    assert partner_href("gettransfer") == "https://gettransfer.tpk.lv/ZfIWEo1o?erid=2VtzqwTGgtd"
-    airalo = partner_href("airalo")
-    assert airalo == "https://airalo.tpk.lv/NK1pNs4y?erid=2VtzqwXiejf"
-    assert "erid=2VtzqwXiejf" in airalo
-    assert partner_href("airalo", project_id="4242") == airalo
-    assert partner_href("yesim") == "https://yesim.tpk.lv/acVRMvIx?erid=2VtzqwNpj3b"
-    assert partner_href("cherehapa") == "https://cherehapa.tpk.lv/gacNF5aA?erid=2VtzqwQJiKw"
-    from database.partners import load_partner_config
-    assert "welcome_pickups" not in load_partner_config()["partners"]
+    assert partner_href("kiwitaxi") is None
+    assert partner_href("gettransfer") is None
+    assert partner_href("airalo") is None
+    assert partner_href("yesim") is None
+    assert partner_href("cherehapa") is None
 
     monkeypatch.setattr(settings, "BOT_USERNAME", "")
     status, payload = dispatch("GET", "miniapp/config", b"")
@@ -889,8 +815,8 @@ def test_partner_links_and_bot_username(monkeypatch):
     assert "cherehapa" not in screens.lower()
     assert "tp.media" not in screens
     assert "tpk.lv" not in screens
-    assert "partner_note" in screens
-    assert "checklist" in screens and "placement" in screens
+    assert "partner_note" not in screens
+    assert "Найти билеты" not in screens
     landing = (root / "landing" / "index.html").read_text(encoding="utf-8")
     assert "smarttttravel" not in landing
     assert "TravelPaymentsGuideBot" not in landing

@@ -575,13 +575,11 @@ async function waitFor(client, expression) {
 
 async function exerciseMemo(client) {
   await evaluate(client, `document.querySelector(".ut-nav [data-path='/home']").click()`);
-  await waitFor(client, `document.querySelector("[data-path='/promo']") ? "promo" : ""`);
-  await evaluate(client, `document.querySelector("[data-path='/promo']").click()`);
-  await waitFor(client, `document.body.innerText.includes("Сверенных примеров промокодов нет") && !document.body.innerText.includes("SHARJAH26") && !document.body.innerText.includes("1 500") ? "cards" : ""`);
-  await assertNoOverflow(client, "promo");
-  await evaluate(client, `document.querySelector("[data-shell='promo-kind'][data-id='esim']").click()`);
-  await waitFor(client, `document.body.innerText.includes("нет промокодов eSIM") ? "empty" : ""`);
-  await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
+  await waitFor(client, `document.body.innerText.includes("Популярные страны") ? "home" : ""`);
+  await evaluate(client, `location.hash = "#/offers"`);
+  await waitFor(client, `location.hash === "#/" && document.body.innerText.includes("Популярные страны") ? "offers-home" : ""`);
+  await evaluate(client, `location.hash = "#/promo"`);
+  await waitFor(client, `location.hash === "#/" && document.body.innerText.includes("Популярные страны") ? "promo-home" : ""`);
   await evaluate(client, `document.querySelector(".ut-nav [data-path='/trip']").click()`);
   await waitFor(client, `document.querySelector("[data-shell-screen='trip']") ? "trip" : ""`);
   await evaluate(client, `document.querySelector("[data-path='/trip/pay']").click()`);

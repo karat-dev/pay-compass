@@ -124,10 +124,8 @@ def test_published_routes_match_trips_and_list_gaps():
     assert set(routes) == {"mow_hkg_via_pek", "mow_china", "mow_thailand"}
     assert get_route("mow_china")["destination_slug"] == "china"
     assert get_route("mow_thailand")["destination_slug"] == "thailand"
-    china_urls = " ".join(link["url"] for link in get_route("mow_china")["ticket_links"])
-    assert "BJS" in china_urls and "SHA" in china_urls and "HKG" not in china_urls
-    thai_urls = " ".join(link["url"] for link in get_route("mow_thailand")["ticket_links"])
-    assert "BKK" in thai_urls and "HKT" in thai_urls
+    assert get_route("mow_china")["ticket_links"] == []
+    assert get_route("mow_thailand")["ticket_links"] == []
     gaps = gap_texts(build_routes())
     assert any("PEK и PKX" in text for text in gaps)
     assert any("PVG и SHA" in text for text in gaps)

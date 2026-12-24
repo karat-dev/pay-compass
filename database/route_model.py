@@ -14,16 +14,9 @@ from database.knowledge_base import (
     is_gap,
     normalize_fact,
 )
-from database.partners import aviasales_partner_url
 from database.trust_zones import fact_moment, lowest_zone, zone_rank
 
 MODEL_DIR = Path(__file__).with_name("data") / "route_model"
-PARTNER_TOKEN = {
-    "kiwitaxi": "{KIWITAXI_LINK}",
-    "gettransfer": "{GETTRANSFER_LINK}",
-    "airalo": "{AIRALO_LINK}",
-    "yesim": "{YESIM_LINK}",
-}
 
 
 def _load(name: str) -> Any:
@@ -533,12 +526,6 @@ def _resolve(spec: Any, measurements: Dict[str, Any], built: Dict[str, Dict[str,
     return allowance_fact(spec, built, rules, as_of)
 
 
-def _partner_html(partner_ids: List[str]) -> str:
-    tokens = [PARTNER_TOKEN[partner_id] for partner_id in partner_ids]
-    joined = " или ".join(tokens)
-    return f"Партнёрская ссылка: {joined}\n<i>{{PARTNER_NOTE}}</i>"
-
-
 def _payment_html(route: Dict[str, Any], rules: Dict[str, Any]) -> str:
     lines = [
         rules["payment_phrase"].format(title=target["title"])
@@ -547,13 +534,11 @@ def _payment_html(route: Dict[str, Any], rules: Dict[str, Any]) -> str:
     return "<b>Оплата</b>\n" + "\n".join(lines)
 
 
-def _section_html(title: str, facts: List[Dict[str, Any]], partners: List[str]) -> str:
+def _section_html(title: str, facts: List[Dict[str, Any]]) -> str:
     chunks = [f"<b>{title}</b>"]
     for fact in facts:
         chunks.append(format_fact_html(fact, warn=False).replace("\n", "\n"))
-    if partners:
-        chunks.append(_partner_html(partners))
-    return "\n".join(chunks)
+    return "\n".join(chunk for chunk in chunks if chunk)
 
 
 def build_routes(
@@ -581,19 +566,7 @@ def build_routes(
         lead = [_resolve(spec, measurements, built, rules, as_of) for spec in route.get("lead_facts") or []]
         airline = _resolve(route["airline_fact"], measurements, built, rules, as_of)
         ticket_links = []
-        for ticket in route["tickets"]:
-            search = rules["ticket_url"].format(
-                origin=route["origin_iata"],
-                date="{DDMM}",
-                destination=ticket["destination"],
-            )
-            ticket_links.append({
-                "label": ticket["label"],
-                "url": aviasales_partner_url(search, sub_id="bot_route"),
-            })
         keyboard = []
-        for link in ticket_links:
-            keyboard.append([{"text": link["label"], "url": link["url"]}])
         replies: Dict[str, str] = {}
         section_facts: Dict[str, List[Dict[str, Any]]] = {}
         section_roles: Dict[str, str] = {}
@@ -609,7 +582,7 @@ def build_routes(
                 payment_callbacks.append(callback)
                 replies[callback] = _payment_html(route, rules)
             else:
-                replies[callback] = _section_html(section["title"], facts, section.get("partners") or [])
+                replies[callback] = _section_html(section["title"], facts)
             keyboard.append([{"text": section["title"], "callback_data": callback}])
         lead_lines = [fact["text"] for fact in lead]
         text = "<b>{}</b>\n\n{}\n{}".format(route["title"], "\n".join(lead_lines), airline["text"])

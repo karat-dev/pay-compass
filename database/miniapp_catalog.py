@@ -31,8 +31,7 @@ from database.knowledge_base import (
     public_source_url,
     user_visible_fact,
 )
-from database.partners import aviasales_partner_url, aviasales_public, aviasales_target, disclosure, public_offers
-from database.routes import AVIASALES_MARKER, ROUTES, get_route, lead_lines, section_buttons, tickets_url
+from database.routes import ROUTES, get_route, lead_lines, section_buttons
 from texts.privacy_policy import PRIVACY_POLICY_TEXT
 
 # Approved short labels for the Mini App section grid. Full titles stay in the data.
@@ -364,18 +363,8 @@ def _public_instructions() -> Dict[str, Any]:
     return public
 
 
-def _miniapp_ticket_url(url: Optional[str]) -> Optional[str]:
-    if not url:
-        return url
-    target = aviasales_target(url)
-    if not target:
-        return url
-    return aviasales_partner_url(target, sub_id="miniapp_route")
-
-
 def _public_route(route_id: str = "mow_hkg_via_pek") -> Dict[str, Any]:
     route = get_route(route_id)
-    partner_urls = {offer["url"] for offer in public_offers()}
     plain, links = html_to_plain(route.get("text") or "")
     airlines = []
     seen_airlines = set()
@@ -421,7 +410,7 @@ def _public_route(route_id: str = "mow_hkg_via_pek") -> Dict[str, Any]:
                     "label": link["label"],
                     "url": link["url"],
                     "placeholder": _is_placeholder_url(link["url"]),
-                    "partner": link["url"] in partner_urls,
+                    "partner": False,
                 }
                 for link in section_links
                 if link["label"] != "Источник"
@@ -444,12 +433,9 @@ def _public_route(route_id: str = "mow_hkg_via_pek") -> Dict[str, Any]:
         "airlines": route.get("airlines") if "airlines" in route else airlines,
         "airline_gap": route.get("airline_gap") or "",
         "lead_facts": lead_facts,
-        "tickets_url": _miniapp_ticket_url(tickets_url(route)),
-        "ticket_links": [
-            {**link, "url": _miniapp_ticket_url(link["url"])}
-            for link in (route.get("ticket_links") or [])
-        ],
-        "marker": AVIASALES_MARKER,
+        "tickets_url": None,
+        "ticket_links": [],
+        "marker": "",
         "departure_city_id": route.get("departure_city_id") or "",
         "destination_slug": route.get("destination_slug") or "",
         "iata": route.get("iata") or "",
@@ -551,11 +537,11 @@ def build_catalog() -> Dict[str, Any]:
         "countries": countries,
         "instructions": instructions,
         "routes": [_public_route(route_id) for route_id in ROUTES],
-        "tickets_marker": AVIASALES_MARKER,
-        "aviasales": aviasales_public(),
+        "tickets_marker": "",
+        "aviasales": {},
         "section_keys": list(SECTION_KEYS),
-        "partner_note": disclosure(),
-        "offers": public_offers(),
+        "partner_note": "",
+        "offers": [],
         "community": _public_form(),
     }
     _assert_public(catalog)

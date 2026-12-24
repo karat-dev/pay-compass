@@ -50,11 +50,10 @@ import {
   revokedPersonal,
 } from "../miniapp/js/profile_flow.js";
 import { GATHERING_COUNTRY_TEXT } from "../miniapp/js/gathering.js";
-import { filterPromos, promoIsCurrent, promoStamp, renderHomePromo, PROMOS } from "../miniapp/js/promo_catalog.js";
 import { countryCover, countryHasFacts, hubTiles, sectionStamp } from "../miniapp/js/country_hub.js";
-import { parseShellRoute, backTarget, readTripForm, readTripEdit } from "../miniapp/js/shell_router.js";
+import { parseShellRoute, backTarget, readTripForm, readTripEdit, retiredAdsPath } from "../miniapp/js/shell_router.js";
 import { cleanSubId, partnerSubId, pickSubId } from "../miniapp/js/flow.js";
-import { partnerSearchUrl, setTicketSubId, ticketVariants } from "../miniapp/js/ticket_link.js";
+import { ticketVariants } from "../miniapp/js/ticket_link.js";
 import { renderShell, shellState, formatStay, DEMO_TRIP } from "../miniapp/js/shell_screens.js";
 import { renderTransportCard } from "../miniapp/js/transport_screens.js";
 import {
@@ -1654,8 +1653,9 @@ assert.match(cardOne, /Как оплатить/);
 assert.match(cardOne, /Источники/);
 assert.equal(cardOne.includes("Залог и возврат"), false);
 
-assert.equal(parseShellRoute("#/promo").name, "promo");
-assert.equal(backTarget(parseShellRoute("#/promo")), "/home");
+assert.equal(parseShellRoute("#/promo").name, "home");
+assert.equal(retiredAdsPath("#/promo"), true);
+assert.equal(retiredAdsPath("#/offers"), true);
 assert.equal(parseShellRoute("#/save/transport/trip").name, "save");
 assert.equal(parseShellRoute("#/save/transport/trip").section, "transport");
 assert.equal(backTarget(parseShellRoute("#/save/transport/guide/china")), "/guide/china/transport");
@@ -1676,25 +1676,11 @@ assert.equal(saveScreen.includes("8/8"), false);
 const promoScreen = renderShell(shellState({
   route: parseShellRoute("#/promo"),
   trips: [DEMO_TRIP],
-  promoKind: "all",
 }));
+assert.match(promoScreen, /Популярные страны/);
+assert.equal(promoScreen.includes("Промокоды"), false);
 assert.equal(promoScreen.includes("Яндекс Путешествия"), false);
-assert.equal(promoScreen.includes("SHARJAH26"), false);
-assert.equal(promoScreen.includes("31.03.2027"), false);
-assert.equal(promoScreen.includes("30.06.2027"), false);
-assert.equal(promoScreen.includes("1 500"), false);
-assert.equal(promoScreen.includes("5 000"), false);
-assert.match(promoScreen, /Сверенных примеров промокодов нет/);
-assert.equal(promoScreen.includes("не сверено"), false);
-assert.equal(promoScreen.includes("Новый пользователь"), false);
-assert.equal(promoScreen.includes("вы: новый"), false);
-assert.equal(promoScreen.includes("только новым"), false);
 assert.equal(promoScreen.includes("Показать промокод"), false);
-const esim = renderShell(shellState({
-  route: parseShellRoute("#/promo"),
-  promoKind: "esim",
-}));
-assert.match(esim, /нет промокодов eSIM/);
 
 const storyOpen = renderStories({ stories: 0, storyConsent: false });
 assert.match(storyOpen, /Пропустить/);
@@ -1785,30 +1771,10 @@ const saveFn = memoShellSource.slice(memoShellSource.indexOf("async function con
 assert.equal(saveFn.includes("memo-feedback"), false);
 assert.equal(saveFn.includes("Отзыв о памятке"), false);
 
-assert.equal(promoIsCurrent({ until: "2026-11-30" }, "2026-12-14"), false);
-assert.equal(promoIsCurrent({ until: "2026-12-14" }, "2026-12-14"), true);
-assert.equal(promoIsCurrent({ until: "2027-03-31" }, "2026-12-14"), true);
-const expiredPromos = filterPromos(
-  [{ id: "old", service: "Старый", line: "Жильё", kind: "stay", until: "2026-11-30", places: [] }],
-  "all",
-  "",
-  null,
-  "2026-12-14",
-);
-assert.equal(expiredPromos.length, 0);
-assert.equal(filterPromos(PROMOS, "esim", "", null, "2026-12-14").length, 0);
-assert.equal(promoStamp({ zone: "yellow", checked: "" }).label, "");
-assert.equal(promoStamp({ zone: "green", checked: "2026-11-02", sourceUrl: "https://example.com/promo" }).label, "сверено 02.11.2026");
-assert.equal(promoStamp({ zone: "green", checked: "2026-11-02" }).label, "");
-assert.equal(promoStamp({ zone: "green", checked: "" }).label, "");
-
 const homeBanner = renderShell(shellState({ route: parseShellRoute("#/home"), trips: [DEMO_TRIP] }));
-assert.match(homeBanner, /data-path="\/promo"/);
-assert.equal(homeBanner.includes("Avito"), false);
-assert.equal(homeBanner.includes("до 30.06.2027"), false);
-assert.equal(homeBanner.includes("не сверено"), false);
-assert.equal(homeBanner.includes("1 500"), false);
-assert.equal(homeBanner.includes("SHARJAH26"), false);
+assert.equal(homeBanner.includes("data-path=\"/promo\""), false);
+assert.equal(homeBanner.includes("data-path=\"/offers\""), false);
+assert.equal(homeBanner.includes("Партнёр"), false);
 assert.equal(homeBanner.includes("Яндекс Путешествия"), false);
 assert.equal(homeBanner.includes("Показать промокод"), false);
 assert.equal(homeBanner.includes("home-offer"), false);
@@ -1816,83 +1782,11 @@ const offersLive = renderShell(shellState({
   route: parseShellRoute("#/offers"),
   today: "2026-12-13",
 }));
+assert.match(offersLive, /Популярные страны/);
 assert.equal(offersLive.includes("Показать промокод"), false);
-assert.match(offersLive, /Перейти/);
-assert.equal(offersLive.includes("SHARJAH26"), false);
-const codedOffer = {
-  id: "cc",
-  brand: "Тест",
-  value: "−1 ₽",
-  line: "тест",
-  details: "условия",
-  type: "hotel",
-  countries: [],
-  validFrom: "2026-01-01",
-  until: "2026-12-31",
-  url: "https://example.com/x?erid=XYZ",
-  erid: "XYZ",
-  code: "CABINET1",
-};
-const codedOffers = renderShell(shellState({
-  route: parseShellRoute("#/offers"),
-  today: "2026-12-13",
-  offers: [codedOffer],
-}));
-assert.match(codedOffers, /Показать промокод/);
-assert.equal(codedOffers.includes("CABINET1"), false);
-const codedOpen = renderShell(shellState({
-  route: parseShellRoute("#/offers"),
-  today: "2026-12-13",
-  offers: [codedOffer],
-  openOfferCodes: { cc: true },
-}));
-assert.match(codedOpen, /CABINET1/);
-assert.match(codedOpen, /Скопировать/);
-assert.match(codedOpen, /Скрыть промокод/);
-const codedCopied = renderShell(shellState({
-  route: parseShellRoute("#/offers"),
-  today: "2026-12-13",
-  offers: [codedOffer],
-  openOfferCodes: { cc: true },
-  copiedOfferId: "cc",
-}));
-assert.match(codedCopied, /Скопировано/);
-const expiredCodedOffers = renderShell(shellState({
-  route: parseShellRoute("#/offers"),
-  today: "2026-12-13",
-  offers: [{ ...codedOffer, id: "oldc", until: "2026-11-30", brand: "Старый код" }],
-}));
-assert.equal(expiredCodedOffers.includes("Старый код"), false);
-assert.equal(expiredCodedOffers.includes("CABINET1"), false);
-assert.equal(expiredCodedOffers.includes("Показать промокод"), false);
-const overrideOffers = renderShell(shellState({
-  route: parseShellRoute("#/offers"),
-  today: "2026-12-13",
-  offers: [{ ...codedOffer, code: "" }],
-  offerCodes: { cc: { code: "MANUALCC", checkedAt: "2026-12-14", source: "ручной ввод" } },
-}));
-assert.match(overrideOffers, /Показать промокод/);
-assert.match(overrideOffers, /Тест/);
-const offersSource = readFileSync(new URL("../miniapp/js/promo_offers.js", import.meta.url), "utf8");
-const overridesSource = readFileSync(new URL("../miniapp/js/promo_overrides.js", import.meta.url), "utf8");
-assert.equal(offersSource.includes("SHARJAH26"), false);
-assert.equal(overridesSource.includes("SHARJAH26"), false);
-assert.match(overridesSource, /MANUAL_OFFER_CODES = \{\}/);
-assert.match(shellSource, /offer-copy/);
+assert.equal(offersLive.includes("Акции"), false);
+assert.equal(shellSource.includes("offer-copy"), false);
 assert.match(shellSource, /clipboard\.writeText/);
-assert.match(shellSource, /execCommand\("copy"\)/);
-assert.equal(homeBanner.includes("сверено 01.11.2026"), false);
-assert.equal(homeBanner.includes("до 30 ноября 2026"), false);
-const homeCode = renderShell(shellState({
-  route: parseShellRoute("#/home"),
-  openPromos: { yandex: true },
-}));
-assert.equal(homeCode.includes("SHARJAH26"), false);
-assert.equal(homeCode.includes("Пример промокода"), false);
-const homeEmpty = renderHomePromo(shellState({ route: parseShellRoute("#/home") }), []);
-assert.equal(homeEmpty, "");
-assert.equal(homeEmpty.includes("ut-promo"), false);
-assert.equal(homeEmpty.includes("Партнёр"), false);
 
 const chinaHub = renderShell(shellState({ route: parseShellRoute("#/guide/china") }));
 assert.match(chinaHub, /Материковый Китай\. Гонконг — отдельная страница\./);
@@ -2089,16 +1983,9 @@ assert.equal(pickSubId({ startParam: "guide_china", search: "?sub_id=landing_chi
 assert.equal(pickSubId({ startParam: "", search: "?utm_source=ig", stored: "" }), "");
 assert.equal(pickSubId({ startParam: "", search: "?start=tg_post1", stored: "old" }), "tg_post1");
 assert.equal(partnerSubId("ig-bio"), "ig_bio");
-assert.equal(setTicketSubId("tg_blog"), "tg_blog");
-const taggedSearch = partnerSearchUrl();
-assert.match(taggedSearch, /sub_id=tg_blog/);
-assert.match(taggedSearch, /marker=765617/);
-assert.match(taggedSearch, /trs=563800/);
 const taggedTrip = ticketVariants(DEMO_TRIP);
 assert.equal(taggedTrip.length > 0, true);
-assert.match(taggedTrip[0].url, /sub_id=tg_blog/);
-assert.equal(setTicketSubId(""), "miniapp_route");
-assert.match(partnerSearchUrl(), /sub_id=miniapp_route/);
+assert.equal(taggedTrip[0].url, "");
 const landing = readFileSync(new URL("../landing/index.html", import.meta.url), "utf8");
 assert.match(landing, /\?start=\$\{encodeURIComponent\(start\)\}/);
 assert.match(landing, /utm_source/);
@@ -2245,9 +2132,9 @@ assert.match(htmlSource, /<style>[\s\S]*\.boot/);
 assert.match(htmlSource, /media="print" onload="this.media='all'"/);
 assert.match(htmlSource, /telegram-web-app\.js" defer/);
 assert.equal(htmlSource.includes('<script src="https://telegram.org/js/telegram-web-app.js"></script>'), false);
-assert.match(htmlSource, /styles\.css\?v=20261224b/);
-assert.match(htmlSource, /shell\.css\?v=20261224b/);
-assert.match(htmlSource, /js\/main\.js\?v=20261224b/);
+assert.match(htmlSource, /styles\.css\?v=20261224c/);
+assert.match(htmlSource, /shell\.css\?v=20261224c/);
+assert.match(htmlSource, /js\/main\.js\?v=20261224c/);
 assert.match(htmlSource, /theme === "new_year"/);
 assert.match(htmlSource, /dataset\.utTheme = "new_year"/);
 assert.equal(htmlSource.includes('theme === "dark"'), true);

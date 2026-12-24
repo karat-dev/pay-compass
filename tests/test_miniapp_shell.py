@@ -15,11 +15,11 @@ JS = ROOT / "miniapp" / "js"
 
 def test_shell_assets_and_tokens_are_wired():
     html = (ROOT / "miniapp" / "index.html").read_text(encoding="utf-8")
-    assert 'href="./shell.css?v=20261224b"' in html
-    assert 'href="./styles.css?v=20261224b"' in html
-    assert 'src="./js/main.js?v=20261224b"' in html
+    assert 'href="./shell.css?v=20261224c"' in html
+    assert 'href="./styles.css?v=20261224c"' in html
+    assert 'src="./js/main.js?v=20261224c"' in html
     sdk = html.find("https://telegram.org/js/telegram-web-app.js")
-    module = html.find('src="./js/main.js?v=20261224b"')
+    module = html.find('src="./js/main.js?v=20261224c"')
     assert 0 <= sdk < module
     for ref in ("shell.css", "styles.css", "js/main.js", "js/shell.js", "js/shell_screens.js", "js/shell_router.js", "js/personal_store.js"):
         assert (ROOT / "miniapp" / ref).is_file(), ref
@@ -84,6 +84,14 @@ def test_shell_scripts_parse_and_cover_routes():
         text=True,
     )
     assert offers.returncode == 0, offers.stderr or offers.stdout
+    ads = subprocess.run(
+        ["node", str(ROOT / "tests" / "check_no_partner_ads.mjs")],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert ads.returncode == 0, ads.stderr or ads.stdout
     notices = subprocess.run(
         ["node", str(ROOT / "tests" / "check_notification_prefs.mjs")],
         cwd=ROOT,
@@ -92,23 +100,11 @@ def test_shell_scripts_parse_and_cover_routes():
         text=True,
     )
     assert notices.returncode == 0, notices.stderr or notices.stdout
-    promo_js = (JS / "promo_offers.js").read_text(encoding="utf-8")
-    overrides_js = (JS / "promo_overrides.js").read_text(encoding="utf-8")
+    assert not (JS / "promo_offers.js").exists()
+    assert not (JS / "promo_catalog.js").exists()
+    assert not (JS / "promo_overrides.js").exists()
     shell_js = (JS / "shell.js").read_text(encoding="utf-8")
-    assert "SHARJAH26" not in promo_js
-    assert "SHARJAH26" not in overrides_js
-    assert "MANUAL_OFFER_CODES = {}" in overrides_js
-    assert "Показать промокод" in promo_js
-    assert "offer-copy" in shell_js
-    assert "navigator.clipboard.writeText" in shell_js
-    validator = subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "validate_travelpayouts_offers.py"), "--today", "2026-12-20"],
-        cwd=ROOT,
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    assert validator.returncode == 0, validator.stderr or validator.stdout
+    assert "retiredAdsPath" in shell_js
     attention = subprocess.run(
         ["node", str(ROOT / "tests" / "check_attention.mjs")],
         cwd=ROOT,

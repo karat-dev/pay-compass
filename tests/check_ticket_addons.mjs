@@ -138,7 +138,8 @@ const screen = renderShell(shellState({
   route: parseShellRoute("#/trip"),
   trips: [tbilisi],
 }));
-assert.match(screen, /data-slot="ticket-links"[\s\S]*data-slot="ticket-addons"[\s\S]*data-slot="attention"/);
+assert.match(screen, /data-slot="ticket-addons"[\s\S]*data-slot="attention"/);
+assert.equal(screen.includes("data-slot=\"ticket-links\""), false);
 assert.equal(screen.includes("addon-baggage"), false);
 assert.equal(screen.includes("data-addon-total"), false);
 assert.equal(screen.includes("₽"), false);

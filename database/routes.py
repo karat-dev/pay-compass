@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from database.partners import disclosure, link_replacements, marker
+from database.partners import link_replacements
 
-AVIASALES_MARKER = marker()
+AVIASALES_MARKER = ""
 
 
 def _load_raw_routes() -> List[Dict[str, Any]]:
@@ -18,7 +18,11 @@ def _load_raw_routes() -> List[Dict[str, Any]]:
 def substitute_placeholders(text: str) -> str:
     for token, replacement in link_replacements().items():
         text = text.replace(token, replacement)
-    return text.replace("{PARTNER_NOTE}", disclosure())
+    return (
+        text.replace("{PARTNER_NOTE}", "")
+        .replace("Партнёрская ссылка:  или \n<i></i>", "")
+        .replace("Партнёрская ссылка: \n<i></i>", "")
+    )
 
 
 def route_id_from_callback(callback_data: str) -> Optional[str]:

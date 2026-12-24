@@ -1,6 +1,14 @@
 /** Hash routes for the Mini App shell. Tabs stay in the glass bar; the rest are inner screens. */
 
-import { OFFER_TYPE_IDS } from "./promo_offers.js";
+export function retiredAdsPath(hash) {
+  let path = String(hash || "").replace(/^#/, "");
+  const query = path.indexOf("?");
+  if (query >= 0) path = path.slice(0, query);
+  if (!path.startsWith("/")) path = `/${path}`;
+  if (path === "/promo" || path.startsWith("/promo/")) return true;
+  if (path === "/offers" || path.startsWith("/offers/")) return true;
+  return /^\/guide\/[^/]+\/offers(\/|$)/.test(path);
+}
 
 const PROFILE_INNER = new Set([
   "pay",
@@ -27,6 +35,9 @@ export function parseShellRoute(hash) {
   if (path.startsWith("/")) path = path.slice(1);
   const parts = path.split("/").filter(Boolean);
   const head = parts[0] || "home";
+  if (retiredAdsPath(`#/${parts.join("/")}`)) {
+    return { name: "home", tab: "home", inner: false, slug: "" };
+  }
   if (head === "guide" && parts[1] === "airlines" && parts[2]) {
     const slug = /^[a-z0-9-]{1,48}$/.test(parts[2]) ? parts[2] : "";
     return { name: "airline", tab: "guide", inner: true, slug };
@@ -42,10 +53,6 @@ export function parseShellRoute(hash) {
   }
   if (head === "guide" && parts[1] && COUNTRY_SECTIONS.has(parts[2]) && !parts[3]) {
     return { name: "country-section", tab: "guide", inner: true, slug: parts[1], section: parts[2] };
-  }
-  if (head === "guide" && parts[1] && parts[2] === "offers") {
-    const type = OFFER_TYPE_IDS.has(parts[3]) ? parts[3] : "";
-    return { name: "offers", tab: "guide", inner: true, slug: parts[1], country: "", type };
   }
   if (head === "guide" && parts[1]) {
     return { name: "country", tab: "guide", inner: true, slug: parts[1] };
@@ -76,13 +83,6 @@ export function parseShellRoute(hash) {
     return { name: "trip", tab: "trip", inner: false, slug: "" };
   }
   if (head === "profile") return { name: "profile", tab: "profile", inner: false, slug: "" };
-  if (head === "promo") return { name: "promo", tab: "home", inner: true, slug: "" };
-  if (head === "offers") {
-    const country = /^[A-Z]{2}$/.test(parts[1] || "") ? parts[1] : "";
-    const typeAt = country ? parts[2] : parts[1];
-    const type = OFFER_TYPE_IDS.has(typeAt || "") ? typeAt : "";
-    return { name: "offers", tab: "guide", inner: true, slug: "", country, type };
-  }
   if (head === "save") {
     const known = new Set(["entry", "pay", "link", "insurance", "transport"]);
     const section = known.has(parts[1]) ? parts[1] : "";
@@ -119,15 +119,12 @@ export function backTarget(route) {
   }
   if (route.name === "trip-transport") return "/trip";
   if (route.name === "trip-transport-section" || route.name === "trip-transport-transfer") return "/trip/transport";
-  if (route.name === "offers" && route.slug) return `/guide/${route.slug}`;
-  if (route.name === "offers") return "/guide";
   if (route.name === "airline") return "/guide/airlines";
   if (route.name === "country" || route.name === "loyalty-ref") return "/guide";
   if (route.name === "country-pay" || route.name === "country-section") return `/guide/${route.slug || ""}`;
   if (route.name === "settings-notifications") return "/settings";
   if (route.name === "loyalty-add") return "/loyalty";
   if (route.name === "pay-add" || route.name === "pay-experience") return "/pay";
-  if (route.name === "promo") return "/home";
   if (route.name === "save") {
     if (route.section === "transport" && route.tab === "guide" && route.slug) return `/guide/${route.slug}/transport`;
     if (route.section === "transport") return "/trip/transport";

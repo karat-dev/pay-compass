@@ -90,65 +90,6 @@ export function routeForTrip(routes, trip) {
   )) || null;
 }
 
-function departCode(depart) {
-  if (depart && /^\d{4}-\d{2}-\d{2}$/.test(depart)) {
-    const [, month, day] = depart.split("-");
-    return `${day}${month}`;
-  }
-  return "";
-}
-
-function searchLegs(input) {
-  const segments = input && input.segments;
-  if (Array.isArray(segments) && segments.length) {
-    return segments.map((leg) => ({
-      origin: leg && leg.origin,
-      destination: leg && leg.destination,
-      depart: leg && leg.depart,
-    }));
-  }
-  return [{
-    origin: input && input.origin,
-    destination: input && input.destination,
-    depart: input && input.depart,
-  }];
-}
-
-/** One Aviasales search for the whole route. `segments` is a continuous chain. */
-export function searchTicketsUrl(input) {
-  const legs = searchLegs(input);
-  const iata = /^[A-Z]{3}$/;
-  if (!legs.length || !legs.every((leg) => iata.test(leg.origin || "") && iata.test(leg.destination || ""))) return "";
-  for (let index = 1; index < legs.length; index += 1) {
-    if (legs[index].origin !== legs[index - 1].destination) return "";
-  }
-  const link = (input && input.partner) || {};
-  const marker = String(link.marker || "");
-  const sub = String((input && input.subId) || "");
-  if (!/^\d+$/.test(marker) || !/^[a-z0-9_]+$/.test(sub)) return "";
-  const fields = ["base", "campaign_id", "erid", "p", "trs", "search"];
-  if (fields.some((key) => typeof link[key] !== "string" || link[key] === "")) return "";
-  const template = link.search;
-  if (template.includes("{marker}") || template.includes("marker=")) return "";
-  const token = "{origin}{date}{destination}";
-  const at = template.indexOf(token);
-  if (at < 0) return "";
-  let body = legs[0].origin;
-  for (const leg of legs) body += departCode(leg.depart) + leg.destination;
-  const search = template.slice(0, at) + body + template.slice(at + token.length);
-  const pairs = [
-    ["campaign_id", link.campaign_id],
-    ["erid", link.erid],
-    ["marker", marker],
-    ["p", link.p],
-    ["sub_id", sub],
-    ["trs", link.trs],
-    ["u", search],
-  ];
-  const query = pairs.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join("&");
-  return `${link.base}?${query}`;
-}
-
 export function beginIntroReplay(state) {
   state.introStep = 0;
   return "/intro";

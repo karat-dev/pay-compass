@@ -614,15 +614,7 @@ def render_section_html(country: Dict[str, Any], section_key: str, show_unverifi
 
 
 def _with_checklist_offer(section_key: str, text: str, *, as_html: bool) -> str:
-    """Travel insurance is a partner offer, not a verified country fact."""
-    if section_key != "1_checklist":
-        return text
-    from database.partners import checklist_offer_html, checklist_offer_text
-
-    extra = checklist_offer_html() if as_html else checklist_offer_text()
-    if not extra:
-        return text
-    return f"{text}\n\n{extra}"
+    return text
 
 
 def render_instruction_html(instruction_id: str, show_unverified: bool = False) -> str:
