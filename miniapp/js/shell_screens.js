@@ -245,6 +245,7 @@ export function shellState(extra = {}) {
     payments: [],
     query: "",
     outside: false,
+    demoPreview: false,
     supportOpen: false,
     supportDraft: "",
     supportShot: null,
@@ -508,7 +509,7 @@ function renderTrip(state) {
     ["#edf0f6", "📋", "Чек-лист", checklistCaption(trip), "", "", "/trip/checklist"],
     ["#e8f1fa", "🛫", "Перелёт и пересадки", flightDesc, "yellow", flightNote, "/trip/flight-add"],
     ["#e9f2fc", "💳", "Оплата", "Что подготовить до вылета", payStamp.zone, payStamp.label, "/trip/pay"],
-    ["#f0ebfc", "📶", "Связь", "eSIM на даты поездки, ссылки партнёров", linkStamp.zone, linkStamp.label, slug ? `/guide/${slug}/link` : "/guide"],
+    ["#f0ebfc", "📶", "Связь", "eSIM на даты поездки, из справочника", linkStamp.zone, linkStamp.label, slug ? `/guide/${slug}/link` : "/guide"],
     ["#f0f3e9", "🛡", "Страховка", "Подобрать полис на даты", "yellow", "нужно действие", slug ? `/guide/${slug}/insurance` : "/guide"],
     ["#edf0f6", "🚕", "Транспорт", `${trip.destination} → центр, метро, такси`, transportStamp.zone, transportStamp.label, "/trip/transport"],
   ];
@@ -1743,7 +1744,7 @@ export function renderShell(state) {
   const covered = Number.isInteger(state.stories);
   const notice = state.notice ? `<p class="ut-notice" role="status">${esc(state.notice)}</p>` : "";
   const demoScreens = state.route.name === "home" || state.route.name === "trip";
-  const demo = !covered && state.outside && demoScreens ? renderDemo(state) : "";
+  const demo = !covered && state.demoPreview && demoScreens ? renderDemo(state) : "";
   const main = covered ? "" : `<main class="ut-main">${renderScreen(state)}</main>`;
   return `<div class="ut-app" data-shell-screen="${esc(covered ? "stories" : state.route.name)}">
     <div class="ut-bubbles" aria-hidden="true"><span></span><span></span></div>

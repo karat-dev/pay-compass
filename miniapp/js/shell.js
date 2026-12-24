@@ -53,6 +53,7 @@ async function loadMemoModules() {
     ]);
     memoModules = {
       buildMemo: content.buildMemo,
+      tripForGuideSave: content.tripForGuideSave,
       buildMemoPdf: pdf.buildMemoPdf,
       loadMemoFont: pdf.loadMemoFont,
       downloadPdf: send.downloadPdf,
@@ -87,6 +88,14 @@ function outsideTelegram() {
   const tg = globalThis.Telegram && globalThis.Telegram.WebApp;
   const init = tg && typeof tg.initData === "string" ? tg.initData : "";
   return !init;
+}
+
+function demoPreviewAllowed() {
+  const loc = globalThis.location || {};
+  const host = String(loc.hostname || "").toLowerCase();
+  const search = String(loc.search || "");
+  if (host === "localhost" || host === "127.0.0.1") return true;
+  return /(?:^|[?&])demo=1(?:&|$)/.test(search);
 }
 
 function telegram() {
@@ -175,12 +184,15 @@ function applyPersonalRows(state, rows) {
 export async function startShell(root) {
   prepareTelegram();
   const outside = outsideTelegram();
+  const demoPreview = outside && demoPreviewAllowed();
   captureSubId();
   const store = createPersonalStore();
   const tripsRaw = store.readLocal("trips");
   let trips = Array.isArray(tripsRaw) ? tripsRaw : null;
-  const seedDemo = outside && trips == null;
+  const seedDemo = demoPreview && trips == null;
   if (seedDemo) trips = [cloneDemo()];
+  const stripDemo = outside && !demoPreview && Array.isArray(trips) && trips.length === 1 && trips[0] && trips[0].id === DEMO_TRIP.id;
+  if (stripDemo) trips = [];
   if (!Array.isArray(trips)) trips = [];
   const settingsRaw = store.readLocal("settings");
   const passport = store.readLocal("passport");
@@ -206,6 +218,7 @@ export async function startShell(root) {
     payments: Array.isArray(paymentsRaw) ? paymentsRaw : [],
     query: "",
     outside,
+    demoPreview,
     supportOpen: false,
     supportDraft: peekSupportDraft(),
     supportShot: null,
@@ -271,6 +284,7 @@ export async function startShell(root) {
     if (state.route.name === "save" && !Array.isArray(state.saveSections)) {
       state.saveSections = state.route.section ? [state.route.section] : [];
       state.saveTripId = (state.trips[0] && state.trips[0].id) || "";
+      state.saveSlug = state.route.tab === "guide" ? (state.route.slug || "") : "";
     }
     if (state.route.feedback && memoTrip(state.trips) && state.sheet !== "memo-feedback") {
       state.sheet = "memo-feedback";
@@ -569,6 +583,7 @@ export async function startShell(root) {
     if (arrived.name === "save") {
       state.saveSections = arrived.section ? [arrived.section] : [];
       state.saveTripId = (state.trips[0] && state.trips[0].id) || "";
+      state.saveSlug = arrived.tab === "guide" ? (arrived.slug || "") : "";
       state.saveSent = null;
       state.savePdf = null;
     }
@@ -763,15 +778,17 @@ export async function startShell(root) {
 
   async function confirmSave() {
     const trips = state.trips || [];
-    const trip = trips.find((item) => item.id === state.saveTripId) || trips[0];
+    const stored = trips.find((item) => item.id === state.saveTripId) || trips[0];
+    const slug = state.saveSlug || (state.route && state.route.tab === "guide" ? state.route.slug : "") || "";
     const sections = (state.saveSections || []).slice();
-    if (!trip || !sections.length) return;
+    if (!stored || !sections.length) return;
     state.saveBusy = true;
     state.notice = "";
     draw(false);
     try {
       const memoMods = await loadMemoModules();
-      const memo = memoMods.buildMemo({ trip, sections, now: new Date() });
+      const trip = memoMods.tripForGuideSave(stored, slug) || stored;
+      const memo = memoMods.buildMemo({ trip, sections, slug, now: new Date() });
       const font = await memoMods.loadMemoFont();
       const pdf = memoMods.buildMemoPdf(memo, font);
       let delivered = false;
@@ -790,10 +807,10 @@ export async function startShell(root) {
         delivered,
       };
       const next = {
-        ...trip,
-        memos: [record, ...(Array.isArray(trip.memos) ? trip.memos : [])].slice(0, 12),
+        ...stored,
+        memos: [record, ...(Array.isArray(stored.memos) ? stored.memos : [])].slice(0, 12),
       };
-      state.trips = trips.map((item) => (item.id === trip.id ? next : item));
+      state.trips = trips.map((item) => (item.id === stored.id ? next : item));
       await store.write("trips", state.trips);
       state.savePdf = pdf;
       state.saveSent = record;
@@ -1494,7 +1511,7 @@ export async function startShell(root) {
   if (location.hash !== next) location.hash = next;
   else draw(false);
 
-  if (seedDemo) void store.write("trips", trips).catch(() => {});
+  if (seedDemo || stripDemo) void store.write("trips", trips).catch(() => {});
   if (settingsNeedWrite) void store.write("settings", settings).catch(() => {});
   void store.syncFromCloud().then((result) => {
     if (!result || !result.changed) return;

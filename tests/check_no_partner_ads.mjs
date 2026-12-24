@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const NEEDLES = ["tp.media", "tpk.lv", "563800", "erid"];
+const NEEDLES = ["tp.media", "tpk.lv", "563800", "erid", "ссылки партнёров"];
 
 function walk(dir, files = []) {
   for (const name of readdirSync(dir)) {

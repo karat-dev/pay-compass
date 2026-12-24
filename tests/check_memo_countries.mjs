@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { pinStaleAsOf } from "../miniapp/js/fact_freshness.js";
 
 pinStaleAsOf("2026-12-15");
-const { buildMemo } = await import("../miniapp/js/memo_content.js");
+const { buildMemo, tripForGuideSave } = await import("../miniapp/js/memo_content.js");
 const { buildMemoPdf, readMemoPdf } = await import("../miniapp/js/memo_pdf.js");
 const { qrMatrix } = await import("../miniapp/js/qr_code.js");
 const { visibleSectionFacts } = await import("../miniapp/js/country_hub.js");
@@ -65,12 +65,37 @@ for (const trip of TRIPS) {
       assert.equal(block.lines.at(-1), block.more, `${trip.slug} more line ${block.title}`);
     }
   }
+  const qrTitles = memo.links.map((link) => link.title);
+  assert.equal(new Set(qrTitles).size, qrTitles.length, `${trip.slug} qr titles unique`);
+  assert.equal(qrTitles.filter((title) => title === "Транспорт").length, 0, `${trip.slug} qr transport label`);
   for (const link of memo.links) {
     assert.match(String(link.url || ""), /^https:\/\//, `${trip.slug} qr url`);
     assert.equal(Boolean(link.host), true, `${trip.slug} qr host`);
+    assert.equal(String(link.url).includes("itunes.apple.com/search"), false, `${trip.slug} qr itunes`);
+    assert.equal(/\.(csv|json|xml)(?:[?#]|$)/i.test(link.url), false, `${trip.slug} qr raw file`);
+    assert.equal(String(link.url).includes("/api/"), false, `${trip.slug} qr api`);
+    assert.equal(Boolean(link.title) && link.title !== "Транспорт", true, `${trip.slug} qr title ${link.title}`);
     const qr = qrMatrix(link.url, { mask: 0 });
     assert.equal(qr.modules.length, qr.size, `${trip.slug} qr size`);
     assert.equal(qr.modules[0][0], 1, `${trip.slug} qr finder`);
+  }
+  const transportFacts = (memo.blocks.find((block) => block.title === "Транспорт") || {}).facts || [];
+  for (const fact of transportFacts) {
+    assert.equal(/^(EN|ZH|RU)(,\s*(EN|ZH|RU))+$/.test(fact.text), false, `${trip.slug} lang fragment ${fact.text}`);
+    assert.equal(fact.text === "все 7 городов в списке направлений на главной", false, `${trip.slug} unlabeled ride`);
+    assert.equal(fact.text === "доступен, есть поездки в/из аэропортов", false, `${trip.slug} unlabeled bolt`);
+    assert.equal(fact.text === "Tbilisi в списке городов", false, `${trip.slug} unlabeled tbilisi`);
+    assert.equal(fact.text.startsWith("штаб-квартира в Стамбуле"), false, `${trip.slug} unlabeled hq`);
+  }
+  if (trip.slug === "china") {
+    assert.equal(transportFacts.some((fact) => fact.text.startsWith("Welcome Pickups:") || fact.text.startsWith("AMap Global:")), true);
+    assert.equal(memo.links.some((item) => String(item.url).includes("itunes.apple.com")), false);
+  }
+  if (trip.slug === "georgia") {
+    assert.equal(transportFacts.some((fact) => fact.text.startsWith("Bolt:")), true);
+  }
+  if (trip.slug === "turkey") {
+    assert.equal(transportFacts.some((fact) => fact.text.startsWith("BiTaksi:") || fact.text.startsWith("Uber:")), true);
   }
   if (trip.slug === "china") {
     assert.equal(memo.links.some((item) => item.url.includes("support.mts.ru") && item.host === "support.mts.ru"), true);
@@ -119,5 +144,26 @@ for (const trip of TRIPS) {
   assert.equal(fallback.text.includes("Подробности не поместились"), false, `${trip.slug} fallback overflow`);
   assert.match(fallback.text, /Москва/);
 }
+
+const dubaiTrip = {
+  origin: "Москва",
+  destination: "Дубай",
+  country: "ОАЭ",
+  depart: "2026-12-12",
+  ret: "2026-12-20",
+};
+const thailandSave = tripForGuideSave(dubaiTrip, "thailand");
+assert.equal(thailandSave.country, "Таиланд");
+assert.equal(thailandSave.destination, "Таиланд");
+const thailandMemo = buildMemo({
+  trip: thailandSave,
+  slug: "thailand",
+  sections: SECTIONS,
+  created: "2026-12-23",
+});
+assert.match(thailandMemo.title, /Таиланд/);
+assert.equal(thailandMemo.title.includes("Дубай"), false);
+assert.match(thailandMemo.blocks[0].lines.join(" "), /въезд без визы до 30 дней/);
+assert.equal(JSON.stringify(thailandMemo).includes("ОАЭ"), false);
 
 console.log("memo countries ok");

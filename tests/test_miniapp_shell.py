@@ -15,11 +15,11 @@ JS = ROOT / "miniapp" / "js"
 
 def test_shell_assets_and_tokens_are_wired():
     html = (ROOT / "miniapp" / "index.html").read_text(encoding="utf-8")
-    assert 'href="./shell.css?v=20261225a"' in html
-    assert 'href="./styles.css?v=20261225a"' in html
-    assert 'src="./js/main.js?v=20261225a"' in html
+    assert 'href="./shell.css?v=20261225b"' in html
+    assert 'href="./styles.css?v=20261225b"' in html
+    assert 'src="./js/main.js?v=20261225b"' in html
     sdk = html.find("https://telegram.org/js/telegram-web-app.js")
-    module = html.find('src="./js/main.js?v=20261225a"')
+    module = html.find('src="./js/main.js?v=20261225b"')
     assert 0 <= sdk < module
     for ref in ("shell.css", "styles.css", "js/main.js", "js/shell.js", "js/shell_screens.js", "js/shell_router.js", "js/personal_store.js"):
         assert (ROOT / "miniapp" / ref).is_file(), ref
@@ -30,6 +30,9 @@ def test_shell_assets_and_tokens_are_wired():
     assert "bottom: 94px" in css
     assert "width: 48px" in css
     assert "height: 48px" in css
+    assert "rgba(255, 255, 255, 0.78)" in css
+    assert "rgba(36, 49, 64, 0.78)" in css
+    assert 'backdrop-filter: blur(16px)' in css
     assert "--ut-zone-green" in css
     assert "--ut-zone-yellow" in css
     assert "--ut-zone-red" in css

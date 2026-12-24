@@ -281,12 +281,24 @@ function payPath(state) {
   return slug ? `/guide/${slug}/pay` : "/pay";
 }
 
+function cityHasCatalogData(city) {
+  const profile = city && CITY_PROFILES[city];
+  if (!profile) return false;
+  return Object.keys(profile.airports || {}).length > 0 || Boolean(profile.centerPlace);
+}
+
 function transportCityId(state) {
   const guide = placeGuide(state);
   const route = state.route || {};
+  const picked = state.transportCardCity;
   if (route.tab === "guide") {
-    const picked = state.transportCardCity;
     if (picked && cityPlace(guide, picked)) return picked;
+    const destination = tripDestination(state);
+    if (destination) {
+      const listed = listedCityId({ city: "", place: destination }, guide);
+      if (listed) return listed;
+      return "";
+    }
     return (guide && guide.example) || "";
   }
   const selected = cardSelection(state);
@@ -386,10 +398,20 @@ function payFold(state, title, extra) {
 
 function kicker(state) {
   if (countryCatalog(state)) {
-    return `<p class="ut-lead ut-tr-kicker">${esc(cardSelection(state).place)}</p>`;
+    const selected = cardSelection(state);
+    const dataCity = transportCityId(state);
+    const guide = placeGuide(state);
+    const dataPlace = (cityPlace(guide, dataCity) || {}).place || "";
+    if (selected.city && dataCity && selected.city !== dataCity && dataPlace) {
+      return `<p class="ut-lead ut-tr-kicker">${esc(dataPlace)}</p>`;
+    }
+    if (selected.city === "trip" && dataPlace) {
+      return `<p class="ut-lead ut-tr-kicker">${esc(dataPlace)}</p>`;
+    }
+    return `<p class="ut-lead ut-tr-kicker">${esc(selected.place)}</p>`;
   }
-  const trip = state.trips && state.trips[0];
-  const place = (trip && String(trip.destination || "").trim()) || "Город";
+  const trip = scopedTrip(state);
+  const place = (trip && String(trip.destination || "").trim()) || ((placeGuide(state) && cityPlace(placeGuide(state), transportCityId(state)) || {}).place) || "Город";
   return `<p class="ut-lead ut-tr-kicker">${esc(place)}</p>`;
 }
 
@@ -723,8 +745,16 @@ const CARD_BLOCKS = [
   ["source", "<span class=\"ut-tr-bi\">🔗</span>Источники", false],
 ];
 
-function tripDestination(state) {
+function scopedTrip(state) {
   const trip = state.trips && state.trips[0];
+  if (!trip) return null;
+  const route = state.route || {};
+  if (route.tab === "guide" && guideSlugFor(trip) !== safeSlug(route.slug)) return null;
+  return trip;
+}
+
+function tripDestination(state) {
+  const trip = scopedTrip(state);
   return String((trip && trip.destination) || "").trim();
 }
 
