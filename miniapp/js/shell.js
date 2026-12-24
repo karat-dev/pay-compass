@@ -1162,8 +1162,9 @@ export async function startShell(root) {
     }
     if (action === "save-trip") {
       await store.write("trips", state.trips);
-      state.notice = "Поездка сохранена на этом устройстве.";
-      draw(false);
+      const here = String(location.hash || "").replace(/^#/, "");
+      state.saveReturn = here.startsWith("/") ? here : "/trip";
+      go("/save");
       return;
     }
     if (action === "check") {
@@ -1442,6 +1443,20 @@ export async function startShell(root) {
     }
     if (action === "soon") {
       state.notice = el.dataset.text || "Этот раздел подключим следующим шагом.";
+      draw(false);
+      return;
+    }
+    if (action === "theme-open") {
+      state.sheet = "theme";
+      draw(false);
+      return;
+    }
+    if (action === "theme-set") {
+      const theme = el.dataset.id || "";
+      if (!["Обычная", "Тёмная", "Новогодняя"].includes(theme)) return;
+      state.settings = normalizeSettings({ ...state.settings, theme });
+      await store.write("settings", state.settings);
+      state.sheet = "";
       draw(false);
       return;
     }

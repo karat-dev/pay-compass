@@ -373,7 +373,10 @@ assert.match(tripProgress, /3 из 6/);
 assert.match(tripProgress, /SU 204|Добавьте рейс|Шаг 4 из 6/);
 assert.match(tripProgress, /data-path="\/trip\/pay"/);
 assert.match(tripProgress, /data-path="\/trip\/transport"/);
-assert.match(tripProgress, /data-path="\/guide\/china"/);
+assert.match(tripProgress, /data-path="\/guide\/china\/entry"/);
+assert.match(tripProgress, /data-path="\/guide\/china\/link"/);
+assert.match(tripProgress, /data-path="\/guide\/china\/insurance"/);
+assert.match(tripProgress, /data-shell="save-trip"/);
 
 const withFlight = [{ ...marked, flights: [savedFlight] }];
 await progressStore.write("trips", withFlight);
@@ -530,6 +533,48 @@ const newYearSettings = renderShell(shellState({
   settings: { theme: "Новогодняя" },
 }));
 assert.match(newYearSettings, /Новогодняя/);
+assert.match(newYearSettings, /data-shell="theme-set"/);
+assert.match(newYearSettings, /data-id="Обычная"/);
+assert.match(newYearSettings, /data-id="Тёмная"/);
+assert.match(newYearSettings, /data-id="Новогодняя"/);
+assert.equal(newYearSettings.includes("ut-switch"), false);
+const themeSheet = renderShell(shellState({
+  route: parseShellRoute("#/home"),
+  trips: [DEMO_TRIP],
+  sheet: "theme",
+}));
+assert.match(themeSheet, /Тема оформления/);
+assert.match(themeSheet, /data-shell="theme-set"/);
+assert.match(home, /data-shell="theme-open"/);
+const searchAli = renderShell(shellState({
+  route: parseShellRoute("#/home"),
+  trips: [DEMO_TRIP],
+  query: "Alipay",
+}));
+assert.match(searchAli, /Оплата/);
+assert.match(searchAli, /data-path="\/guide\/china\/pay"/);
+assert.equal(searchAli.includes("Ничего не нашли"), false);
+const searchCity = renderShell(shellState({
+  route: parseShellRoute("#/home"),
+  trips: [DEMO_TRIP],
+  query: "Пекин",
+}));
+assert.match(searchCity, /Китай/);
+assert.equal(searchCity.includes("Ничего не нашли"), false);
+const searchGuide = renderShell(shellState({
+  route: parseShellRoute("#/guide"),
+  trips: [DEMO_TRIP],
+  query: "eSIM",
+}));
+assert.match(searchGuide, /Связь/);
+assert.match(searchGuide, /data-path="\/guide\/china\/link"/);
+assert.equal(searchGuide.includes("Ничего не нашли"), false);
+const searchTaxi = renderShell(shellState({
+  route: parseShellRoute("#/guide"),
+  query: "такси",
+}));
+assert.match(searchTaxi, /Такси/);
+assert.match(searchTaxi, /data-path="\/guide"/);
 assert.equal(kept.settings.notificationPrefs.enabled, true);
 assert.equal(kept.settings.notifications, "Бот в Telegram · 5 из 5");
 
@@ -1651,6 +1696,8 @@ assert.match(storyOpen, /Помощник в поездках за границ�
 const storyFinal = renderStories({ stories: 7, storyConsent: false });
 assert.equal(storyFinal.includes("Пропустить"), false);
 assert.equal(storyFinal.includes("8/8"), false);
+assert.match(storyFinal, /linear-gradient/);
+assert.match(storyFinal, /Продолжить с согласием/);
 assert.match(storyFinal, /Открыть без согласия/);
 assert.match(storyFinal, /16\.10\.2026|Текст согласия/);
 assert.match(renderShell(shellState({ route: parseShellRoute("#/profile") })), /stories-open/);
@@ -2190,12 +2237,20 @@ assert.match(htmlSource, /<style>[\s\S]*\.boot/);
 assert.match(htmlSource, /media="print" onload="this.media='all'"/);
 assert.match(htmlSource, /telegram-web-app\.js" defer/);
 assert.equal(htmlSource.includes('<script src="https://telegram.org/js/telegram-web-app.js"></script>'), false);
+assert.match(htmlSource, /styles\.css\?v=20261224a/);
+assert.match(htmlSource, /shell\.css\?v=20261224a/);
+assert.match(htmlSource, /js\/main\.js\?v=20261224a/);
 assert.match(htmlSource, /theme === "new_year"/);
 assert.match(htmlSource, /dataset\.utTheme = "new_year"/);
 assert.equal(htmlSource.includes('theme === "dark"'), true);
 
 const shellCss = readFileSync(new URL("../miniapp/shell.css", import.meta.url), "utf8");
+assert.match(shellCss, /:root\[data-ut-theme="dark"\]/);
 assert.match(shellCss, /:root\[data-ut-theme="new_year"\]/);
+assert.match(shellBoot, /action === "save-trip"/);
+assert.match(shellBoot, /go\("\/save"\)/);
+assert.match(shellBoot, /action === "theme-open"/);
+assert.match(shellBoot, /action === "theme-set"/);
 assert.match(shellCss, /--ut-zone-green:/);
 assert.match(shellCss, /--ut-zone-yellow:/);
 assert.match(shellCss, /--ut-zone-red:/);
