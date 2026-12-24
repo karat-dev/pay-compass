@@ -23,7 +23,47 @@
       "destination": "/landing/index.html"
     }
   ],
+  "routes": [
+    { "src": "^/config(?:/.*)?$", "status": 404 },
+    { "src": "^/bot(?:/.*)?$", "status": 404 },
+    { "src": "^/database(?:/.*)?$", "status": 404 },
+    { "src": "^/supabase(?:/.*)?$", "status": 404 },
+    { "src": "^/scripts(?:/.*)?$", "status": 404 },
+    { "src": "^/tests(?:/.*)?$", "status": 404 },
+    { "src": "^/texts(?:/.*)?$", "status": 404 },
+    { "src": "^/[^/]+\\.(?:py|txt|toml|json)$", "status": 404 }
+  ],
   "headers": [
+    {
+      "source": "/miniapp/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        }
+      ]
+    },
+    {
+      "source": "/miniapp/",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        }
+      ]
+    },
     {
       "source": "/miniapp/js/(.*)",
       "headers": [
@@ -43,20 +83,19 @@
       ]
     },
     {
-      "source": "/miniapp/",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=0, must-revalidate"
-        }
-      ]
-    },
-    {
       "source": "/miniapp/index.html",
       "headers": [
         {
           "key": "Cache-Control",
           "value": "public, max-age=0, must-revalidate"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
         }
       ]
     }

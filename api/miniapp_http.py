@@ -42,6 +42,7 @@ WRITE_ROUTES = {
     "miniapp/progress",
     "miniapp/report",
     "miniapp/memo-feedback",
+    "miniapp/memo",
     "miniapp/support",
     "miniapp/onboarding",
     "miniapp/intro",
