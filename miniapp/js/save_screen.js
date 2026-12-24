@@ -1,6 +1,6 @@
 /** Unified save sheet: large sections and one trip. Sub-items are chosen in the memo, not here. */
 
-import { SAVE_SECTIONS, stayText } from "./memo_content.js";
+import { SAVE_SECTIONS, stayText, tripForGuideSave } from "./memo_content.js";
 import { esc } from "./ui.js";
 
 function tripTitle(trip) {
@@ -12,7 +12,9 @@ function tripTitle(trip) {
 export function renderSave(state) {
   const trips = Array.isArray(state.trips) ? state.trips : [];
   const selectedId = state.saveTripId || (trips[0] && trips[0].id) || "";
-  const trip = trips.find((item) => item.id === selectedId) || trips[0] || null;
+  const rawTrip = trips.find((item) => item.id === selectedId) || trips[0] || null;
+  const guideSlug = state.route && state.route.tab === "guide" ? String(state.route.slug || "") : "";
+  const trip = tripForGuideSave(rawTrip, guideSlug);
   const chosen = new Set(state.saveSections || []);
   const rows = SAVE_SECTIONS.map((item) => {
     const on = chosen.has(item.id);

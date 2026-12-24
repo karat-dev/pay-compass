@@ -147,6 +147,59 @@ function factText(fact) {
   return fact.text || fact.availability || "";
 }
 
+function langOnlyFact(text) {
+  return /^[A-Z]{2}(?:\s*,\s*[A-Z]{2})+(?:\s*\([^)]+\))?$/.test(String(text || "").trim())
+    || /^[A-Z]{2}\s*\([^)]+\)$/.test(String(text || "").trim());
+}
+
+function memoFactText(fact) {
+  let text = safeText(factText(fact));
+  if (!text) return "";
+  const service = String((fact && fact.service) || "").trim();
+  if (langOnlyFact(text)) {
+    if (!service) return "";
+    text = `язык интерфейса — ${text}`;
+  }
+  if (service && !text.toLowerCase().startsWith(service.toLowerCase())) {
+    text = `${service}: ${text}`;
+  }
+  return text;
+}
+
+function userFacingQrUrl(url) {
+  const value = String(url || "").trim();
+  if (!/^https:\/\//i.test(value)) return false;
+  const lower = value.toLowerCase();
+  if (lower.includes("itunes.apple.com/search")) return false;
+  if (/\.(csv|json|xml)(?:[?#]|$)/i.test(value)) return false;
+  if (lower.includes("/api/")) return false;
+  return true;
+}
+
+function iataAirport(fact) {
+  const raw = String((fact && fact.airport) || "").trim();
+  if (/^[A-Z]{3}(?:\/[A-Z]{3})?$/.test(raw)) return raw.split("/")[0];
+  return "";
+}
+
+function qrCaption(fact, sectionTitle) {
+  const service = String((fact && fact.service) || "").trim();
+  const topic = String((fact && fact.topic) || "").trim().toLowerCase();
+  const source = String((fact && (fact.sourceLabel || hostOf(fact.sourceUrl))) || "").trim();
+  if (service && (topic === "ride" || topic === "taxi" || topic === "transport")) {
+    return `Такси · ${service}`;
+  }
+  if (service) return `${sectionTitle} · ${service}`;
+  if (topic === "taxi") return source ? `Такси · ${source}` : "Такси";
+  const airport = iataAirport(fact);
+  if (airport) return `Аэропорт · ${airport}`;
+  if (topic === "visa" || topic === "entry") {
+    return source ? `Въезд · ${source}` : "Въезд";
+  }
+  if (source) return `${sectionTitle} · ${source}`;
+  return sectionTitle;
+}
+
 function factLine(text, stamp) {
   return stamp ? `${text} — ${stamp}` : text;
 }
@@ -164,7 +217,7 @@ function digestRank(fact) {
 
 function pushFact(rows, links, fact, title) {
   if (!fact || fact.unknown || !shouldShowFact(fact)) return;
-  const text = safeText(factText(fact));
+  const text = memoFactText(fact);
   if (!text) return;
   const stamp = lineCheckLabel(fact);
   rows.push({
@@ -173,10 +226,10 @@ function pushFact(rows, links, fact, title) {
     zone: factDot(fact),
     rank: digestRank(fact),
   });
-  if (fact.sourceUrl && fact.sourceKind === "official" && fact.zone === "green" && !isFactStale(fact)) {
+  if (fact.sourceUrl && fact.sourceKind === "official" && fact.zone === "green" && !isFactStale(fact) && userFacingQrUrl(fact.sourceUrl)) {
     links.push({
       url: fact.sourceUrl,
-      title,
+      title: qrCaption(fact, title),
       host: fact.sourceLabel || hostOf(fact.sourceUrl),
     });
   }
@@ -251,13 +304,45 @@ function catalogBlock(id, trip, slug) {
   }
   const seen = new Set();
   const title = (SAVE_SECTIONS.find((item) => item.id === id) || {}).label || "";
+  const usedQr = new Set();
   for (const fact of facts) {
-    const text = safeText(factText(fact));
+    const text = memoFactText(fact);
     if (!text || seen.has(text)) continue;
     seen.add(text);
     pushFact(rows, links, fact, title);
   }
+  for (const link of links) {
+    let caption = link.title;
+    if (usedQr.has(caption) && link.host) caption = `${caption} · ${link.host}`;
+    usedQr.add(caption);
+    link.title = caption;
+  }
   return { ...digestBlock(rows, gathering), links };
+}
+
+const SAVE_PLACES = {
+  china: { country: "Китай", destination: "Китай" },
+  hong_kong: { country: "Гонконг", destination: "Гонконг" },
+  thailand: { country: "Таиланд", destination: "Таиланд" },
+  turkey: { country: "Турция", destination: "Турция" },
+  uae: { country: "ОАЭ", destination: "ОАЭ" },
+  georgia: { country: "Грузия", destination: "Грузия" },
+};
+
+export function tripForGuideSave(trip, slug) {
+  if (!trip) return null;
+  const key = String(slug || "");
+  const place = SAVE_PLACES[key];
+  if (!place) return trip;
+  if (guideSlugFor(trip) === key) return trip;
+  return {
+    ...(trip || {}),
+    origin: (trip && trip.origin) || "Москва",
+    destination: place.destination,
+    country: place.country,
+    depart: trip && trip.depart,
+    ret: trip && trip.ret,
+  };
 }
 
 function blockFor(id, trip, slug) {
@@ -287,7 +372,7 @@ export function buildMemo(input) {
   const origin = clean(trip.origin, 40) || "Город вылета";
   const destination = clean(trip.destination, 40) || "Город назначения";
   const country = clean(trip.country, 40);
-  const slug = guideSlugFor({ country, destination });
+  const slug = clean(source.slug, 40) || guideSlugFor({ country, destination });
   const chosen = SAVE_SECTIONS.map((item) => item.id).filter((id) => (source.sections || []).includes(id));
   const created = dotDate(source.created || moscowIso(source.now || new Date()));
   const blocks = [];

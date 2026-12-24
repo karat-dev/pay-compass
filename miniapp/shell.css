@@ -1863,9 +1863,11 @@ button.ut-ref-open { width: 100%; border: 0; background: transparent; color: inh
 }
 
 :root[data-ut-theme="dark"] .ut-support {
-  background: var(--ut-dark-card-solid);
+  background: rgba(36, 49, 64, 0.78);
   color: var(--ut-blue);
   border-color: #4d6580;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
 }
 :root[data-ut-theme="dark"] .ut-support-mark { color: var(--ut-blue); }
@@ -2109,9 +2111,11 @@ button.ut-ref-open { width: 100%; border: 0; background: transparent; color: inh
 }
 
 :root[data-ut-theme="new_year"] .ut-support {
-  background: var(--ut-ny-card-solid);
+  background: rgba(255, 255, 255, 0.78);
   color: var(--ut-ny-pine);
   border-color: #9fc4b0;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   box-shadow: 0 4px 14px rgba(31, 107, 69, 0.22);
 }
 :root[data-ut-theme="new_year"] .ut-support-mark { color: var(--ut-ny-pine); }

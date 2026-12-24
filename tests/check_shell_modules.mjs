@@ -107,6 +107,7 @@ const home = renderShell(shellState({
   route: parseShellRoute("#/home"),
   trips: [DEMO_TRIP],
   outside: true,
+  demoPreview: true,
 }));
 assert.match(home, /Москва → Шанхай/);
 assert.match(home, /12–20 декабря 2026/);
@@ -125,6 +126,7 @@ const empty = renderShell(shellState({
   route: parseShellRoute("#/home"),
   trips: [],
   outside: true,
+  demoPreview: true,
 }));
 assert.match(empty, /Пока нет поездки/);
 assert.match(empty, /Добавить поездку/);
@@ -422,6 +424,7 @@ const emptyTrip = renderShell(shellState({
   route: parseShellRoute("#/trip"),
   trips: [],
   outside: true,
+  demoPreview: true,
 }));
 assert.match(emptyTrip, /Пока нет поездки/);
 assert.match(emptyTrip, /Сохранить поездку/);
@@ -1028,6 +1031,8 @@ const tripBoard = renderShell(shellState({
 }));
 assert.match(tripBoard, /срок сверки истёк · последняя сверка 14\.12\.2026/);
 assert.match(tripBoard, /сверено 08\.12\.2026/);
+assert.equal(tripBoard.includes("ссылки партнёров"), false);
+assert.match(tripBoard, /eSIM на даты поездки, из справочника/);
 assert.equal(tripBoard.includes("01.11.2026"), false);
 assert.equal(tripBoard.includes("сведения сверены"), false);
 assert.equal(tripBoard.includes("часть сведений не сверена"), false);
@@ -2127,6 +2132,11 @@ assert.equal(shellBoot.includes('from "./support_send.js"'), false);
 assert.match(shellBoot, /import\("\.\/memo_pdf\.js"\)/);
 assert.match(shellBoot, /import\("\.\/support_send\.js"\)/);
 assert.match(shellBoot, /prepareTelegram\(\);\n  const outside = outsideTelegram\(\);/);
+assert.match(shellBoot, /demoPreviewAllowed/);
+assert.match(shellBoot, /host === "localhost" \|\| host === "127\.0\.0\.1"/);
+assert.match(shellBoot, /demo=1/);
+assert.match(shellBoot, /const seedDemo = demoPreview && trips == null;/);
+assert.equal(shellBoot.includes('from "./memo_content.js"'), false);
 assert.match(shellBoot, /store\.readLocal\("trips"\)/);
 assert.match(shellBoot, /store\.syncFromCloud\(\)/);
 assert.match(shellBoot, /theme === "Тёмная"\) return \{ id: "dark"/);
@@ -2141,9 +2151,9 @@ assert.match(htmlSource, /<style>[\s\S]*\.boot/);
 assert.match(htmlSource, /media="print" onload="this.media='all'"/);
 assert.match(htmlSource, /telegram-web-app\.js" defer/);
 assert.equal(htmlSource.includes('<script src="https://telegram.org/js/telegram-web-app.js"></script>'), false);
-assert.match(htmlSource, /styles\.css\?v=20261225a/);
-assert.match(htmlSource, /shell\.css\?v=20261225a/);
-assert.match(htmlSource, /js\/main\.js\?v=20261225a/);
+assert.match(htmlSource, /styles\.css\?v=20261225b/);
+assert.match(htmlSource, /shell\.css\?v=20261225b/);
+assert.match(htmlSource, /js\/main\.js\?v=20261225b/);
 assert.match(htmlSource, /theme === "new_year"/);
 assert.match(htmlSource, /dataset\.utTheme = "new_year"/);
 assert.equal(htmlSource.includes('theme === "dark"'), true);
@@ -2280,6 +2290,55 @@ const saveWithoutTrip = renderShell(shellState({
 }));
 assert.match(saveWithoutTrip, /Если поездки ещё нет — сначала выберите или создайте поездку/);
 
+const prodHome = renderShell(shellState({
+  route: parseShellRoute("#/home"),
+  trips: [],
+  outside: true,
+  demoPreview: false,
+}));
+assert.equal(prodHome.includes("Локальный просмотр"), false);
+assert.equal(prodHome.includes("demo-shanghai-2026"), false);
+assert.match(prodHome, /Пока нет поездки/);
+
+const turkeyTaxiShanghaiTrip = renderShell(shellState({
+  route: parseShellRoute("#/guide/turkey/transport/taxi"),
+  trips: [DEMO_TRIP],
+}));
+assert.match(turkeyTaxiShanghaiTrip, /<p class="ut-lead ut-tr-kicker">Стамбул<\/p>/);
+assert.equal(turkeyTaxiShanghaiTrip.includes("Шанхай"), false);
+assert.match(turkeyTaxiShanghaiTrip, /Стамбул/);
+assert.match(turkeyTaxiShanghaiTrip, /Анталья/);
+
+const chinaGuideDubaiTrip = renderShell(shellState({
+  route: parseShellRoute("#/guide/china/transport"),
+  trips: [{ ...DEMO_TRIP, destination: "Дубай", country: "ОАЭ" }],
+}));
+assert.match(chinaGuideDubaiTrip, /<p class="ut-lead ut-tr-kicker">Шанхай<\/p>/);
+assert.equal(chinaGuideDubaiTrip.includes("Дубай"), false);
+assert.match(chinaGuideDubaiTrip, /Пудун/);
+
+const turkeyGuideAntalyaTrip = renderShell(shellState({
+  route: parseShellRoute("#/guide/turkey/transport"),
+  trips: [{ ...DEMO_TRIP, destination: "Анталья", country: "Турция" }],
+}));
+assert.match(turkeyGuideAntalyaTrip, /<p class="ut-lead ut-tr-kicker">Анталья<\/p>/);
+assert.equal(turkeyGuideAntalyaTrip.includes("Сабиха"), false);
+assert.match(turkeyGuideAntalyaTrip, /Собираем данные по этому городу/);
+
+const saveThailandFromDubai = renderShell(shellState({
+  route: parseShellRoute("#/save/hub/guide/thailand"),
+  trips: [{ ...DEMO_TRIP, id: "trip-dubai", destination: "Дубай", country: "ОАЭ" }],
+  saveSections: ["entry"],
+  saveTripId: "trip-dubai",
+}));
+assert.match(saveThailandFromDubai, /Москва → Таиланд/);
+assert.equal(saveThailandFromDubai.includes("Дубай"), false);
+
+assert.match(shellCss, /\.ut-support \{[\s\S]*background: rgba\(255, 255, 255, 0\.78\)/);
+assert.match(shellCss, /:root\[data-ut-theme="dark"\] \.ut-support \{[\s\S]*background: rgba\(36, 49, 64, 0\.78\)/);
+assert.match(shellCss, /:root\[data-ut-theme="new_year"\] \.ut-support \{[\s\S]*background: rgba\(255, 255, 255, 0\.78\)/);
+assert.match(shellCss, /:root\[data-ut-theme="dark"\] \.ut-support \{[\s\S]*backdrop-filter: blur\(16px\)/);
+assert.match(shellCss, /:root\[data-ut-theme="new_year"\] \.ut-support \{[\s\S]*backdrop-filter: blur\(16px\)/);
 assert.match(shellCss, /\.ut-sos \{[\s\S]*white-space: nowrap/);
 assert.match(shellCss, /--ut-faint: #4f5868/);
 assert.match(shellCss, /@media \(max-width: 390px\)/);
