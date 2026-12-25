@@ -194,6 +194,7 @@ function prepareTelegram() {
   if (!tg) return;
   try { if (tg.ready) tg.ready(); } catch { /* desktop preview */ }
   try { if (tg.expand) tg.expand(); } catch { /* desktop preview */ }
+  try { if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch { /* desktop preview */ }
 }
 
 function applyPersonalRows(state, rows) {
@@ -270,6 +271,7 @@ export async function startShell(root) {
     supportOpen: false,
     supportDraft: peekSupportDraft(),
     supportShot: null,
+    supportShots: [],
     supportBusy: false,
     supportTickets: [],
     supportThread: null,
@@ -277,6 +279,7 @@ export async function startShell(root) {
     supportThreadError: "",
     supportReplyDraft: "",
     supportReplyShot: null,
+    supportReplyShots: [],
     supportReplyBusy: false,
     supportLightbox: "",
     sheet: "",
@@ -471,6 +474,16 @@ export async function startShell(root) {
     });
   });
 
+  root.addEventListener("focusin", (event) => {
+    const field = event.target;
+    if (!field || field.tagName !== "TEXTAREA") return;
+    try {
+      field.scrollIntoView({ block: "nearest" });
+    } catch {
+      /* older webviews skip scrolling */
+    }
+  });
+
   root.addEventListener("input", (event) => {
     const field = event.target;
     if (!field || !field.dataset) return;
@@ -537,14 +550,14 @@ export async function startShell(root) {
     const field = event.target;
     if (field && field.dataset && field.dataset.shellField === "support-shot") {
       attachSupportShot(field).catch(() => {
-        state.notice = "Не удалось прочитать скриншот. Попробуйте другой файл.";
+        state.notice = "Не удалось прочитать файл. Попробуйте другой файл.";
         draw(false);
       });
       return;
     }
     if (field && field.dataset && field.dataset.shellField === "support-reply-shot") {
       attachSupportReplyShot(field).catch(() => {
-        state.notice = "Не удалось прочитать скриншот. Попробуйте другой файл.";
+        state.notice = "Не удалось прочитать файл. Попробуйте другой файл.";
         draw(false);
       });
       return;
@@ -908,23 +921,45 @@ export async function startShell(root) {
     }
   }
 
-  async function attachSupportShot(field) {
-    const file = field && field.files && field.files[0];
+  function currentSupportFiles(listKey, oneKey) {
+    if (Array.isArray(state[listKey]) && state[listKey].length) return state[listKey].slice();
+    if (state[oneKey] && state[oneKey].dataUrl) return [state[oneKey]];
+    return [];
+  }
+
+  async function attachSupportFiles(field, listKey, oneKey) {
+    const picked = Array.from((field && field.files) || []);
     if (field) field.value = "";
-    if (!file) return;
+    if (!picked.length) return;
     const support = await loadSupportModules();
-    const prepared = await support.compressScreenshot(file);
-    if (prepared.error) {
-      state.notice = prepared.error;
-      draw(false);
-      return;
+    const files = currentSupportFiles(listKey, oneKey);
+    for (const file of picked) {
+      if (files.length >= 4) {
+        state.notice = "Можно прикрепить не больше 4 файлов.";
+        break;
+      }
+      const prepared = await support.compressScreenshot(file);
+      if (prepared.error) {
+        state.notice = prepared.error;
+        draw(false);
+        return;
+      }
+      files.push({
+        dataUrl: prepared.dataUrl,
+        name: prepared.name || file.name || "file",
+        type: prepared.type || file.type || "",
+      });
     }
-    state.supportShot = {
-      dataUrl: prepared.dataUrl,
-      name: prepared.name || file.name || "screenshot",
-    };
-    state.notice = "";
+    state[listKey] = files;
+    state[oneKey] = files[0] || null;
+    if (!state.notice || state.notice === "Можно прикрепить не больше 4 файлов.") {
+      if (files.length < 4) state.notice = "";
+    }
     draw(false);
+  }
+
+  async function attachSupportShot(field) {
+    await attachSupportFiles(field, "supportShots", "supportShot");
   }
 
   let supportLoadKey = "";
@@ -999,22 +1034,7 @@ export async function startShell(root) {
   }
 
   async function attachSupportReplyShot(field) {
-    const file = field && field.files && field.files[0];
-    if (field) field.value = "";
-    if (!file) return;
-    const support = await loadSupportModules();
-    const prepared = await support.compressScreenshot(file);
-    if (prepared.error) {
-      state.notice = prepared.error;
-      draw(false);
-      return;
-    }
-    state.supportReplyShot = {
-      dataUrl: prepared.dataUrl,
-      name: prepared.name || file.name || "screenshot",
-    };
-    state.notice = "";
-    draw(false);
+    await attachSupportFiles(field, "supportReplyShots", "supportReplyShot");
   }
 
   async function submitSupportReply() {
@@ -1025,18 +1045,15 @@ export async function startShell(root) {
     const field = root.querySelector("[data-shell-field='support-reply']");
     const text = field ? field.value : (state.supportReplyDraft || "");
     state.supportReplyDraft = text;
-    if (!String(text || "").trim() && !(state.supportReplyShot && state.supportReplyShot.dataUrl)) {
-      state.notice = "Напишите ответ или прикрепите скриншот.";
+    const replyFiles = currentSupportFiles("supportReplyShots", "supportReplyShot");
+    if (!String(text || "").trim() && !replyFiles.length) {
+      state.notice = "Напишите ответ или прикрепите файл.";
       draw(false);
       return;
     }
     state.supportReplyBusy = true;
     draw(false);
-    const payload = { id: ticket.id, text: String(text || "").trim() };
-    if (state.supportReplyShot && state.supportReplyShot.dataUrl) {
-      payload.screenshot_data_url = state.supportReplyShot.dataUrl;
-      payload.screenshot_name = state.supportReplyShot.name || "screenshot";
-    }
+    const payload = { id: ticket.id, text: String(text || "").trim(), ...support.supportAttachmentsPayload(replyFiles) };
     const result = await support.sendSupportReply(payload);
     state.supportReplyBusy = false;
     if (!result.ok) {
@@ -1046,6 +1063,7 @@ export async function startShell(root) {
     }
     state.supportReplyDraft = "";
     state.supportReplyShot = null;
+    state.supportReplyShots = [];
     supportLoadKey = "";
     await refreshSupportScreen();
   }
@@ -1083,10 +1101,7 @@ export async function startShell(root) {
       text: String(text || "").trim(),
       screen: String((location.hash || "").replace(/^#/, "") || state.route.name || ""),
     };
-    if (state.supportShot && state.supportShot.dataUrl) {
-      payload.screenshot_data_url = state.supportShot.dataUrl;
-      payload.screenshot_name = state.supportShot.name || "screenshot";
-    }
+    Object.assign(payload, support.supportAttachmentsPayload(currentSupportFiles("supportShots", "supportShot")));
     let result = { saved: false };
     try {
       result = await support.sendSupportRequest(payload);
@@ -1105,6 +1120,7 @@ export async function startShell(root) {
     support.clearSupportDraft();
     state.supportDraft = "";
     state.supportShot = null;
+    state.supportShots = [];
     state.supportBusy = false;
     state.supportOpen = false;
     state.notice = "Обращение отправлено";
@@ -1158,7 +1174,12 @@ export async function startShell(root) {
       return;
     }
     if (action === "support-shot-remove") {
-      state.supportShot = null;
+      const files = currentSupportFiles("supportShots", "supportShot");
+      const index = Number(el.dataset.index);
+      if (Number.isInteger(index) && index >= 0) files.splice(index, 1);
+      else files.length = 0;
+      state.supportShots = files;
+      state.supportShot = files[0] || null;
       draw(false);
       return;
     }
@@ -1167,8 +1188,40 @@ export async function startShell(root) {
       return;
     }
     if (action === "support-reply-shot-remove") {
-      state.supportReplyShot = null;
+      const files = currentSupportFiles("supportReplyShots", "supportReplyShot");
+      const index = Number(el.dataset.index);
+      if (Number.isInteger(index) && index >= 0) files.splice(index, 1);
+      else files.length = 0;
+      state.supportReplyShots = files;
+      state.supportReplyShot = files[0] || null;
       draw(false);
+      return;
+    }
+    if (action === "support-reopen") {
+      const ticket = state.supportThread && state.supportThread.ticket;
+      if (!ticket || !ticket.id) return;
+      const support = await loadSupportModules();
+      const result = await support.reopenSupportTicket(ticket.id);
+      if (!result.ok) {
+        state.notice = result.error || "Не удалось возобновить обращение.";
+        draw(false);
+        return;
+      }
+      if (state.supportThread && state.supportThread.ticket) {
+        state.supportThread.ticket.status = "open";
+      }
+      supportLoadKey = "";
+      await refreshSupportScreen();
+      return;
+    }
+    if (action === "support-pdf-download") {
+      const id = el.getAttribute("data-support-media") || "";
+      const support = await loadSupportModules();
+      const result = await support.downloadSupportPdf(id);
+      if (!result.ok) {
+        state.notice = result.error || "Не удалось скачать PDF.";
+        draw(false);
+      }
       return;
     }
     if (action === "support-reply-send") {

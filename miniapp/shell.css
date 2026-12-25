@@ -19,9 +19,25 @@
   --ut-column: 480px;
 }
 
+html,
+body,
 html:has(body.ut-shell),
 body.ut-shell {
   overflow-x: hidden;
+  overscroll-behavior: none;
+  touch-action: pan-y;
+  max-width: 100%;
+}
+
+input,
+textarea,
+select,
+.ut-search input,
+.ut-form input,
+.ut-form select,
+.ut-field,
+.ut-support-text {
+  font-size: 16px;
 }
 
 body.ut-shell {
@@ -743,6 +759,12 @@ button.ut-tile {
   font-weight: 700;
   color: var(--ut-muted);
 }
+.ut-support-msg-when {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ut-faint);
+}
 .ut-support-msg-text { margin: 0; }
 .ut-support-msg-shot {
   display: block;
@@ -753,6 +775,34 @@ button.ut-tile {
   object-fit: cover;
   cursor: pointer;
   background: #d5deea;
+}
+.ut-support-album {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.ut-support-msg-shot.is-album {
+  width: 96px;
+  height: 96px;
+  margin-top: 0;
+}
+.ut-support-pdf {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: #eef3fb;
+  color: var(--ut-blue);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ut-app[data-shell-screen="support-thread"] {
+  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
 }
 .ut-support-lightbox {
   position: fixed;

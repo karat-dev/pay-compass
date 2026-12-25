@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 _PLACEHOLDER_WEBHOOK_SECRETS = {"", "travelpay_webhook_secret", "changeme", "secret"}
 JSON_BODY_LIMIT = 256 * 1024
-LARGE_BODY_LIMIT = 4 * 1024 * 1024
+LARGE_BODY_LIMIT = 12 * 1024 * 1024
 WEBHOOK_BODY_LIMIT = JSON_BODY_LIMIT
 INTERNAL_ERROR = {"error": "Внутренняя ошибка сервера."}
 TOO_LARGE_ERROR = {"error": "Слишком большой запрос."}
@@ -156,12 +156,17 @@ class handler(BaseHTTPRequestHandler):
             cache_control = "no-store"
             if route == "miniapp/support-media" and status == 200:
                 cache_control = "private, max-age=3600"
+            binary_headers = dict(extra or {})
+            payload_headers = payload.get("_headers") if isinstance(payload.get("_headers"), dict) else {}
+            binary_headers.update({str(key): str(value) for key, value in payload_headers.items()})
+            if route == "miniapp/support-media" and status == 200:
+                binary_headers.setdefault("X-Content-Type-Options", "nosniff")
             self._send_bytes(
                 status,
                 bytes(payload["_binary"]),
                 str(payload.get("_content_type") or "application/octet-stream"),
                 cache_control=cache_control,
-                extra_headers=extra,
+                extra_headers=binary_headers or None,
             )
             return True
         self._send_json(status, payload, extra_headers=extra)
