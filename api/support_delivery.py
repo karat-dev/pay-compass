@@ -55,6 +55,7 @@ def support_message(telegram_id: int, fields: Mapping[str, Any]) -> str:
     screen = str(fields.get("screen") or "").strip() or "не указан"
     body = str(fields.get("body") or "").strip()
     lines = [
+        "#поддержка",
         "Обращение из Mini App",
         f"Пользователь: {telegram_id}",
         f"Экран: {screen}",

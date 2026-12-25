@@ -8,15 +8,17 @@ edit countries, trust config, or the database.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -41,8 +43,42 @@ CHAT_SECRET_NAME = "OWNER_TELEGRAM_CHAT_ID"
 ADMIN_SECRET_NAME = "ADMIN_TELEGRAM_ID"
 TELEGRAM_LIMIT = 4096
 SCHEMA_VERSION = 1
+TELEGRAM_MODES = ("planned", "urgent")
+CARD_FACTS_PER_MESSAGE = 5
+SUMMARY_URGENT_ITEMS = 7
+FACT_SNIPPET_CHARS = 140
 
 COUNTRY_ORDER = ("china", "hong_kong", "thailand", "uae", "turkey", "georgia")
+COUNTRY_LABELS = {
+    "china": "Китай",
+    "hong_kong": "Гонконг",
+    "thailand": "Таиланд",
+    "uae": "ОАЭ",
+    "turkey": "Турция",
+    "georgia": "Грузия",
+}
+COUNTRY_TAGS = {
+    "china": "#китай",
+    "hong_kong": "#гонконг",
+    "thailand": "#таиланд",
+    "uae": "#оаэ",
+    "turkey": "#турция",
+    "georgia": "#грузия",
+}
+CATEGORY_LABELS = {
+    "checklist": "До поездки",
+    "pay_on_site": "Оплата на месте",
+    "wallets_and_cards": "Кошельки и карты",
+    "wallets": "Кошельки",
+    "local_card": "Местная карта",
+    "cash": "Наличные",
+    "atms": "Банкоматы",
+    "transport": "Транспорт",
+    "risks": "Риски",
+    "tax_free": "Tax free",
+}
+_HTML_TAG_RE = re.compile(r"</?[A-Za-z][^>]*>")
+_URL_RE = re.compile(r"https?://[^\s<>\"]+")
 SECTION_CATEGORY = {
     "1_checklist": "checklist",
     "2_pay_on_site": "pay_on_site",
@@ -1166,62 +1202,462 @@ def _section(report: Dict[str, Any], title: str, predicate) -> List[str]:
     return lines
 
 
-def format_telegram_messages(report: Dict[str, Any], run_url: str = "", *, limit: int = TELEGRAM_LIMIT) -> List[str]:
-    summary = report["summary"]
-    lines = [
-        "Проверка фактов «Умный туризм»",
-        f"Дата: {report['as_of']}",
-        f"Охват: {report['scope_label']}",
-        f"Проверено: {summary['checked']}",
-        f"Сошлось: {summary['confirmed']}",
-        f"Не сошлось: {summary['not_confirmed']}",
-        f"Устарело: {summary['stale']}",
-        f"Не смогли проверить: {summary['could_not_check']}",
-        f"Нужно решение владельца: {summary['needs_owner_decision']}",
+def _escape(value: Any) -> str:
+    return html.escape("" if value is None else str(value), quote=True)
+
+
+def _html_link(url: str, label: str) -> str:
+    return f'<a href="{_escape(url)}">{_escape(label)}</a>'
+
+
+def _run_link(run_url: str) -> str:
+    if not run_url:
+        return ""
+    return _html_link(run_url, "Полный прогон")
+
+
+def _ru_date(value: Any) -> str:
+    parsed = parse_date(value) if not isinstance(value, date) else value
+    if parsed is None:
+        return _escape(value or "")
+    return parsed.strftime("%d.%m.%Y")
+
+
+def _country_label(slug: Any) -> str:
+    key = str(slug or "")
+    return COUNTRY_LABELS.get(key) or key or "—"
+
+
+def _category_label(category: Any) -> str:
+    key = str(category or "")
+    return CATEGORY_LABELS.get(key) or key or "раздел"
+
+
+def _mode_hashtag(mode: str) -> str:
+    return "#срочно" if mode == "urgent" else "#сверка"
+
+
+def _normalize_mode(mode: Any) -> str:
+    value = str(mode or "planned").strip().lower()
+    return value if value in TELEGRAM_MODES else "planned"
+
+
+def _embed_plain_urls(text: str) -> str:
+    """Escape fact text and turn bare URLs into short HTML links."""
+    parts: List[str] = []
+    cursor = 0
+    for match in _URL_RE.finditer(text):
+        parts.append(_escape(text[cursor:match.start()]))
+        raw = match.group(0).rstrip(").,;]")
+        parts.append(_html_link(raw, "источник"))
+        cursor = match.start() + len(raw)
+        trailing = match.group(0)[len(raw):]
+        if trailing:
+            parts.append(_escape(trailing))
+            cursor = match.end()
+    parts.append(_escape(text[cursor:]))
+    return "".join(parts)
+
+
+def _fact_source_url(fact: Dict[str, Any]) -> str:
+    public = str(fact.get("public_source_url") or "").strip()
+    if public.startswith("http"):
+        return public
+    for url in fact.get("source_urls") or []:
+        if isinstance(url, str) and url.startswith("http"):
+            return url
+    return ""
+
+
+def _source_suffix(fact: Dict[str, Any]) -> str:
+    url = _fact_source_url(fact)
+    return f" {_html_link(url, 'источник')}" if url else ""
+
+
+def _is_conflict_fact(fact: Dict[str, Any]) -> bool:
+    if fact.get("owner_question_reason") == "conflict":
+        return True
+    blob = f"{fact.get('at_risk_reason') or ''} {fact.get('reason') or ''}".lower()
+    return "конфликт" in blob
+
+
+def _is_card_fact(fact: Dict[str, Any]) -> bool:
+    if fact.get("status") == "stale":
+        return True
+    if fact.get("suggested_action") == "fix_link":
+        return True
+    if fact.get("at_risk"):
+        return True
+    return _is_conflict_fact(fact)
+
+
+def _fact_reason_label(fact: Dict[str, Any]) -> str:
+    if fact.get("suggested_action") == "fix_link":
+        return "битая ссылка"
+    if _is_conflict_fact(fact):
+        return "конфликт источников"
+    if fact.get("at_risk"):
+        return "скоро съедет"
+    if fact.get("status") == "stale":
+        return "устарело"
+    return str(fact.get("reason") or "проверить")
+
+
+def _route_zone_counts(report: Dict[str, Any]) -> Dict[str, int]:
+    counts = {"red": 0, "black": 0}
+    for item in (report.get("transfers") or {}).get("zones") or []:
+        zone = item.get("zone")
+        if zone in counts:
+            counts[zone] = int(item.get("count") or 0)
+    return counts
+
+
+def _card_facts(report: Dict[str, Any]) -> List[Dict[str, Any]]:
+    rows = [fact for fact in report.get("facts") or [] if _is_card_fact(fact)]
+    order = {slug: index for index, slug in enumerate(COUNTRY_ORDER)}
+    rows.sort(key=lambda fact: (order.get(fact.get("country"), 99), str(fact.get("country") or ""), str(fact.get("fact_id") or "")))
+    return rows
+
+
+def _critical_urgent(report: Dict[str, Any]) -> bool:
+    """Urgent Telegram fires only on broken links, at_risk, red/black routes, or MVP conflicts."""
+    facts = report.get("facts") or []
+    if any(fact.get("suggested_action") == "fix_link" for fact in facts):
+        return True
+    if any(fact.get("at_risk") for fact in facts):
+        return True
+    transfers = report.get("transfers") or {}
+    if int(transfers.get("at_risk") or 0) > 0:
+        return True
+    zones = _route_zone_counts(report)
+    if zones["red"] or zones["black"]:
+        return True
+    mvp = set(COUNTRY_ORDER)
+    return any(_is_conflict_fact(fact) and fact.get("country") in mvp for fact in facts)
+
+
+def _attention_counts(report: Dict[str, Any]) -> List[Tuple[str, int]]:
+    facts = report.get("facts") or []
+    transfers = report.get("transfers") or {}
+    stale = int((report.get("summary") or {}).get("stale") or 0) + int(transfers.get("stale") or 0)
+    broken = sum(1 for fact in facts if fact.get("suggested_action") == "fix_link")
+    at_risk = int((report.get("summary") or {}).get("at_risk") or 0) + int(transfers.get("at_risk") or 0)
+    conflicts = sum(1 for fact in facts if _is_conflict_fact(fact))
+    zones = _route_zone_counts(report)
+    routes = zones["red"] + zones["black"]
+    items = [
+        ("устарело", stale),
+        ("битые ссылки", broken),
+        ("скоро съедут", at_risk),
+        ("конфликты источников", conflicts),
+        ("красная или чёрная зона маршрутов", routes),
     ]
-    lines.extend(line for line in _auto_lines(report.get("auto_check")) if line)
-    block = report.get("transfers")
-    if block:
-        lines.append(block["title"])
-        for item in block["zones"]:
-            lines.append(f"{item['title']}: {item['count']}")
-        lines.append(f"{block['at_risk_label']}: {block['at_risk']}")
-        lines.append(f"{block['stale_label']}: {block['stale']}")
-        lines.append(f"{block['gap_label']}: {block['gaps']}")
-        lines.extend(line for line in _auto_lines(block.get("auto_check")) if line)
-    if run_url:
-        lines.append(f"Прогон: {run_url}")
-    return split_telegram("\n".join(lines), run_url=run_url, limit=limit)
+    return [(label, count) for label, count in items if count]
+
+
+def _next_auto_check_date(report: Dict[str, Any]) -> str:
+    dates: List[str] = []
+    for block in (report.get("auto_check"), (report.get("transfers") or {}).get("auto_check")):
+        for item in (block or {}).get("dates") or []:
+            if item.get("date"):
+                dates.append(str(item["date"]))
+    return min(dates) if dates else ""
+
+
+def _manual_backlog(report: Dict[str, Any]) -> int:
+    block = report.get("auto_check") or {}
+    return int(block.get("product") or 0) + int(block.get("logic") or 0)
+
+
+def _snippet(text: str, limit: int = FACT_SNIPPET_CHARS) -> str:
+    compact = " ".join(str(text or "").split())
+    if len(compact) <= limit:
+        return compact
+    return compact[: max(0, limit - 1)].rstrip() + "…"
+
+
+def _urgent_preview_items(report: Dict[str, Any]) -> List[str]:
+    ranked: List[Tuple[int, Dict[str, Any]]] = []
+    for fact in report.get("facts") or []:
+        if not _is_card_fact(fact):
+            continue
+        if fact.get("suggested_action") == "fix_link":
+            rank = 0
+        elif _is_conflict_fact(fact):
+            rank = 1
+        elif fact.get("at_risk"):
+            rank = 2
+        else:
+            rank = 3
+        ranked.append((rank, fact))
+    ranked.sort(key=lambda item: (item[0], str(item[1].get("country") or ""), str(item[1].get("fact_id") or "")))
+    lines: List[str] = []
+    for _rank, fact in ranked[:SUMMARY_URGENT_ITEMS]:
+        country = _escape(_country_label(fact.get("country")))
+        section = _escape(_category_label(fact.get("category")))
+        reason = _escape(_fact_reason_label(fact))
+        snippet = _embed_plain_urls(_snippet(fact.get("text") or ""))
+        lines.append(f"<b>{country} · {section}</b> — {reason}: {snippet}{_source_suffix(fact)}")
+    remaining = SUMMARY_URGENT_ITEMS - len(lines)
+    if remaining > 0:
+        transfers = report.get("transfers") or {}
+        route_rows = []
+        for row in transfers.get("at_risk_rows") or []:
+            route_rows.append(("скоро съедет", row))
+        for row in transfers.get("stale_rows") or []:
+            route_rows.append(("устарело", row))
+        zones = _route_zone_counts(report)
+        if zones["red"] or zones["black"]:
+            route_rows.append(("красная или чёрная зона", {"text": f"Маршруты: красная {zones['red']}, чёрная {zones['black']}"}))
+        for reason, row in route_rows[:remaining]:
+            snippet = _embed_plain_urls(_snippet(row.get("text") or ""))
+            lines.append(f"<b>Маршруты · Трансферы</b> — {_escape(reason)}: {snippet}")
+    return lines
+
+
+def _country_blockquote(report: Dict[str, Any]) -> str:
+    facts = report.get("facts") or []
+    lines = []
+    for slug in COUNTRY_ORDER:
+        count = sum(1 for fact in facts if fact.get("country") == slug and _is_card_fact(fact))
+        label = _escape(COUNTRY_LABELS[slug])
+        if count:
+            lines.append(f"{label}: {count}")
+        else:
+            lines.append(f"{label}: всё свежо")
+    body = "\n".join(lines)
+    return f"<blockquote expandable>{body}</blockquote>"
+
+
+def _summary_footer(report: Dict[str, Any], run_url: str) -> List[str]:
+    backlog = _manual_backlog(report)
+    next_date = _next_auto_check_date(report)
+    first = f"Бэклог ручной сверки: {backlog}"
+    second_bits = []
+    if next_date:
+        second_bits.append(f"Следующая автопроверка: {_ru_date(next_date)}")
+    link = _run_link(run_url)
+    if link:
+        second_bits.append(link)
+    lines = [first]
+    if second_bits:
+        lines.append(" · ".join(second_bits))
+    return lines
+
+
+def _build_summary_message(report: Dict[str, Any], run_url: str, mode: str) -> str:
+    tag = _mode_hashtag(mode)
+    title = f"<b>Проверка фактов «Умный туризм» · {_ru_date(report.get('as_of'))}</b>"
+    attention = _attention_counts(report)
+    lines = [tag, title]
+    if not attention:
+        lines.append("🟢 <b>Всё свежо, срочных действий нет.</b>")
+        next_date = _next_auto_check_date(report)
+        if next_date:
+            lines.append(f"Следующая автопроверка: {_ru_date(next_date)}")
+        link = _run_link(run_url)
+        if link:
+            lines.append(link)
+        elif not next_date:
+            lines.append("Полный прогон появится после запуска в GitHub Actions.")
+        return "\n".join(lines)
+
+    bits = [f"{_escape(label)} {count}" for label, count in attention]
+    lines.append("🟡 <b>Нужно внимание:</b> " + ", ".join(bits))
+    preview = _urgent_preview_items(report)
+    if preview:
+        lines.append("")
+        lines.append("<b>Срочно проверить</b>")
+        lines.extend(preview)
+    lines.append("")
+    lines.append("<b>По странам</b>")
+    lines.append(_country_blockquote(report))
+    lines.append("")
+    lines.extend(_summary_footer(report, run_url))
+    return "\n".join(lines)
+
+
+def _fact_card_block(fact: Dict[str, Any], index: int) -> str:
+    section = _escape(_category_label(fact.get("category")))
+    reason = _escape(_fact_reason_label(fact))
+    fact_id = _escape(fact.get("fact_id") or "без id")
+    snippet = _embed_plain_urls(_snippet(fact.get("text") or "", 160))
+    header = f"{index}. [{fact_id}] <b>{section}</b> — {reason}: {snippet}{_source_suffix(fact)}"
+    details = []
+    seen = set()
+
+    def add_detail(value: str) -> None:
+        text = str(value or "").strip()
+        if text and text not in seen:
+            seen.add(text)
+            details.append(text)
+
+    full = str(fact.get("text") or "").strip()
+    if full and full != _snippet(full, 160):
+        add_detail(_embed_plain_urls(full))
+        seen.add(full)
+    add_detail(_escape(fact.get("reason") or ""))
+    add_detail(_escape(fact.get("at_risk_reason") or ""))
+    if fact.get("drops_on"):
+        add_detail("Съедет: " + _ru_date(fact.get("drops_on")))
+    if not details:
+        return header
+    joined = "\n".join(details)
+    return header + f"\n<blockquote expandable>{joined}</blockquote>"
+
+
+def _build_country_cards(report: Dict[str, Any], mode: str, limit: int) -> List[str]:
+    grouped: Dict[str, List[Dict[str, Any]]] = {}
+    for fact in _card_facts(report):
+        grouped.setdefault(str(fact.get("country") or ""), []).append(fact)
+    cards: List[str] = []
+    tag = _mode_hashtag(mode)
+    countries = [slug for slug in COUNTRY_ORDER if slug in grouped]
+    countries.extend(slug for slug in grouped if slug not in COUNTRY_ORDER)
+    for slug in countries:
+        facts = grouped[slug]
+        country_tag = COUNTRY_TAGS.get(slug, "")
+        tags = f"{tag} {country_tag}".strip()
+        country = _escape(_country_label(slug))
+        offset = 0
+        while offset < len(facts):
+            chunk = facts[offset:offset + CARD_FACTS_PER_MESSAGE]
+            blocks = [_fact_card_block(fact, index) for index, fact in enumerate(chunk, start=1)]
+            header = f"{tags}\n<b>{country} · сверка</b>"
+            message = header + "\n\n" + "\n\n".join(blocks)
+            if len(message) <= limit:
+                cards.append(message)
+                offset += len(chunk)
+                continue
+            if len(chunk) == 1:
+                cards.extend(split_html_telegram(message, limit=limit))
+                offset += 1
+                continue
+            # Shrink the pack until it fits, keeping HTML blocks intact.
+            fit = 1
+            for size in range(1, len(chunk)):
+                trial_blocks = [_fact_card_block(fact, index) for index, fact in enumerate(chunk[:size], start=1)]
+                trial = header + "\n\n" + "\n\n".join(trial_blocks)
+                if len(trial) <= limit:
+                    fit = size
+                else:
+                    break
+            fitted = [_fact_card_block(fact, index) for index, fact in enumerate(chunk[:fit], start=1)]
+            cards.append(header + "\n\n" + "\n\n".join(fitted))
+            offset += fit
+    return cards
+
+
+def _close_tag_for(open_tag: str) -> str:
+    name = open_tag[1:-1].strip().split()[0].lower()
+    return f"</{name}>"
+
+
+def _tag_name(tag: str) -> str:
+    inner = tag[1:-1].strip()
+    if inner.startswith("/"):
+        inner = inner[1:]
+    return inner.split()[0].lower()
+
+
+def split_html_telegram(text: str, *, limit: int = TELEGRAM_LIMIT) -> List[str]:
+    """Split HTML so a Telegram message never exceeds limit and tags stay intact."""
+    if not text:
+        return []
+    if len(text) <= limit:
+        return [text]
+    tokens: List[Tuple[str, str]] = []
+    cursor = 0
+    for match in _HTML_TAG_RE.finditer(text):
+        if match.start() > cursor:
+            tokens.append(("text", text[cursor:match.start()]))
+        tokens.append(("tag", match.group(0)))
+        cursor = match.end()
+    if cursor < len(text):
+        tokens.append(("text", text[cursor:]))
+
+    parts: List[str] = []
+    stack: List[str] = []
+    current = ""
+
+    def suffix() -> str:
+        return "".join(_close_tag_for(tag) for tag in reversed(stack))
+
+    def prefix() -> str:
+        return "".join(stack)
+
+    def flush() -> None:
+        nonlocal current
+        if current and current != prefix():
+            parts.append(current + suffix())
+        current = prefix()
+
+    for kind, value in tokens:
+        if kind == "tag":
+            closing = value.startswith("</")
+            future_suffix = len(suffix()) - (len(_close_tag_for(stack[-1])) if closing and stack else 0)
+            if not closing:
+                future_suffix += len(_close_tag_for(value))
+            if len(current) + len(value) + max(0, future_suffix) > limit:
+                flush()
+            current += value
+            if closing:
+                if stack and _tag_name(stack[-1]) == _tag_name(value):
+                    stack.pop()
+            else:
+                stack.append(value)
+            continue
+        remaining = value
+        while remaining:
+            available = limit - len(suffix()) - len(current)
+            if available <= 0:
+                flush()
+                available = limit - len(suffix()) - len(current)
+            if available <= 0:
+                # Pathological tag overhead: emit the prefix-closed chunk and continue.
+                if current:
+                    parts.append(current[:limit])
+                    current = prefix()
+                available = max(1, limit - len(suffix()) - len(current))
+            if len(remaining) <= available:
+                current += remaining
+                remaining = ""
+                break
+            chunk = remaining[:available]
+            cut = max(chunk.rfind("\n"), chunk.rfind(" "))
+            if cut >= max(1, available // 4):
+                chunk = chunk[: cut + 1]
+            current += chunk
+            remaining = remaining[len(chunk):]
+            flush()
+    if current and current != prefix():
+        parts.append(current + suffix())
+    return parts
+
+
+def format_telegram_messages(
+    report: Dict[str, Any],
+    run_url: str = "",
+    *,
+    mode: str = "planned",
+    limit: int = TELEGRAM_LIMIT,
+) -> List[str]:
+    active = _normalize_mode(mode)
+    if active == "urgent" and not _critical_urgent(report):
+        return []
+    summary = _build_summary_message(report, run_url, active)
+    messages = split_html_telegram(summary, limit=limit)
+    if _attention_counts(report):
+        messages.extend(_build_country_cards(report, active, limit))
+    return messages
 
 
 def split_telegram(text: str, *, run_url: str = "", limit: int = TELEGRAM_LIMIT) -> List[str]:
-    link = f"Прогон: {run_url}" if run_url else ""
-    if len(text) <= limit:
-        return [text]
-    parts: List[str] = []
-    current = ""
-    for line in text.split("\n"):
-        piece = line if not current else current + "\n" + line
-        if len(piece) <= limit:
-            current = piece
-            continue
-        if current:
-            parts.append(current)
-        while len(line) > limit:
-            parts.append(line[:limit])
-            line = line[limit:]
-        current = line
-    if current:
-        parts.append(current)
-    if link and not any(link in part for part in parts):
-        last = parts[-1]
-        addition = "\n" + link
-        if len(last) + len(addition) <= limit:
-            parts[-1] = last + addition
-        else:
-            room = max(0, limit - len(addition))
-            parts[-1] = last[:room].rstrip() + addition
-    return parts
+    body = text
+    link = _run_link(run_url)
+    if link and link not in body and run_url not in body:
+        body = (body + "\n" + link) if body else link
+    return split_html_telegram(body, limit=limit)
 
 
 def workflow_run_url() -> str:
@@ -1248,6 +1684,8 @@ def default_owner_chat_id() -> str:
 def telegram_note(result: Dict[str, Any]) -> str:
     if result.get("sent"):
         return f"Сообщение отправлено в Telegram, chat_id {result.get('chat_id')}, частей: {result.get('parts')}."
+    if result.get("skipped") == "no_urgent_issues":
+        return "Срочных поломок нет, сообщение в Telegram не отправлено."
     if result.get("secret"):
         return (
             f"Секрет {result['secret']} не задан. Сообщение владельцу в Telegram не отправлено. "
@@ -1257,8 +1695,19 @@ def telegram_note(result: Dict[str, Any]) -> str:
     return f"Telegram не отправлен: {result.get('error') or 'неизвестная ошибка'}."
 
 
-def deliver_telegram(report: Dict[str, Any], *, token: str, chat_id: str, run_url: str, send) -> Dict[str, Any]:
-    messages = format_telegram_messages(report, run_url)
+def deliver_telegram(
+    report: Dict[str, Any],
+    *,
+    token: str,
+    chat_id: str,
+    run_url: str,
+    send,
+    mode: str = "planned",
+) -> Dict[str, Any]:
+    active = _normalize_mode(mode)
+    messages = format_telegram_messages(report, run_url, mode=active)
+    if active == "urgent" and not messages:
+        return {"sent": False, "skipped": "no_urgent_issues", "messages": []}
     if not (token or "").strip():
         return {"sent": False, "secret": TELEGRAM_SECRET_NAME, "messages": messages}
     target = (chat_id or "").strip() or default_owner_chat_id()
@@ -1273,7 +1722,12 @@ def deliver_telegram(report: Dict[str, Any], *, token: str, chat_id: str, run_ur
 
 
 def send_telegram_message(token: str, chat_id: str, text: str) -> None:
-    payload = json.dumps({"chat_id": chat_id, "text": text, "disable_web_page_preview": True}).encode("utf-8")
+    payload = json.dumps({
+        "chat_id": chat_id,
+        "text": text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+    }).encode("utf-8")
     request = urllib.request.Request(
         f"https://api.telegram.org/bot{token}/sendMessage",
         data=payload,
@@ -1297,6 +1751,11 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--no-http", dest="check_http", action="store_false")
     parser.set_defaults(check_http=False)
     parser.add_argument("--send-telegram", action="store_true")
+    parser.add_argument(
+        "--mode",
+        default=os.environ.get("FACT_CHECK_MODE") or "planned",
+        choices=TELEGRAM_MODES,
+    )
     return parser.parse_args(argv)
 
 
@@ -1323,6 +1782,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             chat_id=os.environ.get(CHAT_SECRET_NAME) or "",
             run_url=workflow_run_url(),
             send=send_telegram_message,
+            mode=args.mode,
         )
     text = render_text(report)
     if args.send_telegram:
