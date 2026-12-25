@@ -17,7 +17,6 @@ from api.support_delivery import (
     support_chat_id,
     support_group_id,
     telegram_close_topic,
-    ticket_code,
 )
 from database.miniapp_store import _now, get_store
 from database.repositories.users import UserRepository
@@ -31,14 +30,25 @@ def _message_text(message: Message) -> str:
 
 
 def _largest_file_id(message: Message) -> Optional[str]:
+    file_id, _mime = _admin_attachment(message)
+    return file_id
+
+
+def _admin_attachment(message: Message) -> tuple:
     photos = list(message.photo or [])
-    if not photos:
-        document = message.document
-        if document and str(getattr(document, "mime_type", "") or "").startswith("image/"):
-            return str(document.file_id)
-        return None
-    best = max(photos, key=lambda item: int(getattr(item, "file_size", 0) or 0) or (int(item.width or 0) * int(item.height or 0)))
-    return str(best.file_id)
+    if photos:
+        best = max(photos, key=lambda item: int(getattr(item, "file_size", 0) or 0) or (int(item.width or 0) * int(item.height or 0)))
+        return str(best.file_id), "image/jpeg"
+    document = message.document
+    if not document:
+        return None, None
+    mime = str(getattr(document, "mime_type", "") or "").lower()
+    name = str(getattr(document, "file_name", "") or "").lower()
+    if mime.startswith("image/"):
+        return str(document.file_id), mime or "image/jpeg"
+    if mime == "application/pdf" or name.endswith(".pdf"):
+        return str(document.file_id), "application/pdf"
+    return None, None
 
 
 def group_id_reply(chat_id: int, thread_id: Optional[int] = None) -> str:
@@ -90,7 +100,7 @@ async def record_group_topic_admin_message(message: Message) -> bool:
     if not UserRepository.is_admin(user_id) or not is_support_group_topic(message):
         return False
     text = _message_text(message)
-    file_id = _largest_file_id(message)
+    file_id, mime_type = _admin_attachment(message)
     if not text and not file_id:
         return False
     recorded = await record_admin_support_reply(
@@ -99,7 +109,7 @@ async def record_group_topic_admin_message(message: Message) -> bool:
         thread_id=topic_thread_id(message),
         text=text,
         file_id=file_id,
-        mime_type="image/jpeg" if file_id else None,
+        mime_type=mime_type,
         telegram_message_id=message.message_id,
     )
     return bool(recorded)
@@ -149,7 +159,7 @@ async def record_admin_support_reply(
     if callable(labeled):
         public = await labeled(owner_id, str(ticket["id"]))
         title = str((public or {}).get("label") or (public or {}).get("title") or "")
-    notify_user_reply(owner_id, ticket["id"], title)
+    await notify_user_reply(owner_id, ticket["id"], title)
     return {"ticket": ticket, "message": saved}
 
 
@@ -241,7 +251,10 @@ async def handle_support_close(callback: CallbackQuery):
         return
     await callback.answer("Закрыто")
     if callback.message:
-        await callback.message.answer(f"✓ Обращение {ticket_code(request_id)} закрыто")
+        try:
+            await callback.message.edit_reply_markup(reply_markup=None)
+        except Exception as exc:
+            logger.warning("support close button cleanup skipped: %s", exc)
 
 
 @support_router.message(F.reply_to_message)
@@ -252,7 +265,7 @@ async def handle_reply_message(message: Message):
     if source:
         source_text = str(source.text or source.caption or "")
     text = _message_text(message)
-    file_id = _largest_file_id(message)
+    file_id, mime_type = _admin_attachment(message)
     if UserRepository.is_admin(user_id):
         decided = await record_fact_check_reply(
             admin_id=user_id,
@@ -274,7 +287,7 @@ async def handle_reply_message(message: Message):
                 thread_id=topic_thread_id(message),
                 text=text,
                 file_id=file_id,
-                mime_type="image/jpeg" if file_id else None,
+                mime_type=mime_type,
                 telegram_message_id=message.message_id,
                 reply_to_text=source_text,
             )
@@ -285,7 +298,7 @@ async def handle_reply_message(message: Message):
         text=text,
         reply_to_text=source_text,
         file_id=file_id,
-        mime_type="image/jpeg" if file_id else None,
+        mime_type=mime_type,
         telegram_message_id=message.message_id,
     )
     if recorded_user:

@@ -368,7 +368,7 @@ def test_page_loads_telegram_sdk_and_names_the_failed_step():
     root = Path(__file__).resolve().parents[1]
     html = (root / "miniapp" / "index.html").read_text(encoding="utf-8")
     sdk = html.find("https://telegram.org/js/telegram-web-app.js")
-    module = html.find('src="./js/main.js?v=20261226a"')
+    module = html.find('src="./js/main.js?v=20261226b"')
     assert 0 <= sdk < module
     assert "if (live) return;" in html
     main = (root / "miniapp" / "js" / "main.js").read_text(encoding="utf-8")
@@ -642,7 +642,7 @@ def test_support_request_roundtrip(local_store):
     status, huge = dispatch(
         "POST",
         "miniapp/support",
-        json.dumps({"text": "коротко", "pad": "x" * 3_000_000}).encode(),
+        json.dumps({"text": "коротко", "pad": "x" * 12_000_001}).encode(),
         _dev_headers(),
     )
     assert status == 413

@@ -154,36 +154,42 @@ def telegram_send_support(
     *,
     thread_id: Optional[int] = None,
     reply_markup: Optional[Mapping[str, Any]] = None,
+    send_text: bool = True,
 ) -> Dict[str, Any]:
     import httpx
 
     token = bot_token()
     result: Dict[str, Any] = {"message_id": None, "photo_message_id": None, "file_id": None, "mime_type": mime}
     try:
-        payload: Dict[str, Any] = {"chat_id": chat_id, "text": text}
-        if thread_id:
-            payload["message_thread_id"] = int(thread_id)
-        if reply_markup:
-            payload["reply_markup"] = dict(reply_markup)
-        message = httpx.post(
-            f"https://api.telegram.org/bot{token}/sendMessage",
-            json=payload,
-            timeout=20,
-        )
-        if message.status_code >= 400:
-            raise RuntimeError("forward failed")
-        body = message.json() if message.content else {}
-        sent = body.get("result") if isinstance(body, dict) else {}
-        if isinstance(sent, dict):
-            result["message_id"] = sent.get("message_id")
+        if send_text:
+            payload: Dict[str, Any] = {"chat_id": chat_id, "text": text}
+            if thread_id:
+                payload["message_thread_id"] = int(thread_id)
+            if reply_markup:
+                payload["reply_markup"] = dict(reply_markup)
+            message = httpx.post(
+                f"https://api.telegram.org/bot{token}/sendMessage",
+                json=payload,
+                timeout=20,
+            )
+            if message.status_code >= 400:
+                raise RuntimeError("forward failed")
+            body = message.json() if message.content else {}
+            sent = body.get("result") if isinstance(body, dict) else {}
+            if isinstance(sent, dict):
+                result["message_id"] = sent.get("message_id")
         if photo:
             data = {"chat_id": str(chat_id)}
             if thread_id:
                 data["message_thread_id"] = str(int(thread_id))
+            is_pdf = str(mime or "").lower() == "application/pdf"
+            method = "sendDocument" if is_pdf else "sendPhoto"
+            field = "document" if is_pdf else "photo"
+            default_name = "document.pdf" if is_pdf else "screenshot.jpg"
             posted = httpx.post(
-                f"https://api.telegram.org/bot{token}/sendPhoto",
+                f"https://api.telegram.org/bot{token}/{method}",
                 data=data,
-                files={"photo": (filename or "screenshot.jpg", photo, mime or "image/jpeg")},
+                files={field: (filename or default_name, photo, mime or ("application/pdf" if is_pdf else "image/jpeg"))},
                 timeout=20,
             )
             if posted.status_code >= 400:
@@ -192,8 +198,13 @@ def telegram_send_support(
             photo_sent = photo_body.get("result") if isinstance(photo_body, dict) else {}
             if isinstance(photo_sent, dict):
                 result["photo_message_id"] = photo_sent.get("message_id")
-                result["file_id"] = _largest_photo_id(photo_sent.get("photo"))
-                result["mime_type"] = mime or "image/jpeg"
+                if is_pdf:
+                    document = photo_sent.get("document") if isinstance(photo_sent.get("document"), dict) else {}
+                    result["file_id"] = document.get("file_id")
+                    result["mime_type"] = "application/pdf"
+                else:
+                    result["file_id"] = _largest_photo_id(photo_sent.get("photo"))
+                    result["mime_type"] = mime or "image/jpeg"
     except Exception:
         raise RuntimeError("Не удалось переслать обращение.") from None
     return result
@@ -237,7 +248,9 @@ def telegram_download_file(file_id: str) -> Tuple[bytes, str]:
     if response.status_code >= 400 or not response.content:
         raise RuntimeError("file missing")
     lower = path.lower()
-    if lower.endswith(".png"):
+    if lower.endswith(".pdf") or response.content.startswith(b"%PDF-"):
+        mime = "application/pdf"
+    elif lower.endswith(".png"):
         mime = "image/png"
     elif lower.endswith(".webp"):
         mime = "image/webp"
@@ -274,21 +287,27 @@ def forward_support(
     if not configured or not target:
         return {"forwarded": False, "reason": "unconfigured"}
     send = poster or telegram_send_support
-    photo = fields.get("screenshot_bytes_raw")
+    attachments = _support_attachments(fields)
+    first = attachments[0] if attachments else None
+    photo = first.get("bytes") if first else fields.get("screenshot_bytes_raw")
     try:
         sent = send(
             target,
             support_message(telegram_id, fields),
             photo if isinstance(photo, (bytes, bytearray)) else None,
-            fields.get("screenshot_name"),
-            fields.get("screenshot_mime"),
+            (first or {}).get("name") or fields.get("screenshot_name"),
+            (first or {}).get("mime") or fields.get("screenshot_mime"),
         )
+        extra = []
+        if poster is None and len(attachments) > 1:
+            extra = telegram_send_support_files(target, attachments[1:])
     except Exception as exc:
         logger.warning("support forward skipped: %s", exc)
         return {"forwarded": False, "reason": "failed"}
     payload = {"forwarded": True}
     if isinstance(sent, dict):
         payload.update({key: sent.get(key) for key in ("message_id", "photo_message_id", "file_id", "mime_type")})
+        payload["files"] = [sent, *extra] if attachments else []
     return payload
 
 
@@ -316,6 +335,48 @@ def telegram_edit_topic(chat_id: int, topic_id: int, title: str) -> None:
         "message_thread_id": int(topic_id),
         "name": str(title or "")[:128],
     })
+
+
+def telegram_delete_message(chat_id: int, message_id: int) -> None:
+    _telegram_json("deleteMessage", {"chat_id": int(chat_id), "message_id": int(message_id)})
+
+
+def _support_attachments(fields: Mapping[str, Any]) -> list:
+    items = fields.get("attachments")
+    if isinstance(items, list) and items:
+        return [item for item in items if isinstance(item, Mapping)]
+    raw = fields.get("screenshot_bytes_raw")
+    if isinstance(raw, (bytes, bytearray)):
+        return [{
+            "bytes": raw,
+            "name": fields.get("screenshot_name"),
+            "mime": fields.get("screenshot_mime"),
+        }]
+    return []
+
+
+def telegram_send_support_files(
+    chat_id: int,
+    attachments: list,
+    *,
+    thread_id: Optional[int] = None,
+) -> list:
+    sent_files = []
+    for item in attachments:
+        raw = item.get("bytes") or item.get("screenshot_bytes_raw")
+        if not isinstance(raw, (bytes, bytearray)):
+            continue
+        sent = telegram_send_support(
+            chat_id,
+            "",
+            raw,
+            item.get("name") or item.get("screenshot_name"),
+            item.get("mime") or item.get("screenshot_mime"),
+            thread_id=thread_id,
+            send_text=False,
+        )
+        sent_files.append(sent)
+    return sent_files
 
 
 async def ensure_user_topic(
@@ -374,16 +435,20 @@ async def deliver_ticket_card(
             if topic:
                 thread_id = int(topic.get("topic_id") or 0) or None
                 target = group
+        attachments = _support_attachments(fields)
+        first = attachments[0] if attachments else None
         sent = telegram_send_support(
             target,
             support_message(telegram_id, {**profile, "id": request_row.get("id")}),
-            fields.get("screenshot_bytes_raw") if isinstance(fields.get("screenshot_bytes_raw"), (bytes, bytearray)) else None,
-            fields.get("screenshot_name"),
-            fields.get("screenshot_mime"),
+            first.get("bytes") if first and isinstance(first.get("bytes"), (bytes, bytearray)) else None,
+            (first or {}).get("name") or fields.get("screenshot_name"),
+            (first or {}).get("mime") or fields.get("screenshot_mime"),
             thread_id=thread_id,
             reply_markup=close_keyboard(request_row.get("id")),
         )
-        return {"forwarded": True, **sent, "thread_id": thread_id, "chat_id": target}
+        extra = telegram_send_support_files(target, attachments[1:], thread_id=thread_id) if len(attachments) > 1 else []
+        files = [sent, *extra] if attachments else []
+        return {"forwarded": True, **sent, "files": files, "thread_id": thread_id, "chat_id": target}
     except Exception as exc:
         logger.warning("support forward skipped: %s", exc)
         return {"forwarded": False, "reason": "failed"}
@@ -398,6 +463,7 @@ async def deliver_user_followup(
     filename: Optional[str] = None,
     mime: Optional[str] = None,
     identity: Optional[Mapping[str, Any]] = None,
+    attachments: Optional[list] = None,
 ) -> Dict[str, Any]:
     configured = telegram_bot_token_configured()
     target = support_chat_id()
@@ -411,33 +477,65 @@ async def deliver_user_followup(
                 thread_id = int(topic.get("topic_id") or 0) or None
                 target = support_group_id()
         body = f"{ticket_code(request_row.get('id'))}\n{text}".strip()
+        files = list(attachments or [])
+        if not files and isinstance(photo, (bytes, bytearray)):
+            files = [{"bytes": photo, "name": filename, "mime": mime}]
+        first = files[0] if files else None
         sent = telegram_send_support(
             target,
-            body[:4000],
-            photo,
-            filename,
-            mime,
+            body[:4000] or ticket_code(request_row.get("id")),
+            first.get("bytes") if first and isinstance(first.get("bytes"), (bytes, bytearray)) else None,
+            (first or {}).get("name") or filename,
+            (first or {}).get("mime") or mime,
             thread_id=thread_id,
         )
-        return {"forwarded": True, **sent}
+        extra = telegram_send_support_files(target, files[1:], thread_id=thread_id) if len(files) > 1 else []
+        return {"forwarded": True, **sent, "files": [sent, *extra] if files else []}
     except Exception as exc:
         logger.warning("support followup skipped: %s", exc)
         return {"forwarded": False, "reason": "failed"}
 
 
-def notify_user_reply(telegram_id: int, request_id: Any, title: str = "") -> None:
+async def notify_user_reply(telegram_id: int, request_id: Any, title: str = "") -> None:
     if not telegram_bot_token_configured():
         return
     label = str(title or "").strip()
     text = f"💬 Ответ поддержки · {label}" if label else "💬 Ответ поддержки по обращению"
     try:
-        telegram_send_support(
+        from database.miniapp_store import get_store
+
+        store = get_store()
+        topic = await store.get_support_topic(int(telegram_id))
+        last_id = int((topic or {}).get("last_push_message_id") or 0)
+        if last_id:
+            try:
+                telegram_delete_message(int(telegram_id), last_id)
+            except Exception as exc:
+                logger.warning("support previous push delete skipped: %s", exc)
+        sent = telegram_send_support(
             int(telegram_id),
             text,
             reply_markup=open_thread_keyboard(request_id),
         )
+        message_id = sent.get("message_id") if isinstance(sent, dict) else None
+        saver = getattr(store, "save_support_push_id", None)
+        if message_id and callable(saver):
+            await saver(int(telegram_id), int(message_id))
     except Exception as exc:
         logger.warning("support user push skipped: %s", exc)
+
+
+def notify_topic_reopened(chat_id: int, request_id: Any, thread_id: Optional[int] = None) -> None:
+    if not telegram_bot_token_configured() or not chat_id:
+        return
+    try:
+        telegram_send_support(
+            int(chat_id),
+            f"🔄 Пользователь возобновил обращение {ticket_code(request_id)}",
+            thread_id=thread_id,
+        )
+    except Exception as exc:
+        logger.warning("support reopen notice skipped: %s", exc)
 
 
 def notify_topic_closed(chat_id: int, request_id: Any, thread_id: Optional[int] = None) -> None:

@@ -55,7 +55,7 @@ import { createNavHistory, noteNavHash, takeNavBack } from "../miniapp/js/shell.
 import { parseShellRoute, backTarget, readTripForm, readTripEdit, retiredAdsPath } from "../miniapp/js/shell_router.js";
 import { cleanSubId, partnerSubId, pickSubId } from "../miniapp/js/flow.js";
 import { ticketVariants } from "../miniapp/js/ticket_link.js";
-import { renderShell, shellState, formatStay, DEMO_TRIP } from "../miniapp/js/shell_screens.js";
+import { renderShell, shellState, formatStay, DEMO_TRIP, formatSupportWhen, groupSupportMessages } from "../miniapp/js/shell_screens.js";
 import { renderTransportCard } from "../miniapp/js/transport_screens.js";
 import {
   applyChecks,
@@ -246,6 +246,62 @@ const supportLightbox = renderShell(shellState({
 }));
 assert.match(supportLightbox, /ut-support-lightbox/);
 assert.match(supportLightbox, /Закрыть/);
+assert.equal(supportThread.includes("ut-nav"), false);
+assert.equal(supportThread.includes("ut-support-mark"), false);
+assert.match(supportThread, /accept="image\/\*,application\/pdf"/);
+assert.match(supportThread, /multiple/);
+const timedThread = renderShell(shellState({
+  route: parseShellRoute("#/support/11111111-1111-1111-1111-111111111111"),
+  supportThread: {
+    ticket: { id: "11111111-1111-1111-1111-111111111111", label: "Обращение #1 · 26.12.2026", status: "open" },
+    messages: [{ id: 1, sender: "user", text: "фото", has_screenshot: true, created_at: "2026-12-25T22:30:00+00:00" }],
+  },
+}));
+assert.equal(formatSupportWhen("2026-12-25T22:30:00+00:00"), "26.12.2026, 01:30");
+assert.match(timedThread, /26\.12\.2026, 01:30/);
+assert.match(timedThread, /ut-support-msg-when/);
+const albumGroups = groupSupportMessages([
+  { id: 1, sender: "admin", text: "", has_screenshot: true, mime_type: "image/jpeg", created_at: "2026-12-26T10:00:00+00:00" },
+  { id: 2, sender: "admin", text: "", has_screenshot: true, mime_type: "image/jpeg", created_at: "2026-12-26T10:00:20+00:00" },
+  { id: 3, sender: "admin", text: "", has_screenshot: true, mime_type: "image/jpeg", created_at: "2026-12-26T10:00:40+00:00" },
+]);
+assert.equal(albumGroups.length, 1);
+assert.equal(albumGroups[0].items.length, 3);
+const albumThread = renderShell(shellState({
+  route: parseShellRoute("#/support/11111111-1111-1111-1111-111111111111"),
+  supportThread: {
+    ticket: { id: "11111111-1111-1111-1111-111111111111", label: "Обращение #1 · 26.12.2026", status: "open" },
+    messages: [
+      { id: 1, sender: "admin", text: "", has_screenshot: true, mime_type: "image/jpeg", created_at: "2026-12-26T10:00:00+00:00" },
+      { id: 2, sender: "admin", text: "", has_screenshot: true, mime_type: "image/jpeg", created_at: "2026-12-26T10:00:20+00:00" },
+    ],
+  },
+}));
+assert.match(albumThread, /ut-support-album/);
+assert.match(albumThread, /is-album/);
+const pdfThread = renderShell(shellState({
+  route: parseShellRoute("#/support/11111111-1111-1111-1111-111111111111"),
+  supportThread: {
+    ticket: { id: "11111111-1111-1111-1111-111111111111", label: "Обращение #1 · 26.12.2026", status: "open" },
+    messages: [{ id: 9, sender: "admin", text: "", has_screenshot: true, mime_type: "application/pdf", created_at: "2026-12-26T10:00:00+00:00" }],
+  },
+}));
+assert.match(pdfThread, /PDF-документ · Скачать/);
+assert.match(pdfThread, /data-shell="support-pdf-download"/);
+const closedThread = renderShell(shellState({
+  route: parseShellRoute("#/support/11111111-1111-1111-1111-111111111111"),
+  supportThread: {
+    ticket: { id: "11111111-1111-1111-1111-111111111111", label: "Обращение #1 · 26.12.2026", status: "closed" },
+    messages: [{ id: 1, sender: "user", text: "готово", created_at: "2026-12-26T10:00:00+00:00" }],
+  },
+}));
+assert.match(closedThread, /Обращение закрыто/);
+assert.match(closedThread, /Возобновить обращение/);
+assert.equal(closedThread.includes("Вопрос решён"), false);
+assert.match(supportSendSource, /support-reopen/);
+assert.match(supportSendSource, /application\/pdf/);
+assert.match(supportShellSource, /disableVerticalSwipes/);
+assert.match(supportShellSource, /scrollIntoView\(\{ block: "nearest" \}\)/);
 
 const settings = renderShell(shellState({ route: parseShellRoute("#/settings") }));
 assert.match(settings, /Настройки/);
@@ -2275,14 +2331,18 @@ assert.match(htmlSource, /<style>[\s\S]*\.boot/);
 assert.match(htmlSource, /media="print" onload="this.media='all'"/);
 assert.match(htmlSource, /telegram-web-app\.js" defer/);
 assert.equal(htmlSource.includes('<script src="https://telegram.org/js/telegram-web-app.js"></script>'), false);
-assert.match(htmlSource, /styles\.css\?v=20261226a/);
-assert.match(htmlSource, /shell\.css\?v=20261226a/);
-assert.match(htmlSource, /js\/main\.js\?v=20261226a/);
+assert.match(htmlSource, /styles\.css\?v=20261226b/);
+assert.match(htmlSource, /shell\.css\?v=20261226b/);
+assert.match(htmlSource, /js\/main\.js\?v=20261226b/);
+assert.match(htmlSource, /maximum-scale=1, user-scalable=no, viewport-fit=cover/);
 assert.match(htmlSource, /theme === "new_year"/);
 assert.match(htmlSource, /dataset\.utTheme = "new_year"/);
 assert.equal(htmlSource.includes('theme === "dark"'), true);
 
 const shellCss = readFileSync(new URL("../miniapp/shell.css", import.meta.url), "utf8");
+assert.match(shellCss, /font-size: 16px/);
+assert.match(shellCss, /overscroll-behavior: none/);
+assert.match(shellCss, /ut-support-album/);
 assert.match(shellCss, /:root\[data-ut-theme="dark"\]/);
 assert.match(shellCss, /:root\[data-ut-theme="new_year"\]/);
 assert.match(shellBoot, /action === "save-trip"/);

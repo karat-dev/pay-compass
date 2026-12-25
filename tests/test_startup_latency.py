@@ -17,7 +17,7 @@ def test_index_html_paints_splash_without_blocking_fonts_or_sdk():
     assert 'telegram-web-app.js" defer' in html
     assert '<script src="https://telegram.org/js/telegram-web-app.js"></script>' not in html
     sdk = html.find("https://telegram.org/js/telegram-web-app.js")
-    module = html.find('src="./js/main.js?v=20261226a"')
+    module = html.find('src="./js/main.js?v=20261226b"')
     assert 0 <= sdk < module
 
 

@@ -85,7 +85,10 @@ MEMO_FEEDBACK_MAX_CHARS = 2000
 SUPPORT_MAX_CHARS = 2000
 SUPPORT_MAX_SCREEN_CHARS = 120
 SUPPORT_MAX_SCREENSHOT_BYTES = 2_000_000
+SUPPORT_MAX_PDF_BYTES = 3_000_000
+SUPPORT_MAX_ATTACHMENTS = 4
 SUPPORT_SCREENSHOT_MIMES = frozenset({"image/png", "image/jpeg", "image/webp"})
+SUPPORT_PDF_MIME = "application/pdf"
 
 
 def memo_feedback_row(telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
@@ -253,7 +256,8 @@ def public_support_message(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, 
         "request_id": row.get("request_id"),
         "sender": row.get("sender") or "user",
         "text": row.get("text") or "",
-        "has_screenshot": bool(row.get("telegram_file_id") or row.get("screenshot_data_url")),
+        "has_screenshot": bool(row.get("telegram_file_id") or row.get("screenshot_data_url") or row.get("mime_type")),
+        "has_attachment": bool(row.get("telegram_file_id") or row.get("screenshot_data_url") or row.get("mime_type")),
         "mime_type": row.get("mime_type") or None,
         "created_at": row.get("created_at"),
     }
@@ -632,6 +636,7 @@ class SupabaseMiniappStore:
         return rows[0] if rows else None
 
     async def save_support_topic(self, telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
+        existing = await self.get_support_topic(telegram_id)
         row = {
             "telegram_id": telegram_id,
             "group_chat_id": int(fields["group_chat_id"]),
@@ -639,7 +644,23 @@ class SupabaseMiniappStore:
             "topic_title": fields.get("topic_title") or "",
             "updated_at": _now(),
         }
+        last_push = fields.get("last_push_message_id")
+        if last_push in (None, "") and existing:
+            last_push = existing.get("last_push_message_id")
+        if last_push not in (None, ""):
+            row["last_push_message_id"] = int(last_push)
         return await self.rest.upsert("support_user_topics", row, "telegram_id")
+
+    async def save_support_push_id(self, telegram_id: int, message_id: int) -> Optional[Dict[str, Any]]:
+        existing = await self.get_support_topic(telegram_id)
+        if not existing:
+            return None
+        rows = await self.rest.update(
+            "support_user_topics",
+            {"last_push_message_id": int(message_id), "updated_at": _now()},
+            {"telegram_id": f"eq.{telegram_id}"},
+        )
+        return rows[0] if rows else existing
 
     async def add_fact_check_decision(self, fields: Dict[str, Any]) -> Dict[str, Any]:
         row = {
@@ -959,19 +980,38 @@ class FileMiniappStore:
         return None
 
     async def save_support_topic(self, telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
-        row = {
-            "telegram_id": telegram_id,
-            "group_chat_id": int(fields["group_chat_id"]),
-            "topic_id": int(fields["topic_id"]),
-            "topic_title": fields.get("topic_title") or "",
-            "created_at": fields.get("created_at") or _now(),
-            "updated_at": _now(),
-        }
         with self._lock:
             data = self._read()
+            previous = (data.get("support_topics") or {}).get(str(telegram_id)) or {}
+            last_push = fields.get("last_push_message_id")
+            if last_push in (None, ""):
+                last_push = previous.get("last_push_message_id")
+            row = {
+                "telegram_id": telegram_id,
+                "group_chat_id": int(fields["group_chat_id"]),
+                "topic_id": int(fields["topic_id"]),
+                "topic_title": fields.get("topic_title") or "",
+                "created_at": fields.get("created_at") or previous.get("created_at") or _now(),
+                "updated_at": _now(),
+            }
+            if last_push not in (None, ""):
+                row["last_push_message_id"] = int(last_push)
             data.setdefault("support_topics", {})[str(telegram_id)] = row
             self._write(data)
         return row
+
+    async def save_support_push_id(self, telegram_id: int, message_id: int) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            data = self._read()
+            topics = data.setdefault("support_topics", {})
+            row = topics.get(str(telegram_id))
+            if not isinstance(row, dict):
+                return None
+            row["last_push_message_id"] = int(message_id)
+            row["updated_at"] = _now()
+            topics[str(telegram_id)] = row
+            self._write(data)
+        return dict(row)
 
     async def add_fact_check_decision(self, fields: Dict[str, Any]) -> Dict[str, Any]:
         with self._lock:

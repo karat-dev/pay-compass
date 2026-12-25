@@ -28,7 +28,10 @@ from database.miniapp_store import (
     MEMO_FEEDBACK_MAX_CHARS,
     SUPPORT_MAX_CHARS,
     SUPPORT_MAX_SCREEN_CHARS,
+    SUPPORT_MAX_ATTACHMENTS,
+    SUPPORT_MAX_PDF_BYTES,
     SUPPORT_MAX_SCREENSHOT_BYTES,
+    SUPPORT_PDF_MIME,
     SUPPORT_SCREENSHOT_MIMES,
     StoreError,
     citizenship_value,
@@ -56,6 +59,7 @@ WRITE_ROUTES = {
     "miniapp/support",
     "miniapp/support-reply",
     "miniapp/support-close",
+    "miniapp/support-reopen",
     "miniapp/onboarding",
     "miniapp/intro",
     "miniapp/review",
@@ -64,12 +68,12 @@ WRITE_ROUTES = {
 }
 MAX_BODY = 100_000
 MEMO_FEEDBACK_MAX_BODY = 16_000
-SUPPORT_MAX_BODY = 3_000_000
-SUPPORT_REPLY_MAX_BODY = 4_000_000
+SUPPORT_MAX_BODY = 12_000_000
+SUPPORT_REPLY_MAX_BODY = 12_000_000
 RATE_LIMIT_ERROR = "Слишком много запросов. Попробуйте чуть позже."
 _retry_local = threading.local()
 _DATA_URL_RE = re.compile(
-    r"^data:(image/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=\s]+)$",
+    r"^data:(image/(?:png|jpeg|webp)|application/pdf);base64,([A-Za-z0-9+/=\s]+)$",
     re.IGNORECASE,
 )
 # Tight windows for expensive writes; remaining Mini App writes use a soft per-route cap.
@@ -77,6 +81,7 @@ _WRITE_RATE_LIMITS: Dict[str, Tuple[int, int]] = {
     "miniapp/support": (5, 600),
     "miniapp/support-reply": (20, 600),
     "miniapp/support-close": (20, 600),
+    "miniapp/support-reopen": (20, 600),
     "miniapp/support-list": (60, 60),
     "miniapp/support-thread": (60, 60),
     "miniapp/support-media": (60, 60),
@@ -245,6 +250,8 @@ def _screenshot_magic_ok(mime: str, raw: bytes) -> bool:
         return raw.startswith(b"\xff\xd8\xff")
     if mime == "image/webp":
         return len(raw) >= 12 and raw.startswith(b"RIFF") and raw[8:12] == b"WEBP"
+    if mime == SUPPORT_PDF_MIME:
+        return raw.startswith(b"%PDF-")
     return False
 
 
@@ -256,6 +263,72 @@ def _clean_screenshot_name(value: Any) -> Optional[str]:
     name = value.strip().replace("\\", "/").split("/")[-1]
     name = re.sub(r"[^\w.\- ()]+", "", name, flags=re.UNICODE)[:80]
     return name or None
+
+
+def _clean_attachment_item(item: Mapping[str, Any]) -> Dict[str, Any]:
+    data_url = item.get("data_url")
+    if data_url in (None, ""):
+        data_url = item.get("screenshot_data_url")
+    if not isinstance(data_url, str):
+        raise ValueError("Файл приложен неверно.")
+    match = _DATA_URL_RE.match(data_url.strip())
+    if not match:
+        raise ValueError("Прикрепите изображение PNG, JPEG, WebP или PDF.")
+    mime = match.group(1).lower()
+    encoded = re.sub(r"\s+", "", match.group(2))
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+    except Exception as exc:
+        raise ValueError("Файл приложен неверно.") from exc
+    if mime == SUPPORT_PDF_MIME:
+        if not raw or len(raw) > SUPPORT_MAX_PDF_BYTES:
+            raise ValueError("PDF слишком большой. Прикрепите файл до 3 МБ.")
+        if not raw.startswith(b"%PDF-"):
+            raise ValueError("Прикрепите настоящий PDF-файл.")
+        default_name = "document.pdf"
+    else:
+        if mime not in SUPPORT_SCREENSHOT_MIMES:
+            raise ValueError("Прикрепите изображение PNG, JPEG, WebP или PDF.")
+        if not raw or len(raw) > SUPPORT_MAX_SCREENSHOT_BYTES:
+            raise ValueError("Скриншот слишком большой. Прикрепите файл до 2 МБ.")
+        if not _screenshot_magic_ok(mime, raw):
+            raise ValueError("Прикрепите изображение PNG, JPEG, WebP или PDF.")
+        default_name = "screenshot"
+    name = _clean_screenshot_name(item.get("name") or item.get("screenshot_name")) or default_name
+    return {
+        "name": name,
+        "mime": mime,
+        "bytes": raw,
+        "data_url": f"data:{mime};base64,{encoded}",
+        "screenshot_name": name,
+        "screenshot_mime": mime,
+        "screenshot_bytes": len(raw),
+        "screenshot_data_url": f"data:{mime};base64,{encoded}",
+        "screenshot_bytes_raw": raw,
+    }
+
+
+def _payload_attachments(payload: Mapping[str, Any]) -> list:
+    raw_items = payload.get("attachments")
+    items: list = []
+    if raw_items not in (None, ""):
+        if not isinstance(raw_items, list):
+            raise ValueError("Файлы приложены неверно.")
+        if len(raw_items) > SUPPORT_MAX_ATTACHMENTS:
+            raise ValueError("Можно прикрепить не больше 4 файлов.")
+        for item in raw_items:
+            if not isinstance(item, Mapping):
+                raise ValueError("Файл приложен неверно.")
+            items.append(item)
+    data_url = payload.get("screenshot_data_url")
+    if data_url not in (None, "") and not items:
+        items.append({
+            "data_url": data_url,
+            "name": payload.get("screenshot_name"),
+        })
+    if len(items) > SUPPORT_MAX_ATTACHMENTS:
+        raise ValueError("Можно прикрепить не больше 4 файлов.")
+    return items
 
 
 def _clean_support(payload: Mapping[str, Any], *, allow_empty_text: bool = False) -> Dict[str, Any]:
@@ -284,34 +357,19 @@ def _clean_support(payload: Mapping[str, Any], *, allow_empty_text: bool = False
         "screenshot_bytes": None,
         "screenshot_data_url": None,
         "screenshot_bytes_raw": None,
+        "attachments": [],
     }
-    data_url = payload.get("screenshot_data_url")
-    if data_url in (None, ""):
-        if allow_empty_text and not text:
-            raise ValueError("Напишите ответ или прикрепите скриншот.")
-        return cleaned
-    if not isinstance(data_url, str):
-        raise ValueError("Скриншот приложен неверно.")
-    match = _DATA_URL_RE.match(data_url.strip())
-    if not match:
-        raise ValueError("Прикрепите изображение PNG, JPEG или WebP.")
-    mime = match.group(1).lower()
-    if mime not in SUPPORT_SCREENSHOT_MIMES:
-        raise ValueError("Прикрепите изображение PNG, JPEG или WebP.")
-    encoded = re.sub(r"\s+", "", match.group(2))
-    try:
-        raw = base64.b64decode(encoded, validate=True)
-    except Exception as exc:
-        raise ValueError("Скриншот приложен неверно.") from exc
-    if not raw or len(raw) > SUPPORT_MAX_SCREENSHOT_BYTES:
-        raise ValueError("Скриншот слишком большой. Прикрепите файл до 2 МБ.")
-    if not _screenshot_magic_ok(mime, raw):
-        raise ValueError("Прикрепите изображение PNG, JPEG или WebP.")
-    cleaned["screenshot_mime"] = mime
-    cleaned["screenshot_bytes"] = len(raw)
-    cleaned["screenshot_name"] = _clean_screenshot_name(payload.get("screenshot_name")) or "screenshot"
-    cleaned["screenshot_data_url"] = f"data:{mime};base64,{encoded}"
-    cleaned["screenshot_bytes_raw"] = raw
+    attachments = [_clean_attachment_item(item) for item in _payload_attachments(payload)]
+    cleaned["attachments"] = attachments
+    if attachments:
+        first = attachments[0]
+        cleaned["screenshot_mime"] = first["mime"]
+        cleaned["screenshot_bytes"] = first["screenshot_bytes"]
+        cleaned["screenshot_name"] = first["name"]
+        cleaned["screenshot_data_url"] = first["data_url"]
+        cleaned["screenshot_bytes_raw"] = first["bytes"]
+    elif allow_empty_text and not text:
+        raise ValueError("Напишите ответ или прикрепите файл.")
     return cleaned
 
 
@@ -500,9 +558,19 @@ async def _handle_support_read(
             raw, mime = _decode_data_url(str(ticket.get("screenshot_data_url")))
         if not raw:
             return _error(404, "Скриншот не найден.")
+        headers_out = {"X-Content-Type-Options": "nosniff"}
+        if mime == SUPPORT_PDF_MIME or raw.startswith(b"%PDF-"):
+            if not raw.startswith(b"%PDF-"):
+                return _error(404, "Скриншот не найден.")
+            headers_out["Content-Disposition"] = 'attachment; filename="document.pdf"'
+            return 200, {
+                "_binary": raw,
+                "_content_type": "application/pdf",
+                "_headers": headers_out,
+            }
         if mime not in SUPPORT_SCREENSHOT_MIMES:
             mime = "image/jpeg"
-        return 200, {"_binary": raw, "_content_type": mime}
+        return 200, {"_binary": raw, "_content_type": mime, "_headers": headers_out}
     except StoreError as exc:
         logger.warning("miniapp store: %s", exc)
         return _error(503, str(exc))
@@ -526,6 +594,7 @@ async def _handle_support_reply(
     if (row.get("status") or "open") == "closed":
         return _error(400, "Обращение уже закрыто.")
     cleaned = _clean_support(payload, allow_empty_text=True)
+    attachments = list(cleaned.get("attachments") or [])
     saved = await store.add_support_message(telegram_id, {
         "request_id": request_id,
         "sender": "user",
@@ -533,6 +602,15 @@ async def _handle_support_reply(
         "mime_type": cleaned.get("screenshot_mime"),
         "screenshot_data_url": cleaned.get("screenshot_data_url"),
     })
+    extra_saved = []
+    for item in attachments[1:]:
+        extra_saved.append(await store.add_support_message(telegram_id, {
+            "request_id": request_id,
+            "sender": "user",
+            "text": "",
+            "mime_type": item.get("mime"),
+            "screenshot_data_url": item.get("data_url"),
+        }))
     await store.update_support_request(request_id, {"status": "open", "closed_at": None})
     from api.support_delivery import deliver_user_followup
 
@@ -545,13 +623,21 @@ async def _handle_support_reply(
         cleaned.get("screenshot_name"),
         cleaned.get("screenshot_mime"),
         identity=identity,
+        attachments=attachments,
     )
-    if isinstance(delivered, dict) and delivered.get("file_id") and saved.get("id"):
-        await store.patch_support_message(saved.get("id"), {
-            "telegram_file_id": delivered.get("file_id"),
-            "mime_type": delivered.get("mime_type") or cleaned.get("screenshot_mime"),
-            "telegram_message_id": delivered.get("photo_message_id") or delivered.get("message_id"),
-        })
+    saved_rows = [saved, *extra_saved]
+    files = delivered.get("files") if isinstance(delivered, dict) else None
+    if not files and isinstance(delivered, dict) and delivered.get("file_id"):
+        files = [delivered]
+    if isinstance(files, list):
+        for index, item in enumerate(saved_rows):
+            sent = files[index] if index < len(files) and isinstance(files[index], dict) else {}
+            if item.get("id") and (sent.get("file_id") or sent.get("photo_message_id") or sent.get("message_id")):
+                await store.patch_support_message(item.get("id"), {
+                    "telegram_file_id": sent.get("file_id"),
+                    "mime_type": sent.get("mime_type") or (attachments[index].get("mime") if index < len(attachments) else cleaned.get("screenshot_mime")),
+                    "telegram_message_id": sent.get("photo_message_id") or sent.get("message_id"),
+                })
     labeled = getattr(store, "labeled_support_request", None)
     ticket = await labeled(telegram_id, request_id) if callable(labeled) else None
     if not ticket:
@@ -581,6 +667,46 @@ async def _handle_support_close(store: Any, telegram_id: int, payload: Mapping[s
     labeled = getattr(store, "labeled_support_request", None)
     ticket = await labeled(telegram_id, request_id) if callable(labeled) else None
     return 200, {"ticket": ticket or public_support_request(closed or row)}
+
+
+async def _handle_support_reopen(store: Any, telegram_id: int, payload: Mapping[str, Any]) -> tuple:
+    request_id = str(payload.get("id") or "").strip()
+    if not request_id:
+        return _error(400, "Обращение не указано.")
+    row = _owned_ticket(await store.get_support_request(request_id), telegram_id)
+    if not row:
+        return _error(404, "Обращение не найдено.")
+    from database.miniapp_store import _now, public_support_request
+    from api.support_delivery import (
+        notify_topic_reopened,
+        support_chat_id,
+        support_group_id,
+        telegram_reopen_topic,
+    )
+
+    request_id = str(row.get("id") or request_id)
+    opened = await store.update_support_request(request_id, {
+        "status": "open",
+        "closed_at": None,
+        "updated_at": _now(),
+    })
+    topic = await store.get_support_topic(telegram_id)
+    group = support_group_id()
+    thread_id = int(topic.get("topic_id") or 0) if topic and group else None
+    if group and thread_id:
+        try:
+            telegram_reopen_topic(group, thread_id)
+        except Exception as exc:
+            logger.warning("support topic reopen skipped: %s", exc)
+        notify_topic_reopened(group, request_id, thread_id)
+    elif support_chat_id():
+        notify_topic_reopened(support_chat_id(), request_id, None)
+    labeled = getattr(store, "labeled_support_request", None)
+    ticket = await labeled(telegram_id, request_id) if callable(labeled) else None
+    public = ticket or public_support_request(opened or row)
+    if public:
+        public["status"] = "open"
+    return 200, {"ticket": public}
 
 
 def _request_limit(route: str) -> int:
@@ -765,23 +891,38 @@ async def _handle(
                 delivered = await deliver_ticket_card(store, telegram_id, saved or {}, {**cleaned, **profile}, identity)
             else:
                 delivered = forward_support(telegram_id, {**cleaned, **profile, "id": (saved or {}).get("id")})
-            file_id = delivered.get("file_id") if isinstance(delivered, dict) else None
-            message_id = None
-            if isinstance(delivered, dict):
-                message_id = delivered.get("photo_message_id") or delivered.get("message_id")
-            if saved and saved.get("id") and (file_id or message_id):
-                messages = await store.list_support_messages(str(saved["id"]))
-                if messages:
-                    await store.patch_support_message(messages[0].get("id"), {
-                        "telegram_file_id": file_id,
-                        "mime_type": (delivered.get("mime_type") if isinstance(delivered, dict) else None) or cleaned.get("screenshot_mime"),
-                        "telegram_message_id": message_id,
-                    })
+            attachments = list(cleaned.get("attachments") or [])
+            extra_saved = []
+            if saved and saved.get("id"):
+                for item in attachments[1:]:
+                    extra_saved.append(await store.add_support_message(telegram_id, {
+                        "request_id": saved["id"],
+                        "sender": "user",
+                        "text": "",
+                        "mime_type": item.get("mime"),
+                        "screenshot_data_url": item.get("data_url"),
+                    }))
+            messages = await store.list_support_messages(str(saved["id"])) if saved and saved.get("id") else []
+            files = delivered.get("files") if isinstance(delivered, dict) else None
+            if not files and isinstance(delivered, dict) and (delivered.get("file_id") or delivered.get("message_id")):
+                files = [delivered]
+            if isinstance(files, list):
+                for index, message in enumerate(messages):
+                    sent = files[index] if index < len(files) and isinstance(files[index], dict) else {}
+                    if message.get("id") and (sent.get("file_id") or sent.get("photo_message_id") or sent.get("message_id")):
+                        await store.patch_support_message(message.get("id"), {
+                            "telegram_file_id": sent.get("file_id"),
+                            "mime_type": sent.get("mime_type") or (attachments[index].get("mime") if index < len(attachments) else cleaned.get("screenshot_mime")),
+                            "telegram_message_id": sent.get("photo_message_id") or sent.get("message_id"),
+                        })
+            _ = extra_saved
             return 200, {"support": saved}
         if route == "miniapp/support-reply":
             return await _handle_support_reply(store, telegram_id, payload, identity)
         if route == "miniapp/support-close":
             return await _handle_support_close(store, telegram_id, payload)
+        if route == "miniapp/support-reopen":
+            return await _handle_support_reopen(store, telegram_id, payload)
         if route == "miniapp/review":
             from database.community_service import submit_review
 

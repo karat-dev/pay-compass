@@ -279,6 +279,7 @@ export function shellState(extra = {}) {
     supportOpen: false,
     supportDraft: "",
     supportShot: null,
+    supportShots: [],
     supportBusy: false,
     supportTickets: [],
     supportThread: null,
@@ -286,6 +287,7 @@ export function shellState(extra = {}) {
     supportThreadError: "",
     supportReplyDraft: "",
     supportReplyShot: null,
+    supportReplyShots: [],
     supportReplyBusy: false,
     supportLightbox: "",
     sheet: "",
@@ -1253,6 +1255,94 @@ function renderSupportList(state) {
     </div>`;
 }
 
+export function formatSupportWhen(value) {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("ru-RU", {
+    timeZone: "Europe/Moscow",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+  const pick = (type) => (parts.find((item) => item.type === type) || {}).value || "";
+  return `${pick("day")}.${pick("month")}.${pick("year")}, ${pick("hour")}:${pick("minute")}`;
+}
+
+function supportHasAttachment(item) {
+  return Boolean(item && (item.has_screenshot || item.has_attachment || item.mime_type));
+}
+
+function supportIsPdf(item) {
+  return String(item && item.mime_type || "").toLowerCase() === "application/pdf";
+}
+
+function supportWithinTwoMinutes(left, right) {
+  const a = new Date(left).getTime();
+  const b = new Date(right).getTime();
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+  return Math.abs(b - a) <= 2 * 60 * 1000;
+}
+
+export function groupSupportMessages(messages) {
+  const groups = [];
+  for (const item of Array.isArray(messages) ? messages : []) {
+    const last = groups[groups.length - 1];
+    const prev = last && last.items[last.items.length - 1];
+    const sameSender = last && last.sender === item.sender;
+    const bothAttach = prev && supportHasAttachment(prev) && supportHasAttachment(item);
+    const noText = prev && !String(prev.text || "").trim() && !String(item.text || "").trim();
+    const closeInTime = prev && supportWithinTwoMinutes(prev.created_at, item.created_at);
+    if (sameSender && bothAttach && (noText || closeInTime) && last.items.length < 4) {
+      last.items.push(item);
+    } else {
+      groups.push({ sender: item.sender, items: [item] });
+    }
+  }
+  return groups;
+}
+
+function renderSupportAttachment(item, compact) {
+  if (!supportHasAttachment(item)) return "";
+  if (supportIsPdf(item)) {
+    return `<button type="button" class="ut-support-pdf" data-shell="support-pdf-download" data-support-media="${esc(item.id)}">📄 PDF-документ · Скачать</button>`;
+  }
+  const cls = compact ? "ut-support-msg-shot is-album" : "ut-support-msg-shot";
+  return `<img class="${cls}" data-support-media="${esc(item.id)}" data-shell="support-lightbox-open" alt="Скриншот">`;
+}
+
+function supportFileList(state, listKey, oneKey) {
+  if (Array.isArray(state[listKey]) && state[listKey].length) return state[listKey];
+  if (state[oneKey] && state[oneKey].name) return [state[oneKey]];
+  return [];
+}
+
+function renderSupportFileChips(files, removeAction) {
+  if (!files.length) {
+    return `<label class="ut-support-attach">Прикрепить файл
+      <input type="file" accept="image/*,application/pdf" multiple data-shell-field="${removeAction === "support-reply-shot-remove" ? "support-reply-shot" : "support-shot"}">
+    </label>`;
+  }
+  const chips = files.map((shot, index) => {
+    const thumb = shot.dataUrl && String(shot.type || "").startsWith("image/")
+      ? `<img class="ut-support-thumb" src="${esc(shot.dataUrl)}" alt="">`
+      : `<span class="ut-support-thumb" aria-hidden="true"></span>`;
+    return `<div class="ut-support-chip">
+      ${thumb}
+      <span class="ut-support-chip-name">${esc(shot.name)}</span>
+      <button type="button" class="ut-support-chip-x" data-shell="${esc(removeAction)}" data-index="${index}" aria-label="Убрать файл">Убрать</button>
+    </div>`;
+  }).join("");
+  const more = files.length < 4
+    ? `<label class="ut-support-attach">Добавить файл
+        <input type="file" accept="image/*,application/pdf" multiple data-shell-field="${removeAction === "support-reply-shot-remove" ? "support-reply-shot" : "support-shot"}">
+      </label>`
+    : "";
+  return `${chips}${more}`;
+}
+
 function renderSupportThread(state) {
   const ticket = state.supportThread && state.supportThread.ticket ? state.supportThread.ticket : null;
   const messages = state.supportThread && Array.isArray(state.supportThread.messages) ? state.supportThread.messages : [];
@@ -1263,29 +1353,30 @@ function renderSupportThread(state) {
   if (!ticket) {
     return `${headerBar("Обращение", true)}<p class="ut-muted ut-pad">Загружаем переписку…</p>`;
   }
-  const feed = messages.map((item) => {
-    const mine = item.sender === "user";
+  const feed = groupSupportMessages(messages).map((group) => {
+    const mine = group.sender === "user";
     const who = mine ? "Вы" : "Поддержка";
-    const shot = item.has_screenshot
-      ? `<img class="ut-support-msg-shot" data-support-media="${esc(item.id)}" data-shell="support-lightbox-open" alt="Скриншот">`
-      : "";
+    const last = group.items[group.items.length - 1] || {};
+    const when = formatSupportWhen(last.created_at);
+    const texts = group.items.map((item) => item.text).filter((text) => String(text || "").trim());
+    const album = group.items.length > 1;
+    const shots = group.items.map((item) => renderSupportAttachment(item, album && !supportIsPdf(item))).join("");
+    const shotWrap = album && shots
+      ? `<div class="ut-support-album">${shots}</div>`
+      : shots;
     return `<article class="ut-support-msg${mine ? " is-mine" : ""}">
-      <p class="ut-support-msg-who">${esc(who)}</p>
-      ${item.text ? `<p class="ut-support-msg-text">${esc(item.text)}</p>` : ""}
-      ${shot}
+      <p class="ut-support-msg-who">${esc(who)}${when ? ` <span class="ut-support-msg-when">${esc(when)}</span>` : ""}</p>
+      ${texts.map((text) => `<p class="ut-support-msg-text">${esc(text)}</p>`).join("")}
+      ${shotWrap}
     </article>`;
   }).join("");
   const closed = ticket.status === "closed";
   const draft = typeof state.supportReplyDraft === "string" ? state.supportReplyDraft : "";
-  const shot = state.supportReplyShot;
-  const attach = shot && shot.name
-    ? `<div class="ut-support-chip"><span class="ut-support-chip-name">${esc(shot.name)}</span>
-        <button type="button" class="ut-support-chip-x" data-shell="support-reply-shot-remove">Убрать</button></div>`
-    : `<label class="ut-support-attach">Прикрепить скриншот
-        <input type="file" accept="image/png,image/jpeg,image/webp" data-shell-field="support-reply-shot">
-      </label>`;
+  const files = supportFileList(state, "supportReplyShots", "supportReplyShot");
+  const attach = renderSupportFileChips(files, "support-reply-shot-remove");
   const composer = closed
-    ? `<p class="ut-note">Обращение закрыто.</p>`
+    ? `<p class="ut-note">Обращение закрыто.</p>
+      <button type="button" class="ut-sheet-ok" data-shell="support-reopen">Возобновить обращение</button>`
     : `<label class="ut-lab" for="ut-support-reply">Ответ</label>
       <textarea id="ut-support-reply" class="ut-field ut-support-text" maxlength="2000" rows="3" data-shell-field="support-reply" placeholder="Напишите ответ">${esc(draft)}</textarea>
       ${attach}
@@ -1750,24 +1841,12 @@ function renderNav(state) {
 
 function renderSupport(state) {
   if (state.supportOpen || state.sheet) return "";
+  if (state.route && state.route.name === "support-thread") return "";
   return `<button type="button" class="ut-support" data-shell="support" aria-label="Поддержка"><span class="ut-support-mark">?</span></button>`;
 }
 
 function renderSupportShot(state) {
-  const shot = state.supportShot;
-  if (!shot || !shot.name) {
-    return `<label class="ut-support-attach">Прикрепить скриншот
-      <input type="file" accept="image/png,image/jpeg,image/webp" data-shell-field="support-shot">
-    </label>`;
-  }
-  const thumb = shot.dataUrl
-    ? `<img class="ut-support-thumb" src="${esc(shot.dataUrl)}" alt="">`
-    : `<span class="ut-support-thumb" aria-hidden="true"></span>`;
-  return `<div class="ut-support-chip">
-    ${thumb}
-    <span class="ut-support-chip-name">${esc(shot.name)}</span>
-    <button type="button" class="ut-support-chip-x" data-shell="support-shot-remove" aria-label="Убрать скриншот">Убрать</button>
-  </div>`;
+  return renderSupportFileChips(supportFileList(state, "supportShots", "supportShot"), "support-shot-remove");
 }
 
 function renderToast(state) {
@@ -1884,6 +1963,6 @@ export function renderShell(state) {
     ${stories}
     ${renderSheet(state)}
     ${covered ? "" : renderSupportLightbox(state)}
-    ${covered ? "" : renderNav(state)}
+    ${covered || (state.route && state.route.name === "support-thread") ? "" : renderNav(state)}
   </div>`;
 }

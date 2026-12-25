@@ -53,6 +53,15 @@ def _request(url, *, method="GET", data=None, headers=None):
 
 def test_memo_is_a_miniapp_write_route():
     assert "miniapp/memo" in WRITE_ROUTES
+    assert "miniapp/support-reopen" in WRITE_ROUTES
+
+
+def test_support_body_limit_covers_four_attachments():
+    from api.index import LARGE_BODY_LIMIT, _miniapp_body_limit
+
+    assert LARGE_BODY_LIMIT >= 10 * 1024 * 1024
+    assert _miniapp_body_limit("miniapp/support") >= 10 * 1024 * 1024
+    assert _miniapp_body_limit("miniapp/support-reply") >= 10 * 1024 * 1024
 
 
 def test_post_memo_reaches_miniapp_router_without_init_data(monkeypatch):
@@ -309,6 +318,62 @@ def test_support_write_rate_limit_returns_429(monkeypatch, tmp_path):
         assert last_payload == {"error": "Слишком много запросов. Попробуйте чуть позже."}
         retry_after = last_headers.get("Retry-After") or last_headers.get("retry-after")
         assert retry_after and int(retry_after) >= 1
+    finally:
+        server.shutdown()
+        server.server_close()
+        set_store(None)
+        reset_write_rate_limits()
+
+
+def test_support_pdf_media_headers(monkeypatch, tmp_path):
+    import base64
+
+    from database.miniapp_store import FileMiniappStore, set_store
+
+    monkeypatch.setattr(settings, "MINIAPP_DEV_AUTH", True)
+    set_store(FileMiniappStore(tmp_path / "store.json"))
+    reset_write_rate_limits()
+    pdf = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
+    server, base = _serve()
+    try:
+        status, _, body = _request(
+            base + "/api/miniapp/support",
+            method="POST",
+            data=json.dumps({
+                "text": "pdf файл",
+                "attachments": [{
+                    "data_url": "data:application/pdf;base64," + base64.b64encode(pdf).decode("ascii"),
+                    "name": "doc.pdf",
+                }],
+            }).encode(),
+            headers={
+                "Content-Type": "application/json",
+                "X-Telegram-Init-Data": "dev:1001",
+            },
+        )
+        assert status == 200, body
+        ticket_id = json.loads(body.decode("utf-8"))["support"]["id"]
+        thread_status, _, thread_body = _request(
+            base + f"/api/miniapp/support-thread?id={ticket_id}",
+            headers={"X-Telegram-Init-Data": "dev:1001"},
+        )
+        assert thread_status == 200
+        message_id = json.loads(thread_body.decode("utf-8"))["messages"][0]["id"]
+        media_status, headers, media = _request(
+            base + f"/api/miniapp/support-media?message_id={message_id}",
+            headers={"X-Telegram-Init-Data": "dev:1001"},
+        )
+        assert media_status == 200
+        assert media.startswith(b"%PDF-")
+        content_type = headers.get("Content-Type") or headers.get("Content-type")
+        assert content_type == "application/pdf"
+        disposition = headers.get("Content-Disposition") or headers.get("Content-disposition")
+        assert disposition == 'attachment; filename="document.pdf"'
+        nosniff = headers.get("X-Content-Type-Options") or headers.get("X-Content-Type-Options".lower())
+        assert (headers.get("X-Content-Type-Options") or headers.get("x-content-type-options")) == "nosniff"
+        cache = headers.get("Cache-Control") or headers.get("Cache-control")
+        assert cache == "private, max-age=3600"
+        _ = nosniff
     finally:
         server.shutdown()
         server.server_close()

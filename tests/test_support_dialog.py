@@ -104,7 +104,10 @@ def test_admin_topic_reply_writes_history_and_pushes_user(tmp_path, monkeypatch)
 
     from bot.handlers import support as support_handlers
 
-    monkeypatch.setattr(support_handlers, "notify_user_reply", lambda telegram_id, request_id, title="": pushes.append((telegram_id, request_id, title)))
+    async def fake_notify(telegram_id, request_id, title=""):
+        pushes.append((telegram_id, request_id, title))
+
+    monkeypatch.setattr(support_handlers, "notify_user_reply", fake_notify)
     status, saved = dispatch("POST", "miniapp/support", json.dumps({
         "text": "нужна помощь",
         "screen": "/pay",
@@ -306,7 +309,10 @@ def test_admin_topic_service_reply_records_text_and_photo(tmp_path, monkeypatch)
     monkeypatch.setattr(settings, "SUPPORT_GROUP_ID", -100123)
     from bot.handlers import support as support_handlers
 
-    monkeypatch.setattr(support_handlers, "notify_user_reply", lambda *_args, **_kwargs: None)
+    async def _noop_notify(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(support_handlers, "notify_user_reply", _noop_notify)
     status, saved = dispatch("POST", "miniapp/support", json.dumps({
         "text": "нужна помощь",
         "screen": "/pay",
@@ -569,4 +575,245 @@ def test_topic_rename_failure_does_not_block_delivery(tmp_path, monkeypatch):
     assert sent
     assert "Пользователь: Анна (@anna_pay) · ID 1001" in sent[0]
     assert store.raw_support_topics()["1001"]["topic_title"] == "Пользователь · ID 1001"
+    set_store(None)
+
+
+PDF_BYTES = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
+
+
+def _pdf_data_url(raw=None):
+    import base64
+
+    return "data:application/pdf;base64," + base64.b64encode(raw or PDF_BYTES).decode("ascii")
+
+
+def test_last_push_migration_is_idempotent():
+    root = Path(__file__).resolve().parents[1]
+    migration = (root / "supabase" / "migrations" / "20261226_support_last_push_message_id.sql").read_text(encoding="utf-8")
+    mirror = (root / "database" / "migrations" / "019_support_last_push_message_id.sql").read_text(encoding="utf-8")
+    for text in (migration, mirror):
+        assert "ADD COLUMN IF NOT EXISTS last_push_message_id BIGINT" in text
+        assert "CREATE TABLE" not in text
+
+
+def test_admin_close_sends_one_topic_notice(tmp_path, monkeypatch):
+    from api import support_delivery
+    from bot.handlers.support import handle_support_close
+
+    store = _store(tmp_path, monkeypatch)
+    monkeypatch.setattr(settings, "ADMIN_TELEGRAM_ID", 424242)
+    monkeypatch.setattr(settings, "SUPPORT_GROUP_ID", -100123)
+    notices = []
+
+    def fake_closed(chat_id, request_id, thread_id=None):
+        notices.append((chat_id, request_id, thread_id))
+
+    monkeypatch.setattr(support_delivery, "notify_topic_closed", fake_closed)
+    monkeypatch.setattr("bot.handlers.support.notify_topic_closed", fake_closed)
+    monkeypatch.setattr(support_delivery, "telegram_close_topic", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr("bot.handlers.support.telegram_close_topic", lambda *_args, **_kwargs: None)
+    status, saved = dispatch("POST", "miniapp/support", json.dumps({
+        "text": "закройте пожалуйста",
+    }).encode(), _headers())
+    assert status == 200, saved
+    ticket_id = saved["support"]["id"]
+    asyncio.run(store.save_support_topic(1001, {
+        "group_chat_id": -100123,
+        "topic_id": 77,
+        "topic_title": "Пользователь · ID 1001",
+    }))
+
+    answers = []
+    edits = []
+
+    class User:
+        id = 424242
+
+    class Msg:
+        async def answer(self, text, **_kwargs):
+            answers.append(text)
+
+        async def edit_reply_markup(self, reply_markup=None):
+            edits.append(reply_markup)
+
+    class Callback:
+        from_user = User()
+        data = f"support_close:{ticket_id}"
+        message = Msg()
+
+        async def answer(self, *_args, **_kwargs):
+            return None
+
+    asyncio.run(handle_support_close(Callback()))
+    assert len(notices) == 1
+    assert answers == []
+    assert edits == [None]
+    assert store.raw_support()[-1]["status"] == "closed"
+    set_store(None)
+
+
+def test_support_reopen_roundtrip_and_idor(tmp_path, monkeypatch):
+    from api import support_delivery
+
+    store = _store(tmp_path, monkeypatch)
+    notices = []
+    reopened = []
+
+    monkeypatch.setattr(settings, "SUPPORT_GROUP_ID", -100123)
+    monkeypatch.setattr(support_delivery, "telegram_bot_token_configured", lambda: True)
+    monkeypatch.setattr(support_delivery, "telegram_reopen_topic", lambda chat_id, topic_id: reopened.append((chat_id, topic_id)))
+    monkeypatch.setattr(support_delivery, "notify_topic_reopened", lambda chat_id, request_id, thread_id=None: notices.append((chat_id, request_id, thread_id)))
+    status, saved = dispatch("POST", "miniapp/support", json.dumps({
+        "text": "нужна помощь",
+    }).encode(), _headers())
+    assert status == 200, saved
+    ticket_id = saved["support"]["id"]
+    asyncio.run(store.save_support_topic(1001, {
+        "group_chat_id": -100123,
+        "topic_id": 77,
+        "topic_title": "Пользователь · ID 1001",
+    }))
+    close_status, closed = dispatch("POST", "miniapp/support-close", json.dumps({
+        "id": ticket_id,
+    }).encode(), _headers())
+    assert close_status == 200, closed
+    stolen = dispatch("POST", "miniapp/support-reopen", json.dumps({
+        "id": ticket_id,
+    }).encode(), _headers(1002))
+    assert stolen[0] == 404
+    reopen_status, opened = dispatch("POST", "miniapp/support-reopen", json.dumps({
+        "id": ticket_id,
+    }).encode(), _headers())
+    assert reopen_status == 200, opened
+    assert opened["ticket"]["status"] == "open"
+    assert store.raw_support()[-1]["status"] == "open"
+    assert store.raw_support()[-1].get("closed_at") in (None, "")
+    assert reopened == [(-100123, 77)]
+    assert notices and notices[0][2] == 77
+    reply_status, reply = dispatch("POST", "miniapp/support-reply", json.dumps({
+        "id": ticket_id,
+        "text": "ещё вопрос",
+    }).encode(), _headers())
+    assert reply_status == 200, reply
+    set_store(None)
+
+
+def test_support_accepts_four_files_and_rejects_fake_pdf(tmp_path, monkeypatch):
+    store = _store(tmp_path, monkeypatch)
+    png = _png_data_url()
+    status, saved = dispatch("POST", "miniapp/support", json.dumps({
+        "text": "четыре файла",
+        "attachments": [
+            {"data_url": png, "name": "a.png"},
+            {"data_url": png, "name": "b.png"},
+            {"data_url": png, "name": "c.png"},
+            {"data_url": _pdf_data_url(), "name": "doc.pdf"},
+        ],
+    }).encode(), _headers())
+    assert status == 200, saved
+    messages = store.raw_support_messages()
+    assert len(messages) == 4
+    assert messages[-1]["mime_type"] == "application/pdf"
+    too_many = dispatch("POST", "miniapp/support", json.dumps({
+        "text": "пять файлов",
+        "attachments": [{"data_url": png, "name": f"{index}.png"} for index in range(5)],
+    }).encode(), _headers())
+    assert too_many[0] == 400
+    fake = dispatch("POST", "miniapp/support", json.dumps({
+        "text": "фейковый pdf",
+        "attachments": [{"data_url": _pdf_data_url(b"not-a-pdf"), "name": "fake.pdf"}],
+    }).encode(), _headers())
+    assert fake[0] == 400
+    ticket_id = saved["support"]["id"]
+    thread = dispatch("GET", "miniapp/support-thread", b"", _headers(), {"id": ticket_id})
+    pdf_id = thread[1]["messages"][-1]["id"]
+    media = dispatch("GET", "miniapp/support-media", b"", _headers(), {"message_id": str(pdf_id)})
+    assert media[0] == 200
+    assert media[1]["_content_type"] == "application/pdf"
+    assert media[1]["_binary"].startswith(b"%PDF-")
+    assert media[1]["_headers"]["Content-Disposition"] == 'attachment; filename="document.pdf"'
+    assert media[1]["_headers"]["X-Content-Type-Options"] == "nosniff"
+    set_store(None)
+
+
+def test_admin_pdf_document_is_saved(tmp_path, monkeypatch):
+    from bot.handlers.support import record_group_topic_admin_message
+
+    store = _store(tmp_path, monkeypatch)
+    monkeypatch.setattr(settings, "ADMIN_TELEGRAM_ID", 424242)
+    monkeypatch.setattr(settings, "SUPPORT_GROUP_ID", -100123)
+    from bot.handlers import support as support_handlers
+
+    async def _noop_notify(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(support_handlers, "notify_user_reply", _noop_notify)
+    status, saved = dispatch("POST", "miniapp/support", json.dumps({
+        "text": "нужен pdf",
+    }).encode(), _headers())
+    assert status == 200, saved
+    asyncio.run(store.save_support_topic(1001, {
+        "group_chat_id": -100123,
+        "topic_id": 77,
+        "topic_title": "Пользователь · ID 1001",
+    }))
+
+    class User:
+        id = 424242
+
+    class Chat:
+        id = -100123
+        type = "supergroup"
+
+    class Document:
+        file_id = "admin-pdf"
+        mime_type = "application/pdf"
+        file_name = "scan.pdf"
+
+    class Msg:
+        from_user = User()
+        chat = Chat()
+        text = None
+        caption = None
+        photo = []
+        document = Document()
+        reply_to_message = None
+        message_thread_id = 77
+        is_topic_message = True
+        message_id = 91
+
+    assert asyncio.run(record_group_topic_admin_message(Msg()))
+    last = [row for row in store.raw_support_messages() if row.get("sender") == "admin"][-1]
+    assert last["telegram_file_id"] == "admin-pdf"
+    assert last["mime_type"] == "application/pdf"
+    set_store(None)
+
+
+def test_notify_user_reply_replaces_previous_push(tmp_path, monkeypatch):
+    from api import support_delivery
+
+    store = _store(tmp_path, monkeypatch)
+    asyncio.run(store.save_support_topic(1001, {
+        "group_chat_id": -100123,
+        "topic_id": 77,
+        "topic_title": "Пользователь · ID 1001",
+        "last_push_message_id": 15,
+    }))
+    deleted = []
+    sent = []
+
+    def fake_delete(chat_id, message_id):
+        deleted.append((chat_id, message_id))
+
+    def fake_send(chat_id, text, photo=None, filename=None, mime=None, **kwargs):
+        sent.append({"chat_id": chat_id, "text": text, "markup": kwargs.get("reply_markup")})
+        return {"message_id": 88}
+
+    monkeypatch.setattr(support_delivery, "telegram_bot_token_configured", lambda: True)
+    monkeypatch.setattr(support_delivery, "telegram_delete_message", fake_delete)
+    monkeypatch.setattr(support_delivery, "telegram_send_support", fake_send)
+    asyncio.run(support_delivery.notify_user_reply(1001, "ticket-1", "Обращение #1 · 26.12.2026"))
+    assert deleted == [(1001, 15)]
+    assert sent and sent[0]["chat_id"] == 1001
+    assert store.raw_support_topics()["1001"]["last_push_message_id"] == 88
     set_store(None)
