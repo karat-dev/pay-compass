@@ -396,28 +396,109 @@ def test_telegram_skip_names_the_secret_and_does_not_send(monkeypatch):
     assert delivered["chat_id"] == "424242"
     assert sent_to["chat"] == "424242"
     assert "secret-token" not in report.telegram_note(delivered)
+    assert '"parse_mode": "HTML"' in (ROOT / "scripts" / "fact_check_report.py").read_text(encoding="utf-8")
+    assert '"disable_web_page_preview": True' in (ROOT / "scripts" / "fact_check_report.py").read_text(encoding="utf-8")
+
+
+def _assert_html_tags_intact(text: str) -> None:
+    stack = []
+    cursor = 0
+    for match in report._HTML_TAG_RE.finditer(text):
+        cursor = match.end()
+        tag = match.group(0)
+        name = report._tag_name(tag)
+        if tag.startswith("</"):
+            assert stack and stack[-1] == name, text
+            stack.pop()
+        else:
+            stack.append(name)
+    assert stack == [], text
+    assert "<" not in text[cursor:]
+
+
+def _assert_no_bare_urls(text: str) -> None:
+    stripped = report._HTML_TAG_RE.sub("", text)
+    assert "http://" not in stripped
+    assert "https://" not in stripped
+
+
+def _quiet_report(**overrides):
+    payload = {
+        "as_of": "2026-10-18",
+        "scope_label": "все страны",
+        "summary": {
+            "checked": 6,
+            "confirmed": 6,
+            "not_confirmed": 0,
+            "stale": 0,
+            "could_not_check": 0,
+            "needs_owner_decision": 0,
+            "needs_owner_manual_check": 0,
+            "gaps": 0,
+            "unknown_zone": 0,
+            "no_public_source": 0,
+            "green_prompts": 0,
+            "at_risk": 0,
+            "refresh_search": 0,
+        },
+        "auto_check": {"product": 0, "logic": 0, "dates": [{"date": "2026-10-19", "count": 6}]},
+        "facts": [
+            {
+                "fact_id": f"{slug}/ok",
+                "country": slug,
+                "category": "cash",
+                "text": "Свежий факт",
+                "status": "ok",
+                "suggested_action": None,
+                "at_risk": False,
+                "owner_question_reason": None,
+                "reason": "Зона сходится с формулой на дату отчёта.",
+                "source_urls": [],
+                "public_source_url": None,
+            }
+            for slug in report.COUNTRY_ORDER
+        ],
+        "transfers": {
+            "title": "Трансферы и маршруты",
+            "zones": [
+                {"zone": "green", "title": "зелёная зона", "count": 2},
+                {"zone": "yellow", "title": "жёлтая зона", "count": 1},
+                {"zone": "red", "title": "красная зона", "count": 0},
+                {"zone": "black", "title": "чёрная зона", "count": 0},
+            ],
+            "at_risk": 0,
+            "stale": 0,
+            "gaps": 0,
+            "at_risk_rows": [],
+            "stale_rows": [],
+            "gap_rows": [],
+            "auto_check": {"product": 0, "logic": 0, "dates": [{"date": "2026-11-10", "count": 3}]},
+        },
+    }
+    payload.update(overrides)
+    return payload
 
 
 def test_telegram_message_has_counts_and_stays_within_limit():
     built = _bundle_report()
     messages = report.format_telegram_messages(built, "https://github.com/karat-dev/pay-compass/actions/runs/1")
-    assert len(messages) == 1
+    assert messages
     text = messages[0]
     assert len(text) <= 4096
-    for line in (
-        "Проверено:",
-        "Сошлось:",
-        "Не сошлось:",
-        "Не смогли проверить:",
-        "Нужно решение владельца:",
-        "actions/runs/1",
-    ):
-        assert line in text
+    assert text.startswith("#сверка\n")
+    assert "<b>Проверка фактов «Умный туризм» · 18.10.2026</b>" in text
+    assert "Нужно решение владельца:" not in text
+    assert "По причинам" not in text
+    assert "Нужен твой ответ:" not in text
+    assert "Полный прогон" in text
+    assert "actions/runs/1" in text
+    assert all(len(part) <= 4096 for part in messages)
     huge = "строка\n" * 2000
     parts = report.split_telegram(huge, run_url="https://example.test/run/99", limit=500)
     assert parts
     assert all(len(part) <= 500 for part in parts)
     assert any("https://example.test/run/99" in part for part in parts)
+    assert any("Полный прогон" in part for part in parts)
 
 
 def test_blank_scope_means_the_whole_guide(monkeypatch):
@@ -426,6 +507,7 @@ def test_blank_scope_means_the_whole_guide(monkeypatch):
     args = report.parse_args([])
     assert args.scope == "all"
     assert args.country == ""
+    assert args.mode == "planned"
 
 
 def test_transfer_section_counts_live_zones_risk_stale_and_gaps():
@@ -464,10 +546,11 @@ def test_transfer_section_counts_live_zones_risk_stale_and_gaps():
     assert text.index(block["title"]) < text.index("Не сошлось с формулой")
     messages = report.format_telegram_messages(built, "https://github.com/karat-dev/pay-compass/actions/runs/1")
     telegram = "\n".join(messages)
-    assert block["title"] in telegram
-    assert f"{block['at_risk_label']}: {block['at_risk']}" in telegram
-    assert f"{block['stale_label']}: {block['stale']}" in telegram
-    assert f"{block['gap_label']}: {block['gaps']}" in telegram
+    assert "устарело" in telegram
+    if block["at_risk"]:
+        assert "скоро съедут" in telegram
+    if any(item["zone"] in ("red", "black") and item["count"] for item in block["zones"]):
+        assert "красная или чёрная зона маршрутов" in telegram
     assert all(len(part) <= 4096 for part in messages)
     georgia = _bundle_report(scope="country", country="georgia")
     assert georgia["transfers"]["gaps"] == 0
@@ -655,10 +738,12 @@ def test_next_auto_check_uses_config_schedules_and_names_owner_questions():
     assert block["owner_label"] in text
     messages = report.format_telegram_messages(built, "https://github.com/karat-dev/pay-compass/actions/runs/1")
     telegram = "\n".join(messages)
-    assert telegram.count(labels["summary_label"]) == 2
-    assert built["auto_check"]["owner_label"] in telegram
-    assert block["owner_label"] in telegram
-    assert "2026-11-10:" in telegram
+    assert "Следующая автопроверка:" in telegram
+    assert "19.10.2026" in telegram
+    assert "Бэклог ручной сверки:" in telegram
+    assert built["auto_check"]["owner_label"] not in telegram
+    assert block["owner_label"] not in telegram
+    assert "По причинам" not in telegram
     assert all(len(part) <= 4096 for part in messages)
     script = (ROOT / "scripts" / "fact_check_report.py").read_text(encoding="utf-8")
     for needle in ("day_of_month",):
@@ -677,7 +762,7 @@ def test_workflow_schedule_and_push_stay_read_only():
     assert "database/data/countries.json" in text
     assert "database/data/route_model/measurements.json" in text
     assert "config/trust_config.json" in text
-    assert "Трансферы и маршруты" in text
+    assert "format_telegram_messages" in text
     assert "inputs.scope || 'all'" in text
     assert "contents: read" in text
     assert "contents: write" not in text
@@ -688,3 +773,132 @@ def test_workflow_schedule_and_push_stay_read_only():
     assert "MINIAPP_DEV_AUTH" not in script
     assert "--http" in text
     assert "--send-telegram" in text
+    assert "FACT_CHECK_MODE" in text
+    assert "--mode" in text
+    assert "planned" in text
+
+
+def test_telegram_html_escapes_user_text_and_hides_bare_urls():
+    report_payload = _quiet_report()
+    report_payload["summary"]["stale"] = 1
+    report_payload["facts"][0].update({
+        "status": "stale",
+        "text": "Карта <банка> & кошелёк > лимита https://example.test/very/long/source/path",
+        "reason": "Нужна сверка <сейчас> & позже",
+        "public_source_url": "https://example.test/official?x=1&y=2",
+        "source_urls": ["https://example.test/official?x=1&y=2"],
+        "suggested_action": "fix_link",
+    })
+    messages = report.format_telegram_messages(
+        report_payload,
+        "https://github.com/karat-dev/pay-compass/actions/runs/77",
+    )
+    joined = "\n".join(messages)
+    assert "&lt;банка&gt;" in joined
+    assert "&amp;" in joined
+    assert "&gt;" in joined
+    assert "<банка>" not in joined
+    assert "<blockquote expandable>" in joined
+    assert "#сверка" in joined
+    assert "#китай" in joined
+    _assert_no_bare_urls(joined)
+    for part in messages:
+        assert len(part) <= 4096
+        _assert_html_tags_intact(part)
+        assert "<blockquote expandable>" not in part or "</blockquote>" in part
+
+
+def test_telegram_compact_status_when_nothing_is_urgent():
+    messages = report.format_telegram_messages(
+        _quiet_report(),
+        "https://github.com/karat-dev/pay-compass/actions/runs/3",
+    )
+    assert len(messages) == 1
+    text = messages[0]
+    lines = [line for line in text.split("\n") if line]
+    assert lines[0] == "#сверка"
+    assert "🟢 <b>Всё свежо, срочных действий нет.</b>" in text
+    assert "Следующая автопроверка: 19.10.2026" in text
+    assert '<a href="https://github.com/karat-dev/pay-compass/actions/runs/3">Полный прогон</a>' in text
+    assert "Срочно проверить" not in text
+    assert "По странам" not in text
+    assert "устарело 0" not in text
+    status = [
+        "🟢 <b>Всё свежо, срочных действий нет.</b>",
+        "Следующая автопроверка: 19.10.2026",
+        '<a href="https://github.com/karat-dev/pay-compass/actions/runs/3">Полный прогон</a>',
+    ]
+    assert status == lines[-3:]
+    _assert_no_bare_urls(text)
+    _assert_html_tags_intact(text)
+
+
+def test_urgent_mode_is_silent_without_critical_breaks():
+    quiet = _quiet_report()
+    quiet["summary"]["stale"] = 1
+    quiet["facts"][0]["status"] = "stale"
+    quiet["facts"][0]["text"] = "Только устарело, без поломки ссылки"
+    planned = report.format_telegram_messages(quiet, mode="planned")
+    assert planned
+    assert planned[0].startswith("#сверка\n")
+    assert report.format_telegram_messages(quiet, mode="urgent") == []
+
+    sent = []
+
+    def capture(_token, _chat, text):
+        sent.append(text)
+
+    skipped = report.deliver_telegram(
+        quiet,
+        token="secret-token",
+        chat_id="1",
+        run_url="",
+        send=capture,
+        mode="urgent",
+    )
+    assert skipped == {"sent": False, "skipped": "no_urgent_issues", "messages": []}
+    assert sent == []
+    assert "не отправлено" in report.telegram_note(skipped)
+
+    broken = _quiet_report()
+    broken["facts"][0]["suggested_action"] = "fix_link"
+    urgent = report.format_telegram_messages(broken, mode="urgent")
+    assert urgent
+    assert urgent[0].startswith("#срочно\n")
+    assert any("#срочно #китай" in part for part in urgent)
+
+
+def test_telegram_html_split_keeps_tags_whole():
+    inner = "факт " * 80
+    html_text = (
+        "#сверка\n<b>Заголовок</b>\n"
+        f'<blockquote expandable>{inner}<a href="https://example.test/source">источник</a></blockquote>'
+    )
+    parts = report.split_html_telegram(html_text, limit=180)
+    assert len(parts) > 1
+    assert all(len(part) <= 180 for part in parts)
+    for part in parts:
+        _assert_html_tags_intact(part)
+        assert "<blockquot" not in part.replace("<blockquote expandable>", "").replace("</blockquote>", "")
+        assert 'href="https://example.test/source"' in part or "источник" not in part or "<a " in part
+    rebuilt = "".join(parts)
+    assert "источник" in rebuilt
+    assert "<blockquote expandable>" in rebuilt
+
+
+def test_support_admin_message_starts_with_hashtag_and_stays_plain():
+    from api.support_delivery import support_message, telegram_send_support
+
+    text = support_message(4242, {"screen": "/trip", "body": "Нужна помощь <сейчас> & сразу"})
+    assert text.split("\n", 1)[0] == "#поддержка"
+    assert "Нужна помощь <сейчас> & сразу" in text
+    source = (ROOT / "api" / "support_delivery.py").read_text(encoding="utf-8")
+    assert "parse_mode" not in source
+    assert "telegram_send_support" in source
+    assert telegram_send_support.__name__ == "telegram_send_support"
+
+
+def test_mode_can_come_from_cli_or_env(monkeypatch):
+    monkeypatch.setenv("FACT_CHECK_MODE", "urgent")
+    assert report.parse_args([]).mode == "urgent"
+    assert report.parse_args(["--mode", "planned"]).mode == "planned"

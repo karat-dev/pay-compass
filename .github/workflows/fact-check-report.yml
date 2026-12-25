@@ -16,6 +16,14 @@ on:
         required: false
         type: string
         default: ""
+      mode:
+        description: Режим Telegram — planned (еженедельная сверка) или urgent (только критичные поломки)
+        required: false
+        type: choice
+        options:
+          - planned
+          - urgent
+        default: planned
   schedule:
     # Monday 09:07 Moscow (UTC+3). GitHub Actions cron is UTC.
     # The same weekly fact-check, plus the monthly transfer, entry-rule, and cache dates, live in config auto_checks.
@@ -40,15 +48,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # Telegram text is format_telegram_messages: guide counts, then «Трансферы и маршруты».
+      # Telegram HTML is format_telegram_messages: planned summary plus country cards.
       - name: Build fact-check report
         env:
           # schedule and push have no inputs; a blank scope means the whole guide
           FACT_CHECK_SCOPE: ${{ github.event_name == 'workflow_dispatch' && inputs.scope || 'all' }}
           FACT_CHECK_COUNTRY: ${{ github.event_name == 'workflow_dispatch' && inputs.country || '' }}
+          FACT_CHECK_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'planned' }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           OWNER_TELEGRAM_CHAT_ID: ${{ secrets.OWNER_TELEGRAM_CHAT_ID }}
-        run: python3 scripts/fact_check_report.py --json fact_check_report.json --text fact_check_report.txt --http --send-telegram
+        run: python3 scripts/fact_check_report.py --json fact_check_report.json --text fact_check_report.txt --http --send-telegram --mode "$FACT_CHECK_MODE"
 
       - name: Publish job summary
         if: always()
