@@ -47,6 +47,7 @@ import {
   normalizeSettings,
   notificationPrefsFromSettings,
   notificationSummary,
+  themeLabel,
   passportFit,
 } from "./profile_flow.js";
 import { factDot, lineCheckLabel, shouldShowFact } from "./fact_stamp.js";
@@ -148,7 +149,7 @@ const GUIDE_REGIONS = [
   { title: "Южная Америка · доступно 0 из 12", open: false, items: [] },
 ];
 
-const THEME_CHOICES = ["Обычная", "Тёмная", "Новогодняя"];
+const THEME_CHOICES = ["Светлая", "Тёмная", "Хвойный Алтай"];
 
 const SEARCH_CITIES = [
   { name: "Пекин", slug: "china" },
@@ -260,7 +261,7 @@ export function defaultSettings() {
   return normalizeSettings({
     language: "Русский",
     currency: "Рубли",
-    theme: "Обычная",
+    theme: "Светлая",
     consentAt: "",
     nameOrder: "given",
   });
@@ -290,6 +291,7 @@ export function shellState(extra = {}) {
     supportReplyShots: [],
     supportReplyBusy: false,
     supportLightbox: "",
+    supportUnread: 0,
     sheet: "",
     openPromos: {},
     openOfferCodes: {},
@@ -326,7 +328,7 @@ export function shellState(extra = {}) {
     settings: normalizeSettings({
       language: "Русский",
       currency: "Рубли",
-      theme: "Обычная",
+      theme: "Светлая",
       consentAt: "",
       nameOrder: "given",
       ...(extra.settings || {}),
@@ -347,12 +349,10 @@ function sosButton() {
   return `<button type="button" class="ut-sos" data-shell="sos">SOS</button>`;
 }
 
-function headerHome(state) {
-  const theme = state.settings.theme || "Обычная";
+function headerHome() {
   return `<header class="ut-header">
     <h1 class="ut-brand"><span aria-hidden="true">🧭</span> Умный туризм</h1>
     <div class="ut-header-tools">
-      <button type="button" class="ut-theme" data-shell="theme-open">Тема · ${esc(theme)} ▾</button>
       ${sosButton()}
     </div>
   </header>`;
@@ -386,6 +386,35 @@ function legend() {
 function row(title, detail, path, detailClass) {
   return `<button type="button" class="ut-row" data-shell="route" data-path="${esc(path)}">
     <span><span class="ut-row-title">${title}</span>${detail ? `<span class="${detailClass || "ut-row-text"}">${detail}</span>` : ""}</span>
+    <span class="ut-chev" aria-hidden="true">›</span>
+  </button>`;
+}
+
+function unreadBadge(count) {
+  const value = Number(count) || 0;
+  if (value <= 0) return "";
+  const label = value > 99 ? "99+" : String(value);
+  return `<span class="ut-unread" aria-label="Непрочитанные ответы: ${esc(label)}">${esc(label)}</span>`;
+}
+
+function setGroup(title, rows) {
+  return `<section class="ut-set-group">
+    <h2 class="ut-set-group-title">${esc(title)}</h2>
+    <div class="ut-set-card">${rows}</div>
+  </section>`;
+}
+
+function setRow({ icon, title, detail, path, action, badge, key }) {
+  const attrs = path
+    ? ` data-shell="route" data-path="${esc(path)}"`
+    : ` data-shell="${esc(action || "")}"${key ? ` data-key="${esc(key)}"` : ""}`;
+  return `<button type="button" class="ut-set-row"${attrs}>
+    <span class="ut-set-ico" aria-hidden="true">${icon || ""}</span>
+    <span class="ut-set-copy">
+      <span class="ut-set-title">${title}</span>
+      ${detail ? `<span class="ut-set-detail">${detail}</span>` : ""}
+    </span>
+    ${badge || ""}
     <span class="ut-chev" aria-hidden="true">›</span>
   </button>`;
 }
@@ -1221,8 +1250,19 @@ function renderProfile(state) {
       ${(!passport && !payments.length && !loyalty.length)
         ? row("🏆 Достижения", "Отзывы и находки — когда захотите. Часть наград пока недоступна без данных профиля", "/achievements", "ut-hint")
         : row("🏆 Достижения", "Отзывы и находки — когда захотите", "/achievements")}
-      ${row("⚙️ Настройки", "Язык, валюта, уведомления", "/settings")}
-      ${row("💬 Мои обращения", "Переписка с поддержкой", "/support")}
+      ${setGroup("Приложение", setRow({
+        icon: "⚙️",
+        title: "Настройки",
+        detail: "Язык, валюта, тема, уведомления",
+        path: "/settings",
+      }))}
+      ${setGroup("Дополнительно", setRow({
+        icon: "💬",
+        title: "Мои обращения",
+        detail: "Переписка с поддержкой",
+        path: "/support",
+        badge: unreadBadge(state.supportUnread),
+      }))}
     </div>`;
 }
 
@@ -1255,9 +1295,9 @@ function renderSupportList(state) {
     </div>`;
 }
 
-export function formatSupportWhen(value) {
+function supportDateParts(value) {
   const date = new Date(value);
-  if (!value || Number.isNaN(date.getTime())) return "";
+  if (!value || Number.isNaN(date.getTime())) return null;
   const parts = new Intl.DateTimeFormat("ru-RU", {
     timeZone: "Europe/Moscow",
     day: "2-digit",
@@ -1268,7 +1308,38 @@ export function formatSupportWhen(value) {
     hour12: false,
   }).formatToParts(date);
   const pick = (type) => (parts.find((item) => item.type === type) || {}).value || "";
-  return `${pick("day")}.${pick("month")}.${pick("year")}, ${pick("hour")}:${pick("minute")}`;
+  return {
+    day: pick("day"),
+    month: pick("month"),
+    year: pick("year"),
+    hour: pick("hour"),
+    minute: pick("minute"),
+    key: `${pick("year")}-${pick("month")}-${pick("day")}`,
+  };
+}
+
+export function formatSupportWhen(value) {
+  const parts = supportDateParts(value);
+  if (!parts) return "";
+  return `${parts.day}.${parts.month}.${parts.year}, ${parts.hour}:${parts.minute}`;
+}
+
+export function formatSupportClock(value) {
+  const parts = supportDateParts(value);
+  if (!parts) return "";
+  return `${parts.hour}:${parts.minute}`;
+}
+
+export function formatSupportDayLabel(value, now = new Date()) {
+  const parts = supportDateParts(value);
+  if (!parts) return "";
+  const today = supportDateParts(now);
+  if (today && parts.key === today.key) return "Сегодня";
+  const yesterday = supportDateParts(new Date(now.getTime() - 24 * 60 * 60 * 1000));
+  if (yesterday && parts.key === yesterday.key) return "Вчера";
+  const monthName = MONTHS[Number(parts.month) - 1] || "";
+  if (today && parts.year === today.year) return `${Number(parts.day)} ${monthName}`.trim();
+  return `${Number(parts.day)} ${monthName} ${parts.year}`.trim();
 }
 
 function supportHasAttachment(item) {
@@ -1307,7 +1378,14 @@ export function groupSupportMessages(messages) {
 function renderSupportAttachment(item, compact) {
   if (!supportHasAttachment(item)) return "";
   if (supportIsPdf(item)) {
-    return `<button type="button" class="ut-support-pdf" data-shell="support-pdf-download" data-support-media="${esc(item.id)}">📄 PDF-документ · Скачать</button>`;
+    const name = item.file_name || item.name || "PDF-документ";
+    return `<button type="button" class="ut-support-pdf" data-shell="support-pdf-download" data-support-media="${esc(item.id)}">
+      <span class="ut-support-pdf-ico" aria-hidden="true">PDF</span>
+      <span class="ut-support-pdf-copy">
+        <span class="ut-support-pdf-name">${esc(name)}</span>
+        <span class="ut-support-pdf-meta">Скачать</span>
+      </span>
+    </button>`;
   }
   const cls = compact ? "ut-support-msg-shot is-album" : "ut-support-msg-shot";
   return `<img class="${cls}" data-support-media="${esc(item.id)}" data-shell="support-lightbox-open" alt="Скриншот">`;
@@ -1343,6 +1421,21 @@ function renderSupportFileChips(files, removeAction) {
   return `${chips}${more}`;
 }
 
+function renderSupportReplyPreview(files) {
+  if (!files.length) return "";
+  const chips = files.map((shot, index) => {
+    const thumb = shot.dataUrl && String(shot.type || "").startsWith("image/")
+      ? `<img class="ut-support-thumb" src="${esc(shot.dataUrl)}" alt="">`
+      : `<span class="ut-support-thumb" aria-hidden="true"></span>`;
+    return `<div class="ut-support-chip">
+      ${thumb}
+      <span class="ut-support-chip-name">${esc(shot.name)}</span>
+      <button type="button" class="ut-support-chip-x" data-shell="support-reply-shot-remove" data-index="${index}" aria-label="Убрать файл">Убрать</button>
+    </div>`;
+  }).join("");
+  return `<div class="ut-support-preview">${chips}</div>`;
+}
+
 function renderSupportThread(state) {
   const ticket = state.supportThread && state.supportThread.ticket ? state.supportThread.ticket : null;
   const messages = state.supportThread && Array.isArray(state.supportThread.messages) ? state.supportThread.messages : [];
@@ -1353,41 +1446,52 @@ function renderSupportThread(state) {
   if (!ticket) {
     return `${headerBar("Обращение", true)}<p class="ut-muted ut-pad">Загружаем переписку…</p>`;
   }
+  let lastDay = "";
   const feed = groupSupportMessages(messages).map((group) => {
     const mine = group.sender === "user";
-    const who = mine ? "Вы" : "Поддержка";
     const last = group.items[group.items.length - 1] || {};
-    const when = formatSupportWhen(last.created_at);
+    const day = formatSupportDayLabel(last.created_at);
+    const dayKey = (supportDateParts(last.created_at) || {}).key || "";
+    const separator = day && dayKey !== lastDay
+      ? `<p class="ut-support-day"><span>${esc(day)}</span></p>`
+      : "";
+    if (dayKey) lastDay = dayKey;
+    const clock = formatSupportClock(last.created_at);
     const texts = group.items.map((item) => item.text).filter((text) => String(text || "").trim());
     const album = group.items.length > 1;
     const shots = group.items.map((item) => renderSupportAttachment(item, album && !supportIsPdf(item))).join("");
     const shotWrap = album && shots
       ? `<div class="ut-support-album">${shots}</div>`
       : shots;
-    return `<article class="ut-support-msg${mine ? " is-mine" : ""}">
-      <p class="ut-support-msg-who">${esc(who)}${when ? ` <span class="ut-support-msg-when">${esc(when)}</span>` : ""}</p>
+    return `${separator}<article class="ut-support-msg${mine ? " is-mine" : ""}">
       ${texts.map((text) => `<p class="ut-support-msg-text">${esc(text)}</p>`).join("")}
       ${shotWrap}
+      ${clock ? `<span class="ut-support-msg-when">${esc(clock)}</span>` : ""}
     </article>`;
   }).join("");
   const closed = ticket.status === "closed";
   const draft = typeof state.supportReplyDraft === "string" ? state.supportReplyDraft : "";
   const files = supportFileList(state, "supportReplyShots", "supportReplyShot");
-  const attach = renderSupportFileChips(files, "support-reply-shot-remove");
   const composer = closed
-    ? `<p class="ut-note">Обращение закрыто.</p>
-      <button type="button" class="ut-sheet-ok" data-shell="support-reopen">Возобновить обращение</button>`
-    : `<label class="ut-lab" for="ut-support-reply">Ответ</label>
-      <textarea id="ut-support-reply" class="ut-field ut-support-text" maxlength="2000" rows="3" data-shell-field="support-reply" placeholder="Напишите ответ">${esc(draft)}</textarea>
-      ${attach}
-      <div class="ut-sheet-btns">
-        <button type="button" class="ut-sheet-ok" data-shell="support-reply-send"${state.supportReplyBusy ? ` aria-disabled="true"` : ""}>${state.supportReplyBusy ? "Отправляем…" : "Отправить"}</button>
-        <button type="button" class="ut-sheet-cancel" data-shell="support-resolve">Вопрос решён</button>
+    ? `<div class="ut-support-composer">
+        <p class="ut-note">Обращение закрыто.</p>
+        <button type="button" class="ut-sheet-ok" data-shell="support-reopen">Возобновить обращение</button>
+      </div>`
+    : `<div class="ut-support-composer">
+        ${renderSupportReplyPreview(files)}
+        <div class="ut-support-bar">
+          <label class="ut-support-plus" aria-label="Прикрепить файл">+
+            <input type="file" accept="image/*,application/pdf" multiple data-shell-field="support-reply-shot"${files.length >= 4 ? " disabled" : ""}>
+          </label>
+          <textarea id="ut-support-reply" class="ut-support-input" maxlength="2000" rows="1" data-shell-field="support-reply" placeholder="Сообщение">${esc(draft)}</textarea>
+          <button type="button" class="ut-support-send" data-shell="support-reply-send" aria-label="Отправить"${state.supportReplyBusy ? ` aria-disabled="true"` : ""}>${state.supportReplyBusy ? "…" : "➤"}</button>
+        </div>
+        <button type="button" class="ut-support-resolve" data-shell="support-resolve">Вопрос решён</button>
       </div>`;
   return `${headerBar(title, true)}
-    <div data-slot="support-thread">
+    <div data-slot="support-thread" class="ut-support-thread">
       <p class="ut-support-badge">${esc(supportStatusLabel(ticket.status))}</p>
-      <div class="ut-support-feed">${feed || `<p class="ut-muted">Сообщений пока нет.</p>`}</div>
+      <div class="ut-support-feed" data-support-feed>${feed || `<p class="ut-muted">Сообщений пока нет.</p>`}</div>
       ${composer}
     </div>`;
 }
@@ -1426,24 +1530,29 @@ function renderNotifications(state) {
 function renderSettings(state) {
   const consent = formatDotDate(state.settings.consentAt);
   const status = consent ? `Согласие дано ${esc(consent)}` : "Согласие ещё не дано";
-  const setting = (title, value, key) => {
-    return `<button type="button" class="ut-row" data-shell="setting" data-key="${esc(key)}">
-      <span><span class="ut-row-title">${title}</span><span class="ut-row-text">${esc(value)}</span></span>
-      <span class="ut-chev" aria-hidden="true">›</span>
-    </button>`;
-  };
   const notifyText = notificationSummary(notificationPrefsFromSettings(state.settings));
+  const theme = themeLabel(state.settings.theme);
   return `${headerBar("Настройки", true)}
     <div data-slot="settings">
-      ${setting("🌐 Язык", state.settings.language, "language")}
-      ${setting("💱 Валюта подсказок", state.settings.currency, "currency")}
-      <section class="ut-theme-set" data-slot="theme-set">
-        <p class="ut-row-title">🎨 Тема оформления</p>
-        <p class="ut-row-text">${esc(state.settings.theme || "Обычная")}</p>
-        <div class="ut-chips ut-theme-chips">${themeChoiceButtons(state.settings.theme || "Обычная")}</div>
-      </section>
-      ${row("🔔 Уведомления", esc(notifyText), "/settings/notifications")}
-      ${row("📄 Отправлено в чат", chatDetail(state), "/chat")}
+      ${setGroup("Приложение", `
+        ${setRow({ icon: "🌐", title: "Язык", detail: esc(state.settings.language), action: "setting", key: "language" })}
+        ${setRow({ icon: "💱", title: "Валюта подсказок", detail: esc(state.settings.currency), action: "setting", key: "currency" })}
+        <button type="button" class="ut-set-row" data-shell="theme-open" data-slot="theme-set">
+          <span class="ut-set-ico" aria-hidden="true">🎨</span>
+          <span class="ut-set-copy">
+            <span class="ut-set-title">Тема</span>
+            <span class="ut-set-detail">${esc(theme)}</span>
+          </span>
+          <span class="ut-chev" aria-hidden="true">›</span>
+        </button>
+        ${setRow({ icon: "🔔", title: "Уведомления", detail: esc(notifyText), path: "/settings/notifications" })}
+      `)}
+      ${setGroup("Дополнительно", setRow({
+        icon: "📄",
+        title: "Отправлено в чат",
+        detail: chatDetail(state),
+        path: "/chat",
+      }))}
       <section class="ut-privacy">
         <p class="ut-row-text">${status}</p>
         <button type="button" class="ut-privacy-btn" data-shell="revoke">Отозвать согласие</button>
@@ -1832,8 +1941,9 @@ function renderScreen(state) {
 function renderNav(state) {
   const buttons = NAV.map(([id, path, label, paths]) => {
     const on = state.route.tab === id;
+    const badge = id === "profile" ? unreadBadge(state.supportUnread) : "";
     return `<button type="button" class="ut-nav-btn${on ? " is-on" : ""}" data-shell="route" data-path="${path}"${on ? ` aria-current="page"` : ""}>
-      ${icon(paths)}<span>${label}</span>
+      ${icon(paths)}<span>${label}</span>${badge}
     </button>`;
   }).join("");
   return `<nav class="ut-nav" aria-label="Разделы">${buttons}</nav>`;
@@ -1897,7 +2007,7 @@ function renderSheet(state) {
       </div>`;
   }
   if (state.sheet === "theme") {
-    const current = (state.settings && state.settings.theme) || "Обычная";
+    const current = themeLabel(state.settings && state.settings.theme);
     return `<div class="ut-dim" data-shell="sheet-close"></div>
       <div class="ut-sheet" role="dialog" aria-labelledby="ut-sheet-title">
         <h2 id="ut-sheet-title">Тема оформления</h2>

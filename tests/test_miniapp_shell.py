@@ -15,11 +15,11 @@ JS = ROOT / "miniapp" / "js"
 
 def test_shell_assets_and_tokens_are_wired():
     html = (ROOT / "miniapp" / "index.html").read_text(encoding="utf-8")
-    assert 'href="./shell.css?v=20261226b"' in html
-    assert 'href="./styles.css?v=20261226b"' in html
-    assert 'src="./js/main.js?v=20261226b"' in html
+    assert 'href="./shell.css?v=20261226c"' in html
+    assert 'href="./styles.css?v=20261226c"' in html
+    assert 'src="./js/main.js?v=20261226c"' in html
     sdk = html.find("https://telegram.org/js/telegram-web-app.js")
-    module = html.find('src="./js/main.js?v=20261226b"')
+    module = html.find('src="./js/main.js?v=20261226c"')
     assert 0 <= sdk < module
     for ref in ("shell.css", "styles.css", "js/main.js", "js/shell.js", "js/shell_screens.js", "js/shell_router.js", "js/personal_store.js"):
         assert (ROOT / "miniapp" / ref).is_file(), ref
@@ -42,10 +42,14 @@ def test_shell_assets_and_tokens_are_wired():
     screens = (JS / "shell_screens.js").read_text(encoding="utf-8")
     assert "Пример. Промокод условный" not in screens
     profile = (JS / "profile_flow.js").read_text(encoding="utf-8")
-    assert 'theme: ["Обычная", "Тёмная", "Новогодняя"]' in profile
+    assert 'theme: ["Светлая", "Тёмная", "Хвойный Алтай"]' in profile
+    assert "Обычная" in profile
+    assert "Новогодняя" in profile
     shell = (JS / "shell.js").read_text(encoding="utf-8")
     assert 'id: "new_year"' in shell
     assert "applyThemeChrome" in shell
+    assert "requestFullscreen" in shell
+    assert "scrollSupportToLatest" in shell
     assert "официальный источник" in css
     assert "safe-area-inset-bottom" in css
     assert "ut-memo-feedback-text" in css

@@ -1,6 +1,7 @@
 /** Send a Mini App support request. Draft text stays on the device until the server accepts it. */
 
 export const SUPPORT_DRAFT_KEY = "ut.support.draft";
+export const SUPPORT_SEEN_KEY = "ut.support.seen";
 export const SUPPORT_MAX_CHARS = 2000;
 export const SUPPORT_MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024;
 export const SUPPORT_MAX_PDF_BYTES = 3 * 1024 * 1024;
@@ -45,6 +46,70 @@ export function writeSupportDraft(text, storage) {
 
 export function clearSupportDraft(storage) {
   writeSupportDraft("", storage);
+}
+
+function supportStorage(storage) {
+  return storage || globalThis.localStorage;
+}
+
+export function readSupportSeen(storage) {
+  try {
+    const raw = supportStorage(storage).getItem(SUPPORT_SEEN_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function writeSupportSeen(map, storage) {
+  try {
+    supportStorage(storage).setItem(SUPPORT_SEEN_KEY, JSON.stringify(map && typeof map === "object" ? map : {}));
+  } catch {
+    /* seen marks are optional in private mode */
+  }
+  return map;
+}
+
+export function markSupportTicketSeen(ticketId, stamp, storage) {
+  const id = String(ticketId || "");
+  if (!id) return readSupportSeen(storage);
+  const map = { ...readSupportSeen(storage) };
+  map[id] = {
+    at: stamp && stamp.at ? String(stamp.at) : "",
+    id: stamp && stamp.id != null ? String(stamp.id) : "",
+  };
+  return writeSupportSeen(map, storage);
+}
+
+function stampMs(value) {
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) ? time : 0;
+}
+
+export function supportTicketUnread(ticket, seen) {
+  if (!ticket || !ticket.id) return false;
+  const mark = seen && typeof seen === "object" ? seen[String(ticket.id)] : null;
+  const adminAt = ticket.last_admin_message_at || "";
+  const adminId = ticket.last_admin_message_id;
+  if (!adminAt && (adminId == null || adminId === "")) {
+    return ticket.status === "waiting_user" && !mark;
+  }
+  if (!mark) return true;
+  if (adminId != null && adminId !== "" && mark.id && String(adminId) !== String(mark.id)) {
+    return stampMs(adminAt) >= stampMs(mark.at);
+  }
+  return stampMs(adminAt) > stampMs(mark.at);
+}
+
+export function unreadSupportCount(tickets, seen) {
+  return (Array.isArray(tickets) ? tickets : []).filter((ticket) => supportTicketUnread(ticket, seen)).length;
+}
+
+export function latestSupportStamp(messages) {
+  const list = Array.isArray(messages) ? messages : [];
+  const last = list[list.length - 1] || {};
+  return { at: last.created_at || "", id: last.id };
 }
 
 function fileKind(file) {

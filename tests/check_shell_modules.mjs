@@ -55,7 +55,13 @@ import { createNavHistory, noteNavHash, takeNavBack } from "../miniapp/js/shell.
 import { parseShellRoute, backTarget, readTripForm, readTripEdit, retiredAdsPath } from "../miniapp/js/shell_router.js";
 import { cleanSubId, partnerSubId, pickSubId } from "../miniapp/js/flow.js";
 import { ticketVariants } from "../miniapp/js/ticket_link.js";
-import { renderShell, shellState, formatStay, DEMO_TRIP, formatSupportWhen, groupSupportMessages } from "../miniapp/js/shell_screens.js";
+import { renderShell, shellState, formatStay, DEMO_TRIP, formatSupportWhen, formatSupportClock, formatSupportDayLabel, groupSupportMessages } from "../miniapp/js/shell_screens.js";
+import {
+  markSupportTicketSeen,
+  readSupportSeen,
+  supportTicketUnread,
+  unreadSupportCount,
+} from "../miniapp/js/support_send.js";
 import { renderTransportCard } from "../miniapp/js/transport_screens.js";
 import {
   applyChecks,
@@ -140,7 +146,8 @@ assert.match(home, /Профиль/);
 assert.match(home, /Шанхай, 12–20 декабря 2026/);
 assert.equal(home.includes("Пример. Промокод условный"), false);
 assert.equal(home.includes("сезонные темы"), false);
-assert.match(home, /Тема · Обычная/);
+assert.equal(home.includes("Тема ·"), false);
+assert.equal(home.includes('data-shell="theme-open"'), false);
 
 const empty = renderShell(shellState({
   route: parseShellRoute("#/home"),
@@ -231,7 +238,8 @@ const supportThread = renderShell(shellState({
   },
 }));
 assert.match(supportThread, /Вопрос решён/);
-assert.match(supportThread, /Вы/);
+assert.match(supportThread, /is-mine/);
+assert.match(supportThread, /placeholder="Сообщение"/);
 assert.match(supportThread, /Обращение #1 · 26\.12\.2026/);
 assert.equal(supportThread.includes("<b>hi</b>"), false);
 assert.match(supportThread, /data-support-media="1"/);
@@ -258,8 +266,13 @@ const timedThread = renderShell(shellState({
   },
 }));
 assert.equal(formatSupportWhen("2026-12-25T22:30:00+00:00"), "26.12.2026, 01:30");
-assert.match(timedThread, /26\.12\.2026, 01:30/);
+assert.equal(formatSupportClock("2026-12-25T22:30:00+00:00"), "01:30");
+assert.equal(formatSupportDayLabel("2026-12-25T22:30:00+00:00", new Date("2026-12-26T10:00:00+03:00")), "Сегодня");
+assert.equal(formatSupportDayLabel("2026-12-24T22:30:00+00:00", new Date("2026-12-26T10:00:00+03:00")), "Вчера");
+assert.equal(formatSupportDayLabel("2026-12-19T10:00:00+03:00", new Date("2026-12-26T10:00:00+03:00")), "19 декабря");
+assert.match(timedThread, /01:30/);
 assert.match(timedThread, /ut-support-msg-when/);
+assert.match(timedThread, /ut-support-day/);
 const albumGroups = groupSupportMessages([
   { id: 1, sender: "admin", text: "", has_screenshot: true, mime_type: "image/jpeg", created_at: "2026-12-26T10:00:00+00:00" },
   { id: 2, sender: "admin", text: "", has_screenshot: true, mime_type: "image/jpeg", created_at: "2026-12-26T10:00:20+00:00" },
@@ -286,7 +299,9 @@ const pdfThread = renderShell(shellState({
     messages: [{ id: 9, sender: "admin", text: "", has_screenshot: true, mime_type: "application/pdf", created_at: "2026-12-26T10:00:00+00:00" }],
   },
 }));
-assert.match(pdfThread, /PDF-документ · Скачать/);
+assert.match(pdfThread, /PDF-документ/);
+assert.match(pdfThread, /Скачать/);
+assert.match(pdfThread, /ut-support-pdf-ico/);
 assert.match(pdfThread, /data-shell="support-pdf-download"/);
 const closedThread = renderShell(shellState({
   route: parseShellRoute("#/support/11111111-1111-1111-1111-111111111111"),
@@ -641,39 +656,45 @@ assert.match(revokeSheet, /Отозвать согласие\?/);
 assert.match(revokeSheet, /Достижения и поездки сохранятся/);
 assert.equal(cycleSetting({ currency: "Рубли" }, "currency").currency, "Доллары США");
 assert.equal(cycleSetting({ notifications: "Выключены" }, "notifications").notifications, "Выключены");
-assert.equal(cycleSetting({ theme: "Обычная" }, "theme").theme, "Тёмная");
-assert.equal(cycleSetting({ theme: "Тёмная" }, "theme").theme, "Новогодняя");
-assert.equal(cycleSetting({ theme: "Новогодняя" }, "theme").theme, "Обычная");
-assert.equal(normalizeSettings({ theme: "Новогодняя" }).theme, "Новогодняя");
+assert.equal(cycleSetting({ theme: "Светлая" }, "theme").theme, "Тёмная");
+assert.equal(cycleSetting({ theme: "Тёмная" }, "theme").theme, "Хвойный Алтай");
+assert.equal(cycleSetting({ theme: "Хвойный Алтай" }, "theme").theme, "Светлая");
+assert.equal(normalizeSettings({ theme: "Новогодняя" }).theme, "Хвойный Алтай");
+assert.equal(normalizeSettings({ theme: "Хвойный Алтай" }).theme, "Хвойный Алтай");
 assert.equal(normalizeSettings({ theme: "Тёмная" }).theme, "Тёмная");
-assert.equal(normalizeSettings({ theme: "Обычная" }).theme, "Обычная");
-assert.equal(normalizeSettings({ theme: "Хэллоуин" }).theme, "Обычная");
-assert.equal(normalizeSettings({}).theme, "Обычная");
+assert.equal(normalizeSettings({ theme: "Обычная" }).theme, "Светлая");
+assert.equal(normalizeSettings({ theme: "Светлая" }).theme, "Светлая");
+assert.equal(normalizeSettings({ theme: "Хэллоуин" }).theme, "Светлая");
+assert.equal(normalizeSettings({}).theme, "Светлая");
 const newYearHome = renderShell(shellState({
   route: parseShellRoute("#/home"),
   trips: [DEMO_TRIP],
   settings: { theme: "Новогодняя" },
 }));
-assert.match(newYearHome, /Тема · Новогодняя/);
+assert.equal(newYearHome.includes("Тема ·"), false);
 assert.equal(newYearHome.includes("Пример. Промокод условный"), false);
 const newYearSettings = renderShell(shellState({
   route: parseShellRoute("#/settings"),
   settings: { theme: "Новогодняя" },
 }));
-assert.match(newYearSettings, /Новогодняя/);
-assert.match(newYearSettings, /data-shell="theme-set"/);
-assert.match(newYearSettings, /data-id="Обычная"/);
-assert.match(newYearSettings, /data-id="Тёмная"/);
-assert.match(newYearSettings, /data-id="Новогодняя"/);
+assert.match(newYearSettings, /Хвойный Алтай/);
+assert.match(newYearSettings, /data-shell="theme-open"/);
+assert.match(newYearSettings, /Приложение/);
+assert.match(newYearSettings, /Дополнительно/);
 assert.equal(newYearSettings.includes("ut-switch"), false);
 const themeSheet = renderShell(shellState({
-  route: parseShellRoute("#/home"),
-  trips: [DEMO_TRIP],
+  route: parseShellRoute("#/settings"),
   sheet: "theme",
+  settings: { theme: "Хвойный Алтай" },
 }));
 assert.match(themeSheet, /Тема оформления/);
 assert.match(themeSheet, /data-shell="theme-set"/);
-assert.match(home, /data-shell="theme-open"/);
+assert.match(themeSheet, /data-id="Светлая"/);
+assert.match(themeSheet, /data-id="Тёмная"/);
+assert.match(themeSheet, /data-id="Хвойный Алтай"/);
+assert.match(profile, /Приложение/);
+assert.match(profile, /Дополнительно/);
+assert.match(profile, /Мои обращения/);
 const searchAli = renderShell(shellState({
   route: parseShellRoute("#/home"),
   trips: [DEMO_TRIP],
@@ -2320,7 +2341,10 @@ assert.equal(shellBoot.includes('from "./memo_content.js"'), false);
 assert.match(shellBoot, /store\.readLocal\("trips"\)/);
 assert.match(shellBoot, /store\.syncFromCloud\(\)/);
 assert.match(shellBoot, /theme === "Тёмная"\) return \{ id: "dark"/);
-assert.match(shellBoot, /theme === "Новогодняя"\) return \{ id: "new_year"/);
+assert.match(shellBoot, /theme === "Хвойный Алтай" \|\| theme === "Новогодняя"\) return \{ id: "new_year"/);
+assert.match(shellBoot, /requestFullscreen/);
+assert.match(shellBoot, /scrollSupportToLatest/);
+assert.match(shellBoot, /markSupportTicketSeen/);
 assert.match(shellBoot, /dataset\.utTheme = chrome\.id/);
 assert.match(shellBoot, /setHeaderColor\(chrome\.header\)/);
 assert.match(shellBoot, /setBackgroundColor\(chrome\.background\)/);
@@ -2331,9 +2355,9 @@ assert.match(htmlSource, /<style>[\s\S]*\.boot/);
 assert.match(htmlSource, /media="print" onload="this.media='all'"/);
 assert.match(htmlSource, /telegram-web-app\.js" defer/);
 assert.equal(htmlSource.includes('<script src="https://telegram.org/js/telegram-web-app.js"></script>'), false);
-assert.match(htmlSource, /styles\.css\?v=20261226b/);
-assert.match(htmlSource, /shell\.css\?v=20261226b/);
-assert.match(htmlSource, /js\/main\.js\?v=20261226b/);
+assert.match(htmlSource, /styles\.css\?v=20261226c/);
+assert.match(htmlSource, /shell\.css\?v=20261226c/);
+assert.match(htmlSource, /js\/main\.js\?v=20261226c/);
 assert.match(htmlSource, /maximum-scale=1, user-scalable=no, viewport-fit=cover/);
 assert.match(htmlSource, /theme === "new_year"/);
 assert.match(htmlSource, /dataset\.utTheme = "new_year"/);
@@ -2341,6 +2365,10 @@ assert.equal(htmlSource.includes('theme === "dark"'), true);
 
 const shellCss = readFileSync(new URL("../miniapp/shell.css", import.meta.url), "utf8");
 assert.match(shellCss, /font-size: 16px/);
+assert.match(shellCss, /ut-support-bar/);
+assert.match(shellCss, /\.ut-support-input/);
+assert.match(shellCss, /--tg-safe-area-inset-top/);
+assert.match(shellCss, /--tg-content-safe-area-inset-top/);
 assert.match(shellCss, /overscroll-behavior: none/);
 assert.match(shellCss, /ut-support-album/);
 assert.match(shellCss, /:root\[data-ut-theme="dark"\]/);
@@ -2555,5 +2583,34 @@ assert.match(shellCss, /:root\[data-ut-theme="new_year"\] \.ut-support \{[\s\S]*
 assert.match(shellCss, /\.ut-sos \{[\s\S]*white-space: nowrap/);
 assert.match(shellCss, /--ut-faint: #4f5868/);
 assert.match(shellCss, /@media \(max-width: 390px\)/);
+
+const unreadProfile = renderShell(shellState({
+  route: parseShellRoute("#/profile"),
+  supportUnread: 2,
+}));
+assert.match(unreadProfile, /ut-unread/);
+assert.match(unreadProfile, />2</);
+assert.match(unreadProfile, /Мои обращения/);
+
+const seenStore = {
+  data: {},
+  getItem(key) { return Object.prototype.hasOwnProperty.call(this.data, key) ? this.data[key] : null; },
+  setItem(key, value) { this.data[key] = String(value); },
+};
+const unreadTicket = {
+  id: "ticket-1",
+  status: "waiting_user",
+  last_admin_message_at: "2026-12-26T10:00:00+00:00",
+  last_admin_message_id: 8,
+};
+assert.equal(supportTicketUnread(unreadTicket, {}), true);
+markSupportTicketSeen("ticket-1", { at: "2026-12-26T10:00:00+00:00", id: 8 }, seenStore);
+assert.equal(supportTicketUnread(unreadTicket, readSupportSeen(seenStore)), false);
+assert.equal(unreadSupportCount([unreadTicket], readSupportSeen(seenStore)), 0);
+assert.equal(unreadSupportCount([{
+  ...unreadTicket,
+  last_admin_message_at: "2026-12-26T11:00:00+00:00",
+  last_admin_message_id: 9,
+}], readSupportSeen(seenStore)), 1);
 
 console.log("shell modules ok");
