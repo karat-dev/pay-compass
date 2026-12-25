@@ -271,6 +271,13 @@ export async function startShell(root) {
     supportDraft: peekSupportDraft(),
     supportShot: null,
     supportBusy: false,
+    supportTickets: [],
+    supportThread: null,
+    supportError: "",
+    supportThreadError: "",
+    supportReplyDraft: "",
+    supportReplyShot: null,
+    supportReplyBusy: false,
     sheet: "",
     memoFeedbackDraft: "",
     openPromos: {},
@@ -361,6 +368,9 @@ export async function startShell(root) {
         }
       }
       state.flightFocus = null;
+    }
+    if (state.route.name === "support" || state.route.name === "support-thread") {
+      void refreshSupportScreen();
     }
     if (state.payFocus) {
       const focus = state.payFocus;
@@ -474,6 +484,10 @@ export async function startShell(root) {
       });
       return;
     }
+    if (field.dataset.shellField === "support-reply") {
+      state.supportReplyDraft = field.value;
+      return;
+    }
     if (field.dataset.shellField === "latin") {
       const next = filterLatinInput(field.value);
       if (next !== field.value) {
@@ -516,6 +530,13 @@ export async function startShell(root) {
     const field = event.target;
     if (field && field.dataset && field.dataset.shellField === "support-shot") {
       attachSupportShot(field).catch(() => {
+        state.notice = "Не удалось прочитать скриншот. Попробуйте другой файл.";
+        draw(false);
+      });
+      return;
+    }
+    if (field && field.dataset && field.dataset.shellField === "support-reply-shot") {
+      attachSupportReplyShot(field).catch(() => {
         state.notice = "Не удалось прочитать скриншот. Попробуйте другой файл.";
         draw(false);
       });
@@ -601,6 +622,7 @@ export async function startShell(root) {
     noteNavHash(navHistory, location.hash);
     state.query = "";
     state.supportOpen = false;
+    supportLoadKey = "";
     state.sheet = "";
     state.memoFeedbackDraft = "";
     state.flightDraft = null;
@@ -892,6 +914,131 @@ export async function startShell(root) {
     draw(false);
   }
 
+  let supportLoadKey = "";
+
+  async function hydrateSupportMedia() {
+    const nodes = root.querySelectorAll("[data-support-media]");
+    if (!nodes.length) return;
+    const support = await loadSupportModules();
+    for (const node of nodes) {
+      const id = node.getAttribute("data-support-media");
+      if (!id || node.getAttribute("src")) continue;
+      try {
+        const result = await support.fetchSupportMedia(id);
+        if (result.ok && result.blob) node.src = URL.createObjectURL(result.blob);
+      } catch {
+        /* the placeholder stays empty if the screenshot cannot be loaded */
+      }
+    }
+  }
+
+  async function refreshSupportScreen() {
+    const route = state.route || {};
+    const key = `${route.name}:${route.slug || ""}`;
+    if (supportLoadKey === key && (route.name !== "support-thread" || state.supportThread)) {
+      await hydrateSupportMedia();
+      return;
+    }
+    supportLoadKey = key;
+    const support = await loadSupportModules();
+    if (route.name === "support") {
+      const result = await support.fetchSupportList();
+      if (!result.ok) {
+        state.supportError = result.error || "Не удалось загрузить обращения.";
+        state.supportTickets = [];
+      } else {
+        state.supportError = "";
+        state.supportTickets = (result.body && result.body.tickets) || [];
+      }
+      draw(false);
+      return;
+    }
+    if (route.name === "support-thread") {
+      if (!route.slug) {
+        state.supportThreadError = "Обращение не найдено.";
+        state.supportThread = null;
+        draw(false);
+        return;
+      }
+      const result = await support.fetchSupportThread(route.slug);
+      if (!result.ok) {
+        state.supportThreadError = result.error || "Обращение не найдено.";
+        state.supportThread = null;
+      } else {
+        state.supportThreadError = "";
+        state.supportThread = result.body || null;
+      }
+      draw(false);
+      await hydrateSupportMedia();
+    }
+  }
+
+  async function attachSupportReplyShot(field) {
+    const file = field && field.files && field.files[0];
+    if (field) field.value = "";
+    if (!file) return;
+    const support = await loadSupportModules();
+    const prepared = await support.compressScreenshot(file);
+    if (prepared.error) {
+      state.notice = prepared.error;
+      draw(false);
+      return;
+    }
+    state.supportReplyShot = {
+      dataUrl: prepared.dataUrl,
+      name: prepared.name || file.name || "screenshot",
+    };
+    state.notice = "";
+    draw(false);
+  }
+
+  async function submitSupportReply() {
+    if (state.supportReplyBusy) return;
+    const ticket = state.supportThread && state.supportThread.ticket;
+    if (!ticket || !ticket.id) return;
+    const support = await loadSupportModules();
+    const field = root.querySelector("[data-shell-field='support-reply']");
+    const text = field ? field.value : (state.supportReplyDraft || "");
+    state.supportReplyDraft = text;
+    if (!String(text || "").trim() && !(state.supportReplyShot && state.supportReplyShot.dataUrl)) {
+      state.notice = "Напишите ответ или прикрепите скриншот.";
+      draw(false);
+      return;
+    }
+    state.supportReplyBusy = true;
+    draw(false);
+    const payload = { id: ticket.id, text: String(text || "").trim() };
+    if (state.supportReplyShot && state.supportReplyShot.dataUrl) {
+      payload.screenshot_data_url = state.supportReplyShot.dataUrl;
+      payload.screenshot_name = state.supportReplyShot.name || "screenshot";
+    }
+    const result = await support.sendSupportReply(payload);
+    state.supportReplyBusy = false;
+    if (!result.ok) {
+      state.notice = result.error || "Не удалось отправить ответ.";
+      draw(false);
+      return;
+    }
+    state.supportReplyDraft = "";
+    state.supportReplyShot = null;
+    supportLoadKey = "";
+    await refreshSupportScreen();
+  }
+
+  async function resolveSupportTicket() {
+    const ticket = state.supportThread && state.supportThread.ticket;
+    if (!ticket || !ticket.id) return;
+    const support = await loadSupportModules();
+    const result = await support.closeSupportTicket(ticket.id);
+    if (!result.ok) {
+      state.notice = result.error || "Не удалось закрыть обращение.";
+      draw(false);
+      return;
+    }
+    supportLoadKey = "";
+    await refreshSupportScreen();
+  }
+
   async function submitSupport() {
     if (state.supportBusy) return;
     const support = await loadSupportModules();
@@ -915,8 +1062,9 @@ export async function startShell(root) {
       payload.screenshot_data_url = state.supportShot.dataUrl;
       payload.screenshot_name = state.supportShot.name || "screenshot";
     }
+    let result = { saved: false };
     try {
-      const result = await support.sendSupportRequest(payload);
+      result = await support.sendSupportRequest(payload);
       if (!result.saved) {
         state.supportBusy = false;
         state.notice = result.error || "Не удалось отправить обращение. Попробуйте ещё раз.";
@@ -935,6 +1083,12 @@ export async function startShell(root) {
     state.supportBusy = false;
     state.supportOpen = false;
     state.notice = "Обращение отправлено";
+    const ticketId = result && result.support && result.support.id;
+    if (ticketId) {
+      supportLoadKey = "";
+      go(`/support/${ticketId}`);
+      return;
+    }
     draw(false);
   }
 
@@ -985,6 +1139,19 @@ export async function startShell(root) {
     }
     if (action === "support-send") {
       await submitSupport();
+      return;
+    }
+    if (action === "support-reply-shot-remove") {
+      state.supportReplyShot = null;
+      draw(false);
+      return;
+    }
+    if (action === "support-reply-send") {
+      await submitSupportReply();
+      return;
+    }
+    if (action === "support-resolve") {
+      await resolveSupportTicket();
       return;
     }
     if (action === "sos") {

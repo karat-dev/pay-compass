@@ -367,7 +367,7 @@ def test_page_loads_telegram_sdk_and_names_the_failed_step():
     root = Path(__file__).resolve().parents[1]
     html = (root / "miniapp" / "index.html").read_text(encoding="utf-8")
     sdk = html.find("https://telegram.org/js/telegram-web-app.js")
-    module = html.find('src="./js/main.js?v=20261225c"')
+    module = html.find('src="./js/main.js?v=20261225d"')
     assert 0 <= sdk < module
     assert "if (live) return;" in html
     main = (root / "miniapp" / "js" / "main.js").read_text(encoding="utf-8")
@@ -685,6 +685,10 @@ def test_supabase_store_uses_service_tables():
             self.calls.append(("insert", table, data))
             return data
 
+        async def update(self, table, data, params):
+            self.calls.append(("update", table, data, params))
+            return [data]
+
         async def delete(self, table, params):
             self.calls.append(("delete", table, params))
             return []
@@ -746,7 +750,8 @@ def test_supabase_store_uses_service_tables():
     assert "screenshot_data_url" not in support_insert[2]
     assert {call[1] for call in rest.calls if call[0] == "delete"} == {
         "miniapp_profiles", "miniapp_trips", "miniapp_progress", "miniapp_fact_reports",
-        "miniapp_memo_feedback", "miniapp_support_requests",
+        "miniapp_memo_feedback", "miniapp_support_messages", "miniapp_support_requests",
+        "support_user_topics",
     }
 
 

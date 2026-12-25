@@ -37,7 +37,14 @@ from database.miniapp_store import (
 
 logger = logging.getLogger(__name__)
 
-READ_ROUTES = {"catalog", "miniapp/config", "miniapp/review-suggest"}
+READ_ROUTES = {
+    "catalog",
+    "miniapp/config",
+    "miniapp/review-suggest",
+    "miniapp/support-list",
+    "miniapp/support-thread",
+    "miniapp/support-media",
+}
 WRITE_ROUTES = {
     "miniapp/session",
     "miniapp/profile",
@@ -47,6 +54,8 @@ WRITE_ROUTES = {
     "miniapp/memo-feedback",
     "miniapp/memo",
     "miniapp/support",
+    "miniapp/support-reply",
+    "miniapp/support-close",
     "miniapp/onboarding",
     "miniapp/intro",
     "miniapp/review",
@@ -56,6 +65,7 @@ WRITE_ROUTES = {
 MAX_BODY = 100_000
 MEMO_FEEDBACK_MAX_BODY = 16_000
 SUPPORT_MAX_BODY = 3_000_000
+SUPPORT_REPLY_MAX_BODY = 4_000_000
 RATE_LIMIT_ERROR = "Слишком много запросов. Попробуйте чуть позже."
 _retry_local = threading.local()
 _DATA_URL_RE = re.compile(
@@ -65,6 +75,11 @@ _DATA_URL_RE = re.compile(
 # Tight windows for expensive writes; remaining Mini App writes use a soft per-route cap.
 _WRITE_RATE_LIMITS: Dict[str, Tuple[int, int]] = {
     "miniapp/support": (5, 600),
+    "miniapp/support-reply": (20, 600),
+    "miniapp/support-close": (20, 600),
+    "miniapp/support-list": (60, 60),
+    "miniapp/support-thread": (60, 60),
+    "miniapp/support-media": (60, 60),
     "miniapp/memo": (10, 600),
     "miniapp/report": (15, 600),
     "miniapp/memo-feedback": (15, 600),
@@ -243,14 +258,14 @@ def _clean_screenshot_name(value: Any) -> Optional[str]:
     return name or None
 
 
-def _clean_support(payload: Mapping[str, Any]) -> Dict[str, Any]:
+def _clean_support(payload: Mapping[str, Any], *, allow_empty_text: bool = False) -> Dict[str, Any]:
     text = payload.get("text")
     if text is None:
         text = payload.get("body") or ""
     if not isinstance(text, str):
         raise ValueError("Текст обращения заполнен неверно.")
     text = text.strip()
-    if not text:
+    if not text and not allow_empty_text:
         raise ValueError("Напишите, что случилось.")
     if len(text) > SUPPORT_MAX_CHARS:
         raise ValueError("Сократите обращение до 2000 символов.")
@@ -272,6 +287,8 @@ def _clean_support(payload: Mapping[str, Any]) -> Dict[str, Any]:
     }
     data_url = payload.get("screenshot_data_url")
     if data_url in (None, ""):
+        if allow_empty_text and not text:
+            raise ValueError("Напишите ответ или прикрепите скриншот.")
         return cleaned
     if not isinstance(data_url, str):
         raise ValueError("Скриншот приложен неверно.")
@@ -406,11 +423,156 @@ async def _mark_consent(identity: Dict[str, Any], profile: Dict[str, Any]) -> No
         logger.warning("miniapp consent sync skipped: %s", exc)
 
 
+def _owned_ticket(row: Optional[Mapping[str, Any]], telegram_id: int) -> Optional[Mapping[str, Any]]:
+    if not row:
+        return None
+    if int(row.get("telegram_id") or 0) != int(telegram_id):
+        return None
+    return row
+
+
+def _decode_data_url(data_url: str) -> Tuple[bytes, str]:
+    match = _DATA_URL_RE.match(str(data_url or "").strip())
+    if not match:
+        raise ValueError("Скриншот недоступен.")
+    mime = match.group(1).lower()
+    raw = base64.b64decode(re.sub(r"\s+", "", match.group(2)), validate=True)
+    return raw, mime
+
+
+async def _handle_support_read(
+    method: str,
+    route: str,
+    headers: Mapping[str, str],
+    query: Mapping[str, str],
+) -> tuple:
+    if method != "GET":
+        return _error(405, "Метод не поддерживается.")
+    try:
+        identity = _identity(headers, {})
+    except AuthError as exc:
+        return _error(exc.status, exc.message)
+    telegram_id = identity["telegram_id"]
+    limited = enforce_write_rate_limit(telegram_id, route)
+    if limited:
+        return limited
+    store = get_store()
+    try:
+        if route == "miniapp/support-list":
+            tickets = await store.list_support_requests(telegram_id)
+            return 200, {"tickets": tickets}
+        if route == "miniapp/support-thread":
+            request_id = str(query.get("id") or "").strip()
+            if not request_id:
+                return _error(400, "Обращение не указано.")
+            row = _owned_ticket(await store.get_support_request(request_id), telegram_id)
+            if not row:
+                return _error(404, "Обращение не найдено.")
+            from database.miniapp_store import public_support_request
+
+            messages = await store.list_support_messages(request_id)
+            return 200, {"ticket": public_support_request(row), "messages": messages}
+        message_id = str(query.get("message_id") or "").strip()
+        if not message_id:
+            return _error(400, "Сообщение не указано.")
+        message = await store.get_support_message(message_id)
+        if not message:
+            return _error(404, "Скриншот не найден.")
+        ticket = _owned_ticket(await store.get_support_request(str(message.get("request_id") or "")), telegram_id)
+        if not ticket:
+            return _error(404, "Скриншот не найден.")
+        raw = b""
+        mime = str(message.get("mime_type") or ticket.get("screenshot_mime") or "image/jpeg")
+        if message.get("screenshot_data_url"):
+            raw, mime = _decode_data_url(str(message.get("screenshot_data_url")))
+        elif message.get("telegram_file_id"):
+            from api.support_delivery import telegram_download_file
+
+            raw, detected = telegram_download_file(str(message.get("telegram_file_id")))
+            mime = str(message.get("mime_type") or detected or mime)
+        elif ticket.get("screenshot_data_url"):
+            raw, mime = _decode_data_url(str(ticket.get("screenshot_data_url")))
+        if not raw:
+            return _error(404, "Скриншот не найден.")
+        if mime not in SUPPORT_SCREENSHOT_MIMES:
+            mime = "image/jpeg"
+        return 200, {"_binary": raw, "_content_type": mime}
+    except StoreError as exc:
+        logger.warning("miniapp store: %s", exc)
+        return _error(503, str(exc))
+    except Exception as exc:
+        logger.warning("support media skipped: %s", exc)
+        return _error(404, "Скриншот не найден.")
+
+
+async def _handle_support_reply(store: Any, telegram_id: int, payload: Mapping[str, Any]) -> tuple:
+    request_id = str(payload.get("id") or "").strip()
+    if not request_id:
+        return _error(400, "Обращение не указано.")
+    row = _owned_ticket(await store.get_support_request(request_id), telegram_id)
+    if not row:
+        return _error(404, "Обращение не найдено.")
+    if (row.get("status") or "open") == "closed":
+        return _error(400, "Обращение уже закрыто.")
+    cleaned = _clean_support(payload, allow_empty_text=True)
+    saved = await store.add_support_message(telegram_id, {
+        "request_id": request_id,
+        "sender": "user",
+        "text": cleaned.get("body") or "",
+        "mime_type": cleaned.get("screenshot_mime"),
+        "screenshot_data_url": cleaned.get("screenshot_data_url"),
+    })
+    await store.update_support_request(request_id, {"status": "open", "closed_at": None})
+    from api.support_delivery import deliver_user_followup
+
+    delivered = await deliver_user_followup(
+        store,
+        telegram_id,
+        row,
+        cleaned.get("body") or "",
+        cleaned.get("screenshot_bytes_raw"),
+        cleaned.get("screenshot_name"),
+        cleaned.get("screenshot_mime"),
+    )
+    if isinstance(delivered, dict) and delivered.get("file_id") and saved.get("id"):
+        await store.patch_support_message(saved.get("id"), {
+            "telegram_file_id": delivered.get("file_id"),
+            "mime_type": delivered.get("mime_type") or cleaned.get("screenshot_mime"),
+            "telegram_message_id": delivered.get("photo_message_id") or delivered.get("message_id"),
+        })
+    ticket = await store.get_support_request(request_id)
+    from database.miniapp_store import public_support_request
+
+    return 200, {"ticket": public_support_request(ticket), "message": saved}
+
+
+async def _handle_support_close(store: Any, telegram_id: int, payload: Mapping[str, Any]) -> tuple:
+    request_id = str(payload.get("id") or "").strip()
+    if not request_id:
+        return _error(400, "Обращение не указано.")
+    row = _owned_ticket(await store.get_support_request(request_id), telegram_id)
+    if not row:
+        return _error(404, "Обращение не найдено.")
+    from database.miniapp_store import _now, public_support_request
+    from api.support_delivery import notify_topic_closed, support_chat_id, support_group_id
+
+    closed = await store.update_support_request(request_id, {
+        "status": "closed",
+        "closed_at": _now(),
+    })
+    topic = await store.get_support_topic(telegram_id)
+    thread_id = int(topic.get("topic_id") or 0) if topic and support_group_id() else None
+    notify_topic_closed(support_chat_id(), request_id, thread_id)
+    return 200, {"ticket": public_support_request(closed or row)}
+
+
 def _request_limit(route: str) -> int:
     if route == "miniapp/memo-feedback":
         return MEMO_FEEDBACK_MAX_BODY
     if route == "miniapp/support":
         return SUPPORT_MAX_BODY
+    if route == "miniapp/support-reply":
+        return SUPPORT_REPLY_MAX_BODY
     if route != "miniapp/review":
         return MAX_BODY
     from database.community import need
@@ -444,6 +606,8 @@ async def _handle(
             "bot_url": bot_url(),
             "token_configured": telegram_bot_token_configured(),
         }
+    if route in {"miniapp/support-list", "miniapp/support-thread", "miniapp/support-media"}:
+        return await _handle_support_read(method, route, headers, query)
     if route == "miniapp/review-suggest" and method == "GET":
         try:
             identity = _identity(headers, {})
@@ -573,10 +737,29 @@ async def _handle(
         if route == "miniapp/support":
             cleaned = _clean_support(payload)
             saved = await store.add_support_request(telegram_id, cleaned)
-            from api.support_delivery import forward_support
+            from api.support_delivery import deliver_ticket_card, forward_support, support_group_id
 
-            forward_support(telegram_id, cleaned)
+            if support_group_id():
+                delivered = await deliver_ticket_card(store, telegram_id, saved or {}, cleaned)
+            else:
+                delivered = forward_support(telegram_id, {**cleaned, "id": (saved or {}).get("id")})
+            file_id = delivered.get("file_id") if isinstance(delivered, dict) else None
+            message_id = None
+            if isinstance(delivered, dict):
+                message_id = delivered.get("photo_message_id") or delivered.get("message_id")
+            if saved and saved.get("id") and (file_id or message_id):
+                messages = await store.list_support_messages(str(saved["id"]))
+                if messages:
+                    await store.patch_support_message(messages[0].get("id"), {
+                        "telegram_file_id": file_id,
+                        "mime_type": (delivered.get("mime_type") if isinstance(delivered, dict) else None) or cleaned.get("screenshot_mime"),
+                        "telegram_message_id": message_id,
+                    })
             return 200, {"support": saved}
+        if route == "miniapp/support-reply":
+            return await _handle_support_reply(store, telegram_id, payload)
+        if route == "miniapp/support-close":
+            return await _handle_support_close(store, telegram_id, payload)
         if route == "miniapp/review":
             from database.community_service import submit_review
 

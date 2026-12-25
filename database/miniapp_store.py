@@ -110,8 +110,18 @@ def public_memo_feedback(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, An
     }
 
 
+SUPPORT_STATUSES = frozenset({"open", "waiting_user", "closed"})
+SUPPORT_SENDERS = frozenset({"user", "admin", "ai"})
+
+
+def support_ticket_code(request_id: Any) -> str:
+    return f"#S-{request_id}"
+
+
 def support_request_row(telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
     screenshot_bytes = fields.get("screenshot_bytes")
+    created = fields.get("created_at") or _now()
+    status = fields.get("status") if fields.get("status") in SUPPORT_STATUSES else "open"
     return {
         "id": str(fields.get("id") or uuid4()),
         "telegram_id": telegram_id,
@@ -120,17 +130,68 @@ def support_request_row(telegram_id: int, fields: Dict[str, Any]) -> Dict[str, A
         "screenshot_name": fields.get("screenshot_name") or None,
         "screenshot_mime": fields.get("screenshot_mime") or None,
         "screenshot_bytes": int(screenshot_bytes) if screenshot_bytes else None,
-        "created_at": fields.get("created_at") or _now(),
+        "status": status,
+        "created_at": created,
+        "updated_at": fields.get("updated_at") or created,
+        "closed_at": fields.get("closed_at") or None,
     }
 
 
 def public_support_request(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     if not row:
         return None
+    request_id = row.get("id")
+    return {
+        "id": request_id,
+        "code": support_ticket_code(request_id) if request_id else "",
+        "screen": row.get("screen") or "",
+        "status": row.get("status") or "open",
+        "has_screenshot": bool(row.get("screenshot_name") or row.get("screenshot_bytes")),
+        "created_at": row.get("created_at"),
+        "updated_at": row.get("updated_at") or row.get("created_at"),
+    }
+
+
+def support_message_row(telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
+    sender = fields.get("sender") if fields.get("sender") in SUPPORT_SENDERS else "user"
+    return {
+        "request_id": str(fields.get("request_id") or ""),
+        "telegram_id": telegram_id,
+        "sender": sender,
+        "text": fields.get("text") or "",
+        "telegram_file_id": fields.get("telegram_file_id") or None,
+        "mime_type": fields.get("mime_type") or None,
+        "telegram_message_id": fields.get("telegram_message_id") or None,
+        "created_at": fields.get("created_at") or _now(),
+    }
+
+
+def public_support_message(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    if not row:
+        return None
     return {
         "id": row.get("id"),
+        "request_id": row.get("request_id"),
+        "sender": row.get("sender") or "user",
+        "text": row.get("text") or "",
+        "has_screenshot": bool(row.get("telegram_file_id") or row.get("screenshot_data_url")),
+        "mime_type": row.get("mime_type") or None,
+        "created_at": row.get("created_at"),
+    }
+
+
+def public_support_list_item(row: Dict[str, Any], messages_count: int = 0) -> Dict[str, Any]:
+    request_id = row.get("id")
+    preview = str(row.get("body") or row.get("preview") or "").strip()
+    return {
+        "id": request_id,
+        "code": support_ticket_code(request_id),
+        "status": row.get("status") or "open",
         "screen": row.get("screen") or "",
-        "has_screenshot": bool(row.get("screenshot_name") or row.get("screenshot_bytes")),
+        "preview": preview[:140],
+        "created_at": row.get("created_at"),
+        "updated_at": row.get("updated_at") or row.get("created_at"),
+        "messages_count": int(messages_count or 0),
     }
 
 
@@ -201,6 +262,9 @@ class Rest(Protocol):
     async def insert(self, table: str, data: Dict[str, Any]) -> Dict[str, Any]:
         ...
 
+    async def update(self, table: str, data: Dict[str, Any], params: Dict[str, str]) -> List[Dict[str, Any]]:
+        ...
+
     async def delete(self, table: str, params: Dict[str, str]) -> List[Dict[str, Any]]:
         ...
 
@@ -238,6 +302,14 @@ class HttpxRest:
         if isinstance(rows, list) and rows:
             return rows[0]
         return data
+
+    async def update(self, table: str, data: Dict[str, Any], params: Dict[str, str]) -> List[Dict[str, Any]]:
+        headers = dict(self.headers)
+        headers["Prefer"] = "return=representation"
+        rows = await self._request("PATCH", table, params=params, json_body=data, headers=headers)
+        if isinstance(rows, list):
+            return rows
+        return []
 
     async def delete(self, table: str, params: Dict[str, str]) -> List[Dict[str, Any]]:
         headers = dict(self.headers)
@@ -381,14 +453,107 @@ class SupabaseMiniappStore:
     async def add_support_request(self, telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
         row = support_request_row(telegram_id, fields)
         saved = await self.rest.insert("miniapp_support_requests", row)
-        return public_support_request(saved) or public_support_request(row)
+        public = public_support_request(saved) or public_support_request(row)
+        await self.add_support_message(telegram_id, {
+            "request_id": (public or {}).get("id") or row["id"],
+            "sender": "user",
+            "text": row["body"],
+            "mime_type": row.get("screenshot_mime"),
+        })
+        return public
+
+    async def get_support_request(self, request_id: str) -> Optional[Dict[str, Any]]:
+        rows = await self.rest.select("miniapp_support_requests", {"id": f"eq.{request_id}"})
+        return rows[0] if rows else None
+
+    async def list_support_requests(self, telegram_id: int) -> List[Dict[str, Any]]:
+        rows = await self.rest.select(
+            "miniapp_support_requests",
+            {"telegram_id": f"eq.{telegram_id}", "order": "updated_at.desc"},
+        )
+        items = []
+        for row in rows:
+            messages = await self.list_support_messages(str(row.get("id") or ""))
+            items.append(public_support_list_item(row, len(messages)))
+        return items
+
+    async def update_support_request(self, request_id: str, fields: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        payload = dict(fields)
+        payload["updated_at"] = payload.get("updated_at") or _now()
+        rows = await self.rest.update("miniapp_support_requests", payload, {"id": f"eq.{request_id}"})
+        return rows[0] if rows else None
+
+    async def add_support_message(self, telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
+        row = support_message_row(telegram_id, fields)
+        saved = await self.rest.insert("miniapp_support_messages", row)
+        return public_support_message(saved) or public_support_message(row) or {}
+
+    async def list_support_messages(self, request_id: str) -> List[Dict[str, Any]]:
+        rows = await self.rest.select(
+            "miniapp_support_messages",
+            {"request_id": f"eq.{request_id}", "order": "created_at.asc"},
+        )
+        return [public_support_message(row) or {} for row in rows]
+
+    async def get_support_message(self, message_id: Any) -> Optional[Dict[str, Any]]:
+        rows = await self.rest.select("miniapp_support_messages", {"id": f"eq.{message_id}"})
+        return rows[0] if rows else None
+
+    async def patch_support_message(self, message_id: Any, fields: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        rows = await self.rest.update("miniapp_support_messages", fields, {"id": f"eq.{message_id}"})
+        return rows[0] if rows else None
+
+    async def latest_support_request(self, telegram_id: int) -> Optional[Dict[str, Any]]:
+        rows = await self.rest.select(
+            "miniapp_support_requests",
+            {"telegram_id": f"eq.{telegram_id}", "order": "updated_at.desc"},
+        )
+        active = [row for row in rows if (row.get("status") or "open") in {"open", "waiting_user"}]
+        if active:
+            return active[0]
+        return rows[0] if rows else None
+
+    async def get_support_topic(self, telegram_id: int) -> Optional[Dict[str, Any]]:
+        rows = await self.rest.select("support_user_topics", {"telegram_id": f"eq.{telegram_id}"})
+        return rows[0] if rows else None
+
+    async def get_support_topic_by_thread(self, group_chat_id: int, topic_id: int) -> Optional[Dict[str, Any]]:
+        rows = await self.rest.select(
+            "support_user_topics",
+            {"group_chat_id": f"eq.{group_chat_id}", "topic_id": f"eq.{topic_id}"},
+        )
+        return rows[0] if rows else None
+
+    async def save_support_topic(self, telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
+        row = {
+            "telegram_id": telegram_id,
+            "group_chat_id": int(fields["group_chat_id"]),
+            "topic_id": int(fields["topic_id"]),
+            "topic_title": fields.get("topic_title") or "",
+            "updated_at": _now(),
+        }
+        return await self.rest.upsert("support_user_topics", row, "telegram_id")
+
+    async def add_fact_check_decision(self, fields: Dict[str, Any]) -> Dict[str, Any]:
+        row = {
+            "country": fields.get("country") or "",
+            "fact_ref": fields.get("fact_ref") or "",
+            "decision_text": fields.get("decision_text") or "",
+            "admin_telegram_id": int(fields["admin_telegram_id"]),
+            "source_chat_id": fields.get("source_chat_id"),
+            "source_message_id": fields.get("source_message_id"),
+            "created_at": _now(),
+        }
+        return await self.rest.insert("fact_check_decisions", row)
 
     async def delete_user(self, telegram_id: int) -> None:
         eq = {"telegram_id": f"eq.{telegram_id}"}
         await self.rest.delete("miniapp_progress", eq)
         await self.rest.delete("miniapp_fact_reports", eq)
         await self.rest.delete("miniapp_memo_feedback", eq)
+        await self.rest.delete("miniapp_support_messages", eq)
         await self.rest.delete("miniapp_support_requests", eq)
+        await self.rest.delete("support_user_topics", eq)
         await self.rest.delete("miniapp_trips", eq)
         await self.rest.delete("miniapp_profiles", eq)
 
@@ -400,14 +565,30 @@ class FileMiniappStore:
 
     def _read(self) -> Dict[str, Any]:
         if not self.path.exists():
-            return {"profiles": {}, "trips": {}, "progress": {}, "reports": [], "feedback": [], "support": [], "sub_ids": {}}
+            return {
+                "profiles": {},
+                "trips": {},
+                "progress": {},
+                "reports": [],
+                "feedback": [],
+                "support": [],
+                "support_messages": [],
+                "support_topics": {},
+                "fact_decisions": [],
+                "sub_ids": {},
+                "support_message_seq": 0,
+            }
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             raise StoreError("Локальное хранилище повреждено.") from exc
         data.setdefault("feedback", [])
         data.setdefault("support", [])
+        data.setdefault("support_messages", [])
+        data.setdefault("support_topics", {})
+        data.setdefault("fact_decisions", [])
         data.setdefault("sub_ids", {})
+        data.setdefault("support_message_seq", 0)
         return data
 
     def _write(self, data: Dict[str, Any]) -> None:
@@ -537,7 +718,151 @@ class FileMiniappStore:
             data = self._read()
             data.setdefault("support", []).append(stored)
             self._write(data)
+        await self.add_support_message(telegram_id, {
+            "request_id": row["id"],
+            "sender": "user",
+            "text": row["body"],
+            "mime_type": row.get("screenshot_mime"),
+            "screenshot_data_url": fields.get("screenshot_data_url"),
+        })
         return public_support_request(row)
+
+    async def get_support_request(self, request_id: str) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            rows = list(self._read().get("support") or [])
+        for row in rows:
+            if str(row.get("id")) == str(request_id):
+                return row
+        return None
+
+    async def list_support_requests(self, telegram_id: int) -> List[Dict[str, Any]]:
+        with self._lock:
+            data = self._read()
+            rows = [row for row in data.get("support") or [] if int(row.get("telegram_id") or 0) == int(telegram_id)]
+            messages = list(data.get("support_messages") or [])
+        rows.sort(key=lambda row: str(row.get("updated_at") or row.get("created_at") or ""), reverse=True)
+        items = []
+        for row in rows:
+            count = sum(1 for item in messages if str(item.get("request_id")) == str(row.get("id")))
+            items.append(public_support_list_item(row, count))
+        return items
+
+    async def update_support_request(self, request_id: str, fields: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            data = self._read()
+            found = None
+            for row in data.get("support") or []:
+                if str(row.get("id")) == str(request_id):
+                    row.update(fields)
+                    row["updated_at"] = fields.get("updated_at") or _now()
+                    found = row
+                    break
+            self._write(data)
+        return found
+
+    async def add_support_message(self, telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
+        row = support_message_row(telegram_id, fields)
+        with self._lock:
+            data = self._read()
+            seq = int(data.get("support_message_seq") or 0) + 1
+            data["support_message_seq"] = seq
+            stored = dict(row)
+            stored["id"] = seq
+            if fields.get("screenshot_data_url"):
+                stored["screenshot_data_url"] = fields.get("screenshot_data_url")
+            data.setdefault("support_messages", []).append(stored)
+            self._write(data)
+        return public_support_message(stored) or {}
+
+    async def list_support_messages(self, request_id: str) -> List[Dict[str, Any]]:
+        with self._lock:
+            rows = [
+                row
+                for row in self._read().get("support_messages") or []
+                if str(row.get("request_id")) == str(request_id)
+            ]
+        rows.sort(key=lambda row: str(row.get("created_at") or ""))
+        return [public_support_message(row) or {} for row in rows]
+
+    async def get_support_message(self, message_id: Any) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            rows = list(self._read().get("support_messages") or [])
+        for row in rows:
+            if str(row.get("id")) == str(message_id):
+                return row
+        return None
+
+    async def patch_support_message(self, message_id: Any, fields: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            data = self._read()
+            found = None
+            for row in data.get("support_messages") or []:
+                if str(row.get("id")) == str(message_id):
+                    row.update(fields)
+                    found = row
+                    break
+            self._write(data)
+        return found
+
+    async def latest_support_request(self, telegram_id: int) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            rows = [
+                row
+                for row in self._read().get("support") or []
+                if int(row.get("telegram_id") or 0) == int(telegram_id)
+            ]
+        rows.sort(key=lambda row: str(row.get("updated_at") or row.get("created_at") or ""), reverse=True)
+        active = [row for row in rows if (row.get("status") or "open") in {"open", "waiting_user"}]
+        if active:
+            return active[0]
+        return rows[0] if rows else None
+
+    async def get_support_topic(self, telegram_id: int) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            topics = self._read().get("support_topics") or {}
+        row = topics.get(str(telegram_id))
+        return dict(row) if isinstance(row, dict) else None
+
+    async def get_support_topic_by_thread(self, group_chat_id: int, topic_id: int) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            topics = self._read().get("support_topics") or {}
+        for row in topics.values():
+            if int(row.get("group_chat_id") or 0) == int(group_chat_id) and int(row.get("topic_id") or 0) == int(topic_id):
+                return dict(row)
+        return None
+
+    async def save_support_topic(self, telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
+        row = {
+            "telegram_id": telegram_id,
+            "group_chat_id": int(fields["group_chat_id"]),
+            "topic_id": int(fields["topic_id"]),
+            "topic_title": fields.get("topic_title") or "",
+            "created_at": fields.get("created_at") or _now(),
+            "updated_at": _now(),
+        }
+        with self._lock:
+            data = self._read()
+            data.setdefault("support_topics", {})[str(telegram_id)] = row
+            self._write(data)
+        return row
+
+    async def add_fact_check_decision(self, fields: Dict[str, Any]) -> Dict[str, Any]:
+        with self._lock:
+            data = self._read()
+            seq = len(data.get("fact_decisions") or []) + 1
+            row = {
+                "id": seq,
+                "country": fields.get("country") or "",
+                "fact_ref": fields.get("fact_ref") or "",
+                "decision_text": fields.get("decision_text") or "",
+                "admin_telegram_id": int(fields["admin_telegram_id"]),
+                "source_chat_id": fields.get("source_chat_id"),
+                "source_message_id": fields.get("source_message_id"),
+                "created_at": _now(),
+            }
+            data.setdefault("fact_decisions", []).append(row)
+            self._write(data)
+        return row
 
     async def delete_user(self, telegram_id: int) -> None:
         key = str(telegram_id)
@@ -547,9 +872,13 @@ class FileMiniappStore:
             data["trips"].pop(key, None)
             data["progress"].pop(key, None)
             data.setdefault("sub_ids", {}).pop(key, None)
+            data.setdefault("support_topics", {}).pop(key, None)
             data["reports"] = [row for row in data["reports"] if str(row.get("telegram_id")) != key]
             data["feedback"] = [row for row in data.get("feedback") or [] if str(row.get("telegram_id")) != key]
             data["support"] = [row for row in data.get("support") or [] if str(row.get("telegram_id")) != key]
+            data["support_messages"] = [
+                row for row in data.get("support_messages") or [] if str(row.get("telegram_id")) != key
+            ]
             self._write(data)
 
     def raw_reports(self) -> List[Dict[str, Any]]:
@@ -563,6 +892,18 @@ class FileMiniappStore:
     def raw_support(self) -> List[Dict[str, Any]]:
         with self._lock:
             return list(self._read().get("support") or [])
+
+    def raw_support_messages(self) -> List[Dict[str, Any]]:
+        with self._lock:
+            return list(self._read().get("support_messages") or [])
+
+    def raw_support_topics(self) -> Dict[str, Any]:
+        with self._lock:
+            return dict(self._read().get("support_topics") or {})
+
+    def raw_fact_decisions(self) -> List[Dict[str, Any]]:
+        with self._lock:
+            return list(self._read().get("fact_decisions") or [])
 
 
 _store: Any = None

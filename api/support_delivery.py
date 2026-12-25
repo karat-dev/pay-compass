@@ -3,21 +3,114 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable, Dict, Mapping, Optional
+import re
+from typing import Any, Callable, Dict, Mapping, Optional, Tuple
+from urllib.parse import quote
 
 from config.settings import bot_token, settings, telegram_bot_token_configured
 
 logger = logging.getLogger(__name__)
 
-Poster = Callable[[int, str, Optional[bytes], Optional[str], Optional[str]], None]
+Poster = Callable[..., Any]
+
+_TICKET_RE = re.compile(r"#S-([0-9a-fA-F-]{8,64})")
+_COUNTRY_TAGS = {
+    "#китай": "china",
+    "#гонконг": "hong_kong",
+    "#таиланд": "thailand",
+    "#оаэ": "uae",
+    "#турция": "turkey",
+    "#грузия": "georgia",
+}
+_SKIP_TAGS = {"#сверка", "#срочно", "#поддержка"}
+_HTML_RE = re.compile(r"</?[A-Za-z][^>]*>")
+
+
+def support_group_id() -> int:
+    return int(getattr(settings, "SUPPORT_GROUP_ID", 0) or 0)
 
 
 def support_chat_id() -> int:
-    """Chat that receives support copies. SUPPORT_CHAT_ID wins, then ADMIN_TELEGRAM_ID."""
+    """Chat that receives support copies. SUPPORT_GROUP_ID, then SUPPORT_CHAT_ID, then ADMIN_TELEGRAM_ID."""
+    group = support_group_id()
+    if group:
+        return group
     dedicated = int(getattr(settings, "SUPPORT_CHAT_ID", 0) or 0)
     if dedicated:
         return dedicated
     return int(settings.ADMIN_TELEGRAM_ID or 0)
+
+
+def ticket_code(request_id: Any) -> str:
+    return f"#S-{request_id}"
+
+
+def miniapp_support_url(request_id: Any) -> str:
+    base = (settings.MINIAPP_URL or "").strip() or "https://pay-compass.vercel.app/miniapp/"
+    if "pay-compass.vercel.app" not in base and not base.startswith("http"):
+        base = "https://pay-compass.vercel.app/miniapp/"
+    if "/miniapp" not in base:
+        base = base.rstrip("/") + "/miniapp/"
+    if not base.endswith("/"):
+        base += "/"
+    return f"{base}#/support/{quote(str(request_id), safe='-')}"
+
+
+def support_message(telegram_id: int, fields: Mapping[str, Any]) -> str:
+    screen = str(fields.get("screen") or "").strip() or "не указан"
+    body = str(fields.get("body") or "").strip()
+    request_id = fields.get("id") or fields.get("request_id") or ""
+    lines = [
+        "#поддержка",
+        "Обращение из Mini App",
+    ]
+    if request_id:
+        lines.append(f"🆕 Обращение {ticket_code(request_id)}")
+    lines.extend([
+        f"Пользователь: {telegram_id}",
+        f"Экран: {screen}",
+        "",
+        body,
+    ])
+    if fields.get("screenshot_name"):
+        lines.extend(["", f"Скриншот: {fields.get('screenshot_name')}"])
+    text = "\n".join(lines)
+    return text[:4000]
+
+
+def _telegram_url(method: str) -> str:
+    return f"https://api.telegram.org/bot{bot_token()}/{method}"
+
+
+def _telegram_json(method: str, payload: Mapping[str, Any]) -> Dict[str, Any]:
+    import httpx
+
+    response = httpx.post(_telegram_url(method), json=dict(payload), timeout=20)
+    data = {}
+    try:
+        data = response.json()
+    except Exception:
+        data = {}
+    if response.status_code >= 400 or not data.get("ok", True):
+        description = str((data or {}).get("description") or "telegram failed")
+        raise RuntimeError(description)
+    return data.get("result") if isinstance(data.get("result"), dict) else (data.get("result") or {})
+
+
+def _largest_photo_id(photos: Any) -> Optional[str]:
+    if not isinstance(photos, list) or not photos:
+        return None
+    best = None
+    best_size = -1
+    for item in photos:
+        if not isinstance(item, dict):
+            continue
+        size = int(item.get("file_size") or 0) or (int(item.get("width") or 0) * int(item.get("height") or 0))
+        file_id = item.get("file_id")
+        if file_id and size >= best_size:
+            best = str(file_id)
+            best_size = size
+    return best
 
 
 def telegram_send_support(
@@ -26,46 +119,114 @@ def telegram_send_support(
     photo: Optional[bytes] = None,
     filename: Optional[str] = None,
     mime: Optional[str] = None,
-) -> None:
+    *,
+    thread_id: Optional[int] = None,
+    reply_markup: Optional[Mapping[str, Any]] = None,
+) -> Dict[str, Any]:
     import httpx
 
     token = bot_token()
+    result: Dict[str, Any] = {"message_id": None, "photo_message_id": None, "file_id": None, "mime_type": mime}
     try:
+        payload: Dict[str, Any] = {"chat_id": chat_id, "text": text}
+        if thread_id:
+            payload["message_thread_id"] = int(thread_id)
+        if reply_markup:
+            payload["reply_markup"] = dict(reply_markup)
         message = httpx.post(
             f"https://api.telegram.org/bot{token}/sendMessage",
-            json={"chat_id": chat_id, "text": text},
+            json=payload,
             timeout=20,
         )
         if message.status_code >= 400:
             raise RuntimeError("forward failed")
+        body = message.json() if message.content else {}
+        sent = body.get("result") if isinstance(body, dict) else {}
+        if isinstance(sent, dict):
+            result["message_id"] = sent.get("message_id")
         if photo:
+            data = {"chat_id": str(chat_id)}
+            if thread_id:
+                data["message_thread_id"] = str(int(thread_id))
             posted = httpx.post(
                 f"https://api.telegram.org/bot{token}/sendPhoto",
-                data={"chat_id": str(chat_id)},
+                data=data,
                 files={"photo": (filename or "screenshot.jpg", photo, mime or "image/jpeg")},
                 timeout=20,
             )
             if posted.status_code >= 400:
                 raise RuntimeError("forward failed")
+            photo_body = posted.json() if posted.content else {}
+            photo_sent = photo_body.get("result") if isinstance(photo_body, dict) else {}
+            if isinstance(photo_sent, dict):
+                result["photo_message_id"] = photo_sent.get("message_id")
+                result["file_id"] = _largest_photo_id(photo_sent.get("photo"))
+                result["mime_type"] = mime or "image/jpeg"
     except Exception:
         raise RuntimeError("Не удалось переслать обращение.") from None
+    return result
 
 
-def support_message(telegram_id: int, fields: Mapping[str, Any]) -> str:
-    screen = str(fields.get("screen") or "").strip() or "не указан"
-    body = str(fields.get("body") or "").strip()
-    lines = [
-        "#поддержка",
-        "Обращение из Mini App",
-        f"Пользователь: {telegram_id}",
-        f"Экран: {screen}",
-        "",
-        body,
-    ]
-    if fields.get("screenshot_name"):
-        lines.extend(["", f"Скриншот: {fields.get('screenshot_name')}"])
-    text = "\n".join(lines)
-    return text[:4000]
+def telegram_create_topic(chat_id: int, title: str) -> int:
+    result = _telegram_json("createForumTopic", {"chat_id": chat_id, "name": title[:128]})
+    topic_id = int((result or {}).get("message_thread_id") or 0)
+    if not topic_id:
+        raise RuntimeError("topic missing")
+    return topic_id
+
+
+def telegram_reopen_topic(chat_id: int, topic_id: int) -> None:
+    try:
+        _telegram_json("reopenForumTopic", {"chat_id": chat_id, "message_thread_id": int(topic_id)})
+    except RuntimeError as exc:
+        if "TOPIC_NOT_MODIFIED" in str(exc).upper() or "not modified" in str(exc).lower():
+            return
+        raise
+
+
+def telegram_close_topic(chat_id: int, topic_id: int) -> None:
+    try:
+        _telegram_json("closeForumTopic", {"chat_id": chat_id, "message_thread_id": int(topic_id)})
+    except RuntimeError as exc:
+        if "TOPIC_NOT_MODIFIED" in str(exc).upper() or "not modified" in str(exc).lower():
+            return
+        raise
+
+
+def telegram_download_file(file_id: str) -> Tuple[bytes, str]:
+    import httpx
+
+    meta = _telegram_json("getFile", {"file_id": file_id})
+    path = str((meta or {}).get("file_path") or "")
+    if not path or ".." in path or path.startswith("/"):
+        raise RuntimeError("file missing")
+    token = bot_token()
+    response = httpx.get(f"https://api.telegram.org/file/bot{token}/{path}", timeout=20)
+    if response.status_code >= 400 or not response.content:
+        raise RuntimeError("file missing")
+    lower = path.lower()
+    if lower.endswith(".png"):
+        mime = "image/png"
+    elif lower.endswith(".webp"):
+        mime = "image/webp"
+    else:
+        mime = "image/jpeg"
+    return response.content, mime
+
+
+def close_keyboard(request_id: Any) -> Dict[str, Any]:
+    return {
+        "inline_keyboard": [[{"text": f"Закрыть {ticket_code(request_id)}", "callback_data": f"support_close:{request_id}"}]],
+    }
+
+
+def open_thread_keyboard(request_id: Any) -> Dict[str, Any]:
+    return {
+        "inline_keyboard": [[{
+            "text": "Открыть переписку",
+            "web_app": {"url": miniapp_support_url(request_id)},
+        }]],
+    }
 
 
 def forward_support(
@@ -83,7 +244,7 @@ def forward_support(
     send = poster or telegram_send_support
     photo = fields.get("screenshot_bytes_raw")
     try:
-        send(
+        sent = send(
             target,
             support_message(telegram_id, fields),
             photo if isinstance(photo, (bytes, bytearray)) else None,
@@ -93,4 +254,161 @@ def forward_support(
     except Exception as exc:
         logger.warning("support forward skipped: %s", exc)
         return {"forwarded": False, "reason": "failed"}
-    return {"forwarded": True}
+    payload = {"forwarded": True}
+    if isinstance(sent, dict):
+        payload.update({key: sent.get(key) for key in ("message_id", "photo_message_id", "file_id", "mime_type")})
+    return payload
+
+
+def topic_title(telegram_id: int) -> str:
+    return f"Пользователь · ID {int(telegram_id)}"
+
+
+async def ensure_user_topic(store: Any, telegram_id: int) -> Optional[Dict[str, Any]]:
+    group = support_group_id()
+    if not group or not telegram_bot_token_configured():
+        return None
+    existing = await store.get_support_topic(telegram_id)
+    if existing and int(existing.get("group_chat_id") or 0) == group and existing.get("topic_id"):
+        try:
+            telegram_reopen_topic(group, int(existing["topic_id"]))
+        except Exception as exc:
+            logger.warning("support topic reopen skipped: %s", exc)
+        return existing
+    title = topic_title(telegram_id)
+    topic_id = telegram_create_topic(group, title)
+    return await store.save_support_topic(telegram_id, {
+        "group_chat_id": group,
+        "topic_id": topic_id,
+        "topic_title": title,
+    })
+
+
+async def deliver_ticket_card(
+    store: Any,
+    telegram_id: int,
+    request_row: Mapping[str, Any],
+    fields: Mapping[str, Any],
+) -> Dict[str, Any]:
+    configured = telegram_bot_token_configured()
+    target = support_chat_id()
+    if not configured or not target:
+        return {"forwarded": False, "reason": "unconfigured"}
+    thread_id = None
+    group = support_group_id()
+    try:
+        if group:
+            topic = await ensure_user_topic(store, telegram_id)
+            if topic:
+                thread_id = int(topic.get("topic_id") or 0) or None
+                target = group
+        sent = telegram_send_support(
+            target,
+            support_message(telegram_id, {**dict(fields), "id": request_row.get("id")}),
+            fields.get("screenshot_bytes_raw") if isinstance(fields.get("screenshot_bytes_raw"), (bytes, bytearray)) else None,
+            fields.get("screenshot_name"),
+            fields.get("screenshot_mime"),
+            thread_id=thread_id,
+            reply_markup=close_keyboard(request_row.get("id")),
+        )
+        return {"forwarded": True, **sent, "thread_id": thread_id, "chat_id": target}
+    except Exception as exc:
+        logger.warning("support forward skipped: %s", exc)
+        return {"forwarded": False, "reason": "failed"}
+
+
+async def deliver_user_followup(
+    store: Any,
+    telegram_id: int,
+    request_row: Mapping[str, Any],
+    text: str,
+    photo: Optional[bytes] = None,
+    filename: Optional[str] = None,
+    mime: Optional[str] = None,
+) -> Dict[str, Any]:
+    configured = telegram_bot_token_configured()
+    target = support_chat_id()
+    if not configured or not target:
+        return {"forwarded": False, "reason": "unconfigured"}
+    thread_id = None
+    try:
+        if support_group_id():
+            topic = await ensure_user_topic(store, telegram_id)
+            if topic:
+                thread_id = int(topic.get("topic_id") or 0) or None
+                target = support_group_id()
+        body = f"{ticket_code(request_row.get('id'))}\n{text}".strip()
+        sent = telegram_send_support(
+            target,
+            body[:4000],
+            photo,
+            filename,
+            mime,
+            thread_id=thread_id,
+        )
+        return {"forwarded": True, **sent}
+    except Exception as exc:
+        logger.warning("support followup skipped: %s", exc)
+        return {"forwarded": False, "reason": "failed"}
+
+
+def notify_user_reply(telegram_id: int, request_id: Any) -> None:
+    if not telegram_bot_token_configured():
+        return
+    try:
+        telegram_send_support(
+            int(telegram_id),
+            f"💬 Ответ поддержки по обращению {ticket_code(request_id)}",
+            reply_markup=open_thread_keyboard(request_id),
+        )
+    except Exception as exc:
+        logger.warning("support user push skipped: %s", exc)
+
+
+def notify_topic_closed(chat_id: int, request_id: Any, thread_id: Optional[int] = None) -> None:
+    if not telegram_bot_token_configured() or not chat_id:
+        return
+    try:
+        telegram_send_support(
+            int(chat_id),
+            f"✓ Обращение {ticket_code(request_id)} закрыто",
+            thread_id=thread_id,
+        )
+    except Exception as exc:
+        logger.warning("support close notice skipped: %s", exc)
+
+
+def parse_ticket_id(text: str) -> str:
+    match = _TICKET_RE.search(text or "")
+    return match.group(1) if match else ""
+
+
+def fact_check_source(text: str) -> bool:
+    raw = _HTML_RE.sub(" ", text or "")
+    return "#сверка" in raw or "#срочно" in raw
+
+
+def parse_fact_decision(source_text: str, reply_text: str) -> Optional[Dict[str, str]]:
+    if not fact_check_source(source_text):
+        return None
+    decision = (reply_text or "").strip()
+    if not decision:
+        return None
+    plain = _HTML_RE.sub(" ", source_text or "")
+    country = ""
+    fact_ref = ""
+    for tag, slug in _COUNTRY_TAGS.items():
+        if tag in plain.lower() or tag in plain:
+            country = slug
+            break
+    if not country:
+        for token in re.findall(r"#([^\s#]+)", plain):
+            label = f"#{token}".lower()
+            if label in _SKIP_TAGS:
+                continue
+            country = _COUNTRY_TAGS.get(label, token)
+            break
+    ref_match = re.search(r"(?:факт|fact)[:\s#]*([A-Za-z0-9_.:-]{3,80})", plain, re.IGNORECASE)
+    if ref_match:
+        fact_ref = ref_match.group(1)
+    return {"country": country, "fact_ref": fact_ref, "decision_text": decision[:4000]}

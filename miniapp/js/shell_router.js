@@ -82,6 +82,11 @@ export function parseShellRoute(hash) {
     }
     return { name: "trip", tab: "trip", inner: false, slug: "" };
   }
+  if (head === "support" && parts[1]) {
+    const ticket = /^[0-9a-fA-F-]{8,64}$/.test(parts[1]) ? parts[1] : "";
+    return { name: "support-thread", tab: "profile", inner: true, slug: ticket };
+  }
+  if (head === "support") return { name: "support", tab: "profile", inner: true, slug: "" };
   if (head === "profile") return { name: "profile", tab: "profile", inner: false, slug: "" };
   if (head === "save") {
     const known = new Set(["entry", "pay", "link", "insurance", "transport"]);
@@ -132,6 +137,8 @@ export function backTarget(route) {
     if (route.tab === "guide" && route.slug) return `/guide/${route.slug}`;
     return "/trip";
   }
+  if (route.name === "support-thread") return "/support";
+  if (route.name === "support") return "/profile";
   if (route.inner && route.tab === "profile") return "/profile";
   if (route.inner && route.tab === "trip") return "/trip";
   return "";

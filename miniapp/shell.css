@@ -699,6 +699,44 @@ button.ut-tile {
   font-weight: 700;
   padding: 4px;
 }
+.ut-support-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eef3fb;
+  color: var(--ut-ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+.ut-support-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0 16px;
+}
+.ut-support-msg {
+  max-width: 100%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #f4f6fb;
+  overflow-wrap: anywhere;
+}
+.ut-support-msg.is-mine { background: #e8f1ff; }
+.ut-support-msg-who {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ut-muted);
+}
+.ut-support-msg-text { margin: 0; }
+.ut-support-msg-shot {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-top: 8px;
+  border-radius: 10px;
+}
 .ut-support-help {
   display: block;
   width: 100%;
@@ -1871,6 +1909,9 @@ button.ut-ref-open { width: 100%; border: 0; background: transparent; color: inh
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
 }
 :root[data-ut-theme="dark"] .ut-support-mark { color: var(--ut-blue); }
+:root[data-ut-theme="dark"] .ut-support-msg { background: var(--ut-dark-card-solid); }
+:root[data-ut-theme="dark"] .ut-support-msg.is-mine { background: #1d3348; }
+:root[data-ut-theme="dark"] .ut-support-badge { background: #243140; color: var(--ut-ink); }
 
 :root[data-ut-theme="dark"] .ut-dot-green { background: var(--ut-zone-green); }
 :root[data-ut-theme="dark"] .ut-dot-yellow { background: var(--ut-zone-yellow); }
@@ -2119,6 +2160,9 @@ button.ut-ref-open { width: 100%; border: 0; background: transparent; color: inh
   box-shadow: 0 4px 14px rgba(31, 107, 69, 0.22);
 }
 :root[data-ut-theme="new_year"] .ut-support-mark { color: var(--ut-ny-pine); }
+:root[data-ut-theme="new_year"] .ut-support-msg { background: #f4fafb; }
+:root[data-ut-theme="new_year"] .ut-support-msg.is-mine { background: #e5f3ea; }
+:root[data-ut-theme="new_year"] .ut-support-badge { background: #e5f3ea; color: var(--ut-ink); }
 
 :root[data-ut-theme="new_year"] .ut-dot-green { background: var(--ut-zone-green); }
 :root[data-ut-theme="new_year"] .ut-dot-yellow { background: var(--ut-zone-yellow); }
