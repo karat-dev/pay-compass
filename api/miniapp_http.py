@@ -511,7 +511,12 @@ async def _handle_support_read(
         return _error(404, "Скриншот не найден.")
 
 
-async def _handle_support_reply(store: Any, telegram_id: int, payload: Mapping[str, Any]) -> tuple:
+async def _handle_support_reply(
+    store: Any,
+    telegram_id: int,
+    payload: Mapping[str, Any],
+    identity: Optional[Mapping[str, Any]] = None,
+) -> tuple:
     request_id = str(payload.get("id") or "").strip()
     if not request_id:
         return _error(400, "Обращение не указано.")
@@ -539,6 +544,7 @@ async def _handle_support_reply(store: Any, telegram_id: int, payload: Mapping[s
         cleaned.get("screenshot_bytes_raw"),
         cleaned.get("screenshot_name"),
         cleaned.get("screenshot_mime"),
+        identity=identity,
     )
     if isinstance(delivered, dict) and delivered.get("file_id") and saved.get("id"):
         await store.patch_support_message(saved.get("id"), {
@@ -750,10 +756,15 @@ async def _handle(
             saved = await store.add_support_request(telegram_id, cleaned)
             from api.support_delivery import deliver_ticket_card, forward_support, support_group_id
 
+            profile = {
+                "first_name": identity.get("first_name") or "",
+                "last_name": identity.get("last_name") or "",
+                "username": identity.get("username") or "",
+            }
             if support_group_id():
-                delivered = await deliver_ticket_card(store, telegram_id, saved or {}, cleaned)
+                delivered = await deliver_ticket_card(store, telegram_id, saved or {}, {**cleaned, **profile}, identity)
             else:
-                delivered = forward_support(telegram_id, {**cleaned, "id": (saved or {}).get("id")})
+                delivered = forward_support(telegram_id, {**cleaned, **profile, "id": (saved or {}).get("id")})
             file_id = delivered.get("file_id") if isinstance(delivered, dict) else None
             message_id = None
             if isinstance(delivered, dict):
@@ -768,7 +779,7 @@ async def _handle(
                     })
             return 200, {"support": saved}
         if route == "miniapp/support-reply":
-            return await _handle_support_reply(store, telegram_id, payload)
+            return await _handle_support_reply(store, telegram_id, payload, identity)
         if route == "miniapp/support-close":
             return await _handle_support_close(store, telegram_id, payload)
         if route == "miniapp/review":

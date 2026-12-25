@@ -405,3 +405,168 @@ def test_support_media_cache_control_header(tmp_path, monkeypatch):
         server.shutdown()
         server.server_close()
     set_store(None)
+
+
+def _signed_headers(user):
+    import time
+
+    from api.telegram_auth import sign_init_data
+    from config.settings import bot_token
+
+    fields = {
+        "auth_date": str(int(time.time())),
+        "user": json.dumps(user, ensure_ascii=False),
+    }
+    return {"X-Telegram-Init-Data": sign_init_data(fields, bot_token())}
+
+
+def test_support_identity_sanitizes_name_and_username():
+    from api.telegram_auth import validate_init_data
+    from config.settings import bot_token
+
+    raw = _signed_headers({
+        "id": 1001,
+        "first_name": "  Анна   ",
+        "last_name": "  Иванова  ",
+        "username": " @anna_pay ",
+    })["X-Telegram-Init-Data"]
+    identity = validate_init_data(raw, bot_token=bot_token(), dev_auth=True)
+    assert identity["first_name"] == "Анна"
+    assert identity["last_name"] == "Иванова"
+    assert identity["username"] == "anna_pay"
+
+
+def test_support_card_and_topic_titles_use_name_and_username():
+    from api.support_delivery import support_message, topic_title, user_card_line
+
+    both = {"first_name": "Анна", "last_name": "Иванова", "username": "anna_pay"}
+    name_only = {"first_name": "Анна", "last_name": "Иванова"}
+    user_only = {"username": "@anna_pay"}
+    assert user_card_line(1001, both) == "Анна Иванова (@anna_pay) · ID 1001"
+    assert user_card_line(1001, name_only) == "Анна Иванова · ID 1001"
+    assert user_card_line(1001, user_only) == "@anna_pay · ID 1001"
+    assert user_card_line(1001, {}) == "ID 1001"
+    assert "Пользователь: Анна Иванова (@anna_pay) · ID 1001" in support_message(1001, {**both, "body": "текст", "screen": "/home"})
+    assert topic_title(1001, both) == "Анна Иванова (@anna_pay)"
+    assert topic_title(1001, name_only) == "Анна Иванова · 1001"
+    assert topic_title(1001, user_only) == "@anna_pay · 1001"
+    assert topic_title(1001, {}) == "Пользователь · ID 1001"
+    long_name = {"first_name": "А" * 80, "last_name": "Б" * 80, "username": "anna_pay"}
+    assert len(topic_title(1001, long_name)) == 128
+
+
+def test_signed_support_ticket_shows_name_on_card_and_topic(tmp_path, monkeypatch):
+    from api import support_delivery
+
+    store = _store(tmp_path, monkeypatch)
+    created = []
+    sent = []
+
+    def fake_create(chat_id, title):
+        created.append(title)
+        return 77
+
+    def fake_send(chat_id, text, photo=None, filename=None, mime=None, **kwargs):
+        sent.append(text)
+        return {"message_id": 10, "file_id": None, "mime_type": mime}
+
+    monkeypatch.setattr(settings, "SUPPORT_GROUP_ID", -100123)
+    monkeypatch.setattr(support_delivery, "telegram_bot_token_configured", lambda: True)
+    monkeypatch.setattr(support_delivery, "telegram_create_topic", fake_create)
+    monkeypatch.setattr(support_delivery, "telegram_reopen_topic", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(support_delivery, "telegram_send_support", fake_send)
+
+    status, saved = dispatch("POST", "miniapp/support", json.dumps({
+        "text": "нужна помощь",
+        "screen": "/home",
+    }).encode(), _signed_headers({
+        "id": 1001,
+        "first_name": "Анна",
+        "last_name": "Иванова",
+        "username": "anna_pay",
+    }))
+    assert status == 200, saved
+    assert created == ["Анна Иванова (@anna_pay)"]
+    assert "Пользователь: Анна Иванова (@anna_pay) · ID 1001" in sent[0]
+    assert store.raw_support_topics()["1001"]["topic_title"] == "Анна Иванова (@anna_pay)"
+    set_store(None)
+
+
+def test_legacy_support_topic_is_renamed_when_name_arrives(tmp_path, monkeypatch):
+    from api import support_delivery
+
+    store = _store(tmp_path, monkeypatch)
+    edited = []
+    sent = []
+
+    def fake_edit(chat_id, topic_id, title):
+        edited.append((chat_id, topic_id, title))
+
+    def fake_send(chat_id, text, photo=None, filename=None, mime=None, **kwargs):
+        sent.append(text)
+        return {"message_id": 11, "file_id": None, "mime_type": mime}
+
+    monkeypatch.setattr(settings, "SUPPORT_GROUP_ID", -100123)
+    monkeypatch.setattr(support_delivery, "telegram_bot_token_configured", lambda: True)
+    monkeypatch.setattr(support_delivery, "telegram_create_topic", lambda *_args, **_kwargs: 77)
+    monkeypatch.setattr(support_delivery, "telegram_reopen_topic", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(support_delivery, "telegram_edit_topic", fake_edit)
+    monkeypatch.setattr(support_delivery, "telegram_send_support", fake_send)
+
+    asyncio.run(store.save_support_topic(1001, {
+        "group_chat_id": -100123,
+        "topic_id": 77,
+        "topic_title": "Пользователь · ID 1001",
+    }))
+    status, saved = dispatch("POST", "miniapp/support", json.dumps({
+        "text": "повтор с именем",
+        "screen": "/trip",
+    }).encode(), _signed_headers({
+        "id": 1001,
+        "first_name": "Анна",
+        "username": "anna_pay",
+    }))
+    assert status == 200, saved
+    assert edited == [(-100123, 77, "Анна (@anna_pay)")]
+    assert store.raw_support_topics()["1001"]["topic_title"] == "Анна (@anna_pay)"
+    assert "Пользователь: Анна (@anna_pay) · ID 1001" in sent[0]
+    set_store(None)
+
+
+def test_topic_rename_failure_does_not_block_delivery(tmp_path, monkeypatch):
+    from api import support_delivery
+
+    store = _store(tmp_path, monkeypatch)
+    sent = []
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("edit failed")
+
+    def fake_send(chat_id, text, photo=None, filename=None, mime=None, **kwargs):
+        sent.append(text)
+        return {"message_id": 12, "file_id": None, "mime_type": mime}
+
+    monkeypatch.setattr(settings, "SUPPORT_GROUP_ID", -100123)
+    monkeypatch.setattr(support_delivery, "telegram_bot_token_configured", lambda: True)
+    monkeypatch.setattr(support_delivery, "telegram_reopen_topic", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(support_delivery, "telegram_edit_topic", boom)
+    monkeypatch.setattr(support_delivery, "telegram_send_support", fake_send)
+
+    asyncio.run(store.save_support_topic(1001, {
+        "group_chat_id": -100123,
+        "topic_id": 77,
+        "topic_title": "Пользователь · ID 1001",
+    }))
+    status, saved = dispatch("POST", "miniapp/support", json.dumps({
+        "text": "доставка важнее переименования",
+        "screen": "/home",
+    }).encode(), _signed_headers({
+        "id": 1001,
+        "first_name": "Анна",
+        "username": "anna_pay",
+    }))
+    assert status == 200, saved
+    assert sent
+    assert "Пользователь: Анна (@anna_pay) · ID 1001" in sent[0]
+    assert store.raw_support_topics()["1001"]["topic_title"] == "Пользователь · ID 1001"
+    set_store(None)

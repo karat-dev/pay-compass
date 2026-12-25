@@ -60,6 +60,34 @@ def miniapp_support_url(request_id: Any) -> str:
     return f"{base}#/support/{quote(str(request_id), safe='-')}"
 
 
+def _profile_fields(source: Optional[Mapping[str, Any]] = None) -> Dict[str, str]:
+    from api.telegram_auth import identity_profile
+
+    return identity_profile(source)
+
+
+def user_display_name(source: Optional[Mapping[str, Any]] = None) -> str:
+    profile = _profile_fields(source)
+    return " ".join(part for part in (profile["first_name"], profile["last_name"]) if part)
+
+
+def user_handle(source: Optional[Mapping[str, Any]] = None) -> str:
+    username = _profile_fields(source)["username"]
+    return f"@{username}" if username else ""
+
+
+def user_card_line(telegram_id: int, source: Optional[Mapping[str, Any]] = None) -> str:
+    name = user_display_name(source)
+    handle = user_handle(source)
+    if name and handle:
+        return f"{name} ({handle}) · ID {int(telegram_id)}"
+    if name:
+        return f"{name} · ID {int(telegram_id)}"
+    if handle:
+        return f"{handle} · ID {int(telegram_id)}"
+    return f"ID {int(telegram_id)}"
+
+
 def support_message(telegram_id: int, fields: Mapping[str, Any]) -> str:
     screen = str(fields.get("screen") or "").strip() or "не указан"
     body = str(fields.get("body") or "").strip()
@@ -71,7 +99,7 @@ def support_message(telegram_id: int, fields: Mapping[str, Any]) -> str:
     if request_id:
         lines.append(f"🆕 Обращение {ticket_code(request_id)}")
     lines.extend([
-        f"Пользователь: {telegram_id}",
+        f"Пользователь: {user_card_line(telegram_id, fields)}",
         f"Экран: {screen}",
         "",
         body,
@@ -264,22 +292,60 @@ def forward_support(
     return payload
 
 
-def topic_title(telegram_id: int) -> str:
-    return f"Пользователь · ID {int(telegram_id)}"
+def topic_title(telegram_id: int, source: Optional[Mapping[str, Any]] = None) -> str:
+    name = user_display_name(source)
+    handle = user_handle(source)
+    if name and handle:
+        title = f"{name} ({handle})"
+    elif name:
+        title = f"{name} · {int(telegram_id)}"
+    elif handle:
+        title = f"{handle} · {int(telegram_id)}"
+    else:
+        title = f"Пользователь · ID {int(telegram_id)}"
+    return title[:128]
 
 
-async def ensure_user_topic(store: Any, telegram_id: int) -> Optional[Dict[str, Any]]:
+def is_legacy_topic_title(title: Any, telegram_id: int) -> bool:
+    return str(title or "").strip() == f"Пользователь · ID {int(telegram_id)}"
+
+
+def telegram_edit_topic(chat_id: int, topic_id: int, title: str) -> None:
+    _telegram_json("editForumTopic", {
+        "chat_id": chat_id,
+        "message_thread_id": int(topic_id),
+        "name": str(title or "")[:128],
+    })
+
+
+async def ensure_user_topic(
+    store: Any,
+    telegram_id: int,
+    identity: Optional[Mapping[str, Any]] = None,
+) -> Optional[Dict[str, Any]]:
     group = support_group_id()
     if not group or not telegram_bot_token_configured():
         return None
+    title = topic_title(telegram_id, identity)
     existing = await store.get_support_topic(telegram_id)
     if existing and int(existing.get("group_chat_id") or 0) == group and existing.get("topic_id"):
         try:
             telegram_reopen_topic(group, int(existing["topic_id"]))
         except Exception as exc:
             logger.warning("support topic reopen skipped: %s", exc)
+        current_title = str(existing.get("topic_title") or "")
+        named = bool(user_display_name(identity) or user_handle(identity))
+        if named and is_legacy_topic_title(current_title, telegram_id) and title != current_title:
+            try:
+                telegram_edit_topic(group, int(existing["topic_id"]), title)
+                existing = await store.save_support_topic(telegram_id, {
+                    "group_chat_id": group,
+                    "topic_id": int(existing["topic_id"]),
+                    "topic_title": title,
+                })
+            except Exception as exc:
+                logger.warning("support topic rename skipped: %s", exc)
         return existing
-    title = topic_title(telegram_id)
     topic_id = telegram_create_topic(group, title)
     return await store.save_support_topic(telegram_id, {
         "group_chat_id": group,
@@ -293,6 +359,7 @@ async def deliver_ticket_card(
     telegram_id: int,
     request_row: Mapping[str, Any],
     fields: Mapping[str, Any],
+    identity: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     configured = telegram_bot_token_configured()
     target = support_chat_id()
@@ -300,15 +367,16 @@ async def deliver_ticket_card(
         return {"forwarded": False, "reason": "unconfigured"}
     thread_id = None
     group = support_group_id()
+    profile = {**dict(fields), **_profile_fields(identity or fields)}
     try:
         if group:
-            topic = await ensure_user_topic(store, telegram_id)
+            topic = await ensure_user_topic(store, telegram_id, identity or fields)
             if topic:
                 thread_id = int(topic.get("topic_id") or 0) or None
                 target = group
         sent = telegram_send_support(
             target,
-            support_message(telegram_id, {**dict(fields), "id": request_row.get("id")}),
+            support_message(telegram_id, {**profile, "id": request_row.get("id")}),
             fields.get("screenshot_bytes_raw") if isinstance(fields.get("screenshot_bytes_raw"), (bytes, bytearray)) else None,
             fields.get("screenshot_name"),
             fields.get("screenshot_mime"),
@@ -329,6 +397,7 @@ async def deliver_user_followup(
     photo: Optional[bytes] = None,
     filename: Optional[str] = None,
     mime: Optional[str] = None,
+    identity: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     configured = telegram_bot_token_configured()
     target = support_chat_id()
@@ -337,7 +406,7 @@ async def deliver_user_followup(
     thread_id = None
     try:
         if support_group_id():
-            topic = await ensure_user_topic(store, telegram_id)
+            topic = await ensure_user_topic(store, telegram_id, identity)
             if topic:
                 thread_id = int(topic.get("topic_id") or 0) or None
                 target = support_group_id()

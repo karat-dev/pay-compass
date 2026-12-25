@@ -134,9 +134,9 @@ def test_init_data_signature_and_dev_switch():
     assert identity["telegram_id"] == 42
     assert identity["start_param"] == "guide_china"
     assert identity["dev"] is False
-    assert "username" not in identity
-    assert "first_name" not in identity
-    assert "traveler" not in json.dumps(identity)
+    assert identity["first_name"] == "S"
+    assert identity["last_name"] == ""
+    assert identity["username"] == "traveler"
 
     tampered = raw.replace("guide_china", "guide_turkey")
     with pytest.raises(AuthError):
@@ -169,11 +169,12 @@ def test_frozen_init_data_matches_telegram_hmac():
         dev_auth=False,
         now=1700000100,
     )
-    assert identity == {
-        "telegram_id": 4242,
-        "start_param": "guide_china",
-        "dev": False,
-    }
+    assert identity["telegram_id"] == 4242
+    assert identity["start_param"] == "guide_china"
+    assert identity["dev"] is False
+    assert identity["first_name"] == "Ann"
+    assert identity["last_name"] == ""
+    assert identity["username"] == ""
     with pytest.raises(AuthError) as mismatch:
         validate_init_data(
             SIGNED_INIT_DATA,
