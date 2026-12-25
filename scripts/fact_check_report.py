@@ -38,7 +38,7 @@ CONFIG_PATH = ROOT / "config" / "trust_config.json"
 
 TELEGRAM_SECRET_NAME = "TELEGRAM_BOT_TOKEN"
 CHAT_SECRET_NAME = "OWNER_TELEGRAM_CHAT_ID"
-DEFAULT_OWNER_CHAT_ID = "303653591"
+ADMIN_SECRET_NAME = "ADMIN_TELEGRAM_ID"
 TELEGRAM_LIMIT = 4096
 SCHEMA_VERSION = 1
 
@@ -1236,6 +1236,15 @@ def workflow_run_url() -> str:
     return ""
 
 
+def default_owner_chat_id() -> str:
+    """Owner chat from OWNER_TELEGRAM_CHAT_ID, then ADMIN_TELEGRAM_ID. Empty if neither is set."""
+    for name in (CHAT_SECRET_NAME, ADMIN_SECRET_NAME):
+        value = (os.environ.get(name) or "").strip()
+        if value and value != "0":
+            return value
+    return ""
+
+
 def telegram_note(result: Dict[str, Any]) -> str:
     if result.get("sent"):
         return f"Сообщение отправлено в Telegram, chat_id {result.get('chat_id')}, частей: {result.get('parts')}."
@@ -1243,7 +1252,7 @@ def telegram_note(result: Dict[str, Any]) -> str:
         return (
             f"Секрет {result['secret']} не задан. Сообщение владельцу в Telegram не отправлено. "
             f"Добавьте секрет {TELEGRAM_SECRET_NAME} в GitHub Actions: Settings → Secrets and variables → Actions. "
-            f"Необязательный секрет {CHAT_SECRET_NAME}; если его нет, используется чат {DEFAULT_OWNER_CHAT_ID}."
+            f"Необязательные секреты {CHAT_SECRET_NAME} или {ADMIN_SECRET_NAME}."
         )
     return f"Telegram не отправлен: {result.get('error') or 'неизвестная ошибка'}."
 
@@ -1252,7 +1261,9 @@ def deliver_telegram(report: Dict[str, Any], *, token: str, chat_id: str, run_ur
     messages = format_telegram_messages(report, run_url)
     if not (token or "").strip():
         return {"sent": False, "secret": TELEGRAM_SECRET_NAME, "messages": messages}
-    target = (chat_id or "").strip() or DEFAULT_OWNER_CHAT_ID
+    target = (chat_id or "").strip() or default_owner_chat_id()
+    if not target:
+        return {"sent": False, "secret": CHAT_SECRET_NAME, "messages": messages}
     try:
         for message in messages:
             send(token.strip(), target, message)

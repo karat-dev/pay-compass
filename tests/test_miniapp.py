@@ -600,6 +600,9 @@ def test_support_request_roundtrip(local_store):
     assert pictured["screenshot_bytes"] == len(PNG_1X1)
     assert pictured["screenshot_data_url"].startswith("data:image/png;base64,")
 
+    from api.miniapp_http import reset_write_rate_limits
+
+    reset_write_rate_limits()
     status, empty = dispatch("POST", "miniapp/support", json.dumps({
         "text": "   ",
         "screen": "/home",
@@ -655,6 +658,7 @@ def test_support_forward_is_best_effort(local_store, monkeypatch):
 
     monkeypatch.setattr(support_delivery, "telegram_bot_token_configured", lambda: True)
     monkeypatch.setattr(support_delivery, "telegram_send_support", boom)
+    monkeypatch.setattr(settings, "ADMIN_TELEGRAM_ID", 424242)
     status, saved = dispatch("POST", "miniapp/support", json.dumps({
         "text": "нужна помощь",
         "screen": "/trip",

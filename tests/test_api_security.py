@@ -8,8 +8,8 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from api.index import handler
-from api.miniapp_http import WRITE_ROUTES
+from api.index import JSON_BODY_LIMIT, handler
+from api.miniapp_http import WRITE_ROUTES, reset_write_rate_limits
 from api.telegram_auth import sign_init_data
 from config.settings import settings
 
@@ -191,7 +191,9 @@ def test_health_get_stays_public_and_hides_secrets(monkeypatch):
         assert "Умный туризм" in text
         assert LIVE_SECRET not in text
         assert "ADMIN_TELEGRAM_ID" not in text
-        assert str(settings.ADMIN_TELEGRAM_ID) not in text
+        assert "303653591" not in text
+        if settings.ADMIN_TELEGRAM_ID:
+            assert str(settings.ADMIN_TELEGRAM_ID) not in text
 
         status, _, body = _request(base + "/api/health")
         payload = json.loads(body.decode("utf-8"))
@@ -200,7 +202,9 @@ def test_health_get_stays_public_and_hides_secrets(monkeypatch):
         assert payload["status"] == "ok"
         assert LIVE_SECRET not in dumped
         assert "webhook_secret" not in dumped.lower()
-        assert str(settings.ADMIN_TELEGRAM_ID) not in dumped
+        assert "303653591" not in dumped
+        if settings.ADMIN_TELEGRAM_ID:
+            assert str(settings.ADMIN_TELEGRAM_ID) not in dumped
     finally:
         server.shutdown()
         server.server_close()
@@ -275,3 +279,160 @@ def test_vercel_blocks_sources_and_sets_miniapp_headers():
     assert "X-Frame-Options" not in dumped
     assert "DENY" not in dumped
     assert "SAMEORIGIN" not in dumped
+
+
+def test_support_write_rate_limit_returns_429(monkeypatch, tmp_path):
+    from database.miniapp_store import FileMiniappStore, set_store
+
+    monkeypatch.setattr(settings, "MINIAPP_DEV_AUTH", True)
+    set_store(FileMiniappStore(tmp_path / "store.json"))
+    reset_write_rate_limits()
+    server, base = _serve()
+    try:
+        last_status = None
+        last_headers = {}
+        last_payload = {}
+        for index in range(6):
+            status, headers, body = _request(
+                base + "/api/miniapp/support",
+                method="POST",
+                data=json.dumps({"text": f"обращение {index}"}).encode(),
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Telegram-Init-Data": "dev:1001",
+                },
+            )
+            last_status, last_headers, last_payload = status, headers, json.loads(body.decode("utf-8"))
+            if index < 5:
+                assert status == 200, last_payload
+        assert last_status == 429
+        assert last_payload == {"error": "Слишком много запросов. Попробуйте чуть позже."}
+        retry_after = last_headers.get("Retry-After") or last_headers.get("retry-after")
+        assert retry_after and int(retry_after) >= 1
+    finally:
+        server.shutdown()
+        server.server_close()
+        set_store(None)
+        reset_write_rate_limits()
+
+
+def test_oversized_content_length_returns_413_without_reading_body():
+    import http.client
+    from urllib.parse import urlparse
+
+    server, base = _serve()
+    parsed = urlparse(base)
+    conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=2)
+    try:
+        conn.putrequest("POST", "/api/miniapp/session")
+        conn.putheader("Content-Type", "application/json")
+        conn.putheader("Content-Length", str(JSON_BODY_LIMIT + 1))
+        conn.endheaders()
+        response = conn.getresponse()
+        payload = json.loads(response.read().decode("utf-8"))
+        assert response.status == 413
+        assert payload == {"error": "Слишком большой запрос."}
+    finally:
+        conn.close()
+        server.shutdown()
+        server.server_close()
+
+
+def test_invalid_content_length_returns_400():
+    import http.client
+    from urllib.parse import urlparse
+
+    server, base = _serve()
+    parsed = urlparse(base)
+    conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=2)
+    try:
+        conn.putrequest("POST", "/api/miniapp/session")
+        conn.putheader("Content-Type", "application/json")
+        conn.putheader("Content-Length", "-8")
+        conn.endheaders()
+        response = conn.getresponse()
+        payload = json.loads(response.read().decode("utf-8"))
+        assert response.status == 400
+        assert payload == {"error": "Некорректный запрос."}
+    finally:
+        conn.close()
+        server.shutdown()
+        server.server_close()
+
+
+def test_post_webhook_rejects_empty_and_placeholder_secret(monkeypatch):
+    called = {"count": 0}
+
+    async def boom(self, data, settings):
+        called["count"] += 1
+        raise AssertionError("webhook update must not run")
+
+    monkeypatch.setattr(handler, "_process_update", boom)
+    server, base = _serve()
+    body = json.dumps({"update_id": 1}).encode()
+    try:
+        monkeypatch.setattr(settings, "WEBHOOK_SECRET", "")
+        status, _, raw = _request(
+            base + "/api/webhook",
+            method="POST",
+            data=body,
+            headers={
+                "Content-Type": "application/json",
+                "X-Telegram-Bot-Api-Secret-Token": "anything",
+            },
+        )
+        assert status == 401
+        assert json.loads(raw.decode("utf-8")) == {"error": "unauthorized"}
+
+        monkeypatch.setattr(settings, "WEBHOOK_SECRET", "travelpay_webhook_secret")
+        status, _, raw = _request(
+            base + "/api/webhook",
+            method="POST",
+            data=body,
+            headers={
+                "Content-Type": "application/json",
+                "X-Telegram-Bot-Api-Secret-Token": "travelpay_webhook_secret",
+            },
+        )
+        assert status == 401
+        assert json.loads(raw.decode("utf-8")) == {"error": "unauthorized"}
+        assert called["count"] == 0
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_server_error_hides_traceback_and_exception_text(monkeypatch):
+    monkeypatch.setattr(settings, "WEBHOOK_SECRET", LIVE_SECRET)
+
+    async def boom(self, settings):
+        raise RuntimeError("secret-detail-should-not-leak")
+
+    monkeypatch.setattr(handler, "_set_webhook", boom)
+    server, base = _serve()
+    try:
+        status, _, raw = _request(
+            base + "/api/set_webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": LIVE_SECRET},
+        )
+        text = raw.decode("utf-8")
+        payload = json.loads(text)
+        assert status == 500
+        assert payload == {"error": "Внутренняя ошибка сервера."}
+        assert "traceback" not in text.lower()
+        assert "secret-detail-should-not-leak" not in text
+        assert "RuntimeError" not in text
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_workflows_drop_stale_branch_and_set_permissions():
+    miniapp = (ROOT / ".github" / "workflows" / "supabase-miniapp.yml").read_text(encoding="utf-8")
+    deploy = (ROOT / ".github" / "workflows" / "supabase_deploy.yml").read_text(encoding="utf-8")
+    assert "cursor/telegram-mini-app-cd01" not in miniapp
+    assert "branches:\n      - main" in miniapp
+    assert "workflow_dispatch:" in miniapp
+    assert "permissions:" in deploy
+    assert "contents: read" in deploy
+

@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     # Telegram Bot. TELEGRAM_BOT_TOKEN is the name to set. BOT_TOKEN is only a fallback.
     TELEGRAM_BOT_TOKEN: str = ""
     BOT_TOKEN: str = "mock_token_for_dev"
-    ADMIN_TELEGRAM_ID: int = 303653591
+    ADMIN_TELEGRAM_ID: int = 0
     # Optional dedicated support chat. 0 means fall back to ADMIN_TELEGRAM_ID.
     SUPPORT_CHAT_ID: int = 0
     BOT_NAME: str = "TravelPayBot"
@@ -33,9 +33,9 @@ class Settings(BaseSettings):
             return None
         return int(v)
 
-    @field_validator("SUPPORT_CHAT_ID", mode="before")
+    @field_validator("ADMIN_TELEGRAM_ID", "SUPPORT_CHAT_ID", mode="before")
     @classmethod
-    def parse_support_chat_id(cls, v: Any) -> int:
+    def parse_optional_telegram_id(cls, v: Any) -> int:
         if v is None or v == "" or (isinstance(v, str) and not v.strip()):
             return 0
         return int(v)

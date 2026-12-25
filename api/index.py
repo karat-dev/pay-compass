@@ -10,9 +10,16 @@ from http.server import BaseHTTPRequestHandler
 import hmac
 import json
 import asyncio
+from typing import Optional
 from urllib.parse import parse_qs, unquote, urlparse
 
 _PLACEHOLDER_WEBHOOK_SECRETS = {"", "travelpay_webhook_secret", "changeme", "secret"}
+JSON_BODY_LIMIT = 256 * 1024
+LARGE_BODY_LIMIT = 4 * 1024 * 1024
+WEBHOOK_BODY_LIMIT = JSON_BODY_LIMIT
+INTERNAL_ERROR = {"error": "Внутренняя ошибка сервера."}
+TOO_LARGE_ERROR = {"error": "Слишком большой запрос."}
+BAD_REQUEST_ERROR = {"error": "Некорректный запрос."}
 _BLOCKED_SOURCE_PREFIXES = (
     "/config",
     "/bot",
@@ -62,6 +69,30 @@ def _webhook_secret_configured(secret: str) -> bool:
     return bool(value) and value not in _PLACEHOLDER_WEBHOOK_SECRETS
 
 
+def _miniapp_body_limit(route: str) -> int:
+    if route in {"miniapp/support", "miniapp/memo"}:
+        return LARGE_BODY_LIMIT
+    if route == "miniapp/review":
+        from api.miniapp_http import _request_limit
+
+        return int(_request_limit(route))
+    return JSON_BODY_LIMIT
+
+
+def _parse_content_length(raw) -> tuple:
+    if raw is None or str(raw).strip() == "":
+        return 0, None
+    text = str(raw).strip()
+    if text[0] == "+":
+        text = text[1:]
+    if not text or (text[0] == "-" and not text[1:].isdigit()) or (text[0] != "-" and not text.isdigit()):
+        return None, (400, BAD_REQUEST_ERROR)
+    value = int(text, 10)
+    if value < 0:
+        return None, (400, BAD_REQUEST_ERROR)
+    return value, None
+
+
 def _webhook_secret_matches(provided: str, expected: str) -> bool:
     if not _webhook_secret_configured(expected):
         return False
@@ -101,15 +132,35 @@ class handler(BaseHTTPRequestHandler):
         route = extract_route(self.path)
         if route not in READ_ROUTES and route not in WRITE_ROUTES:
             return False
-        length = int(self.headers.get("Content-Length", 0) or 0) if method == "POST" else 0
-        body = self.rfile.read(length) if length else b""
+        body = b""
+        if method == "POST":
+            body, error = self._read_body_checked(_miniapp_body_limit(route))
+            if error:
+                self._send_json(error[0], error[1])
+                return True
         from urllib.parse import parse_qs, urlparse
 
         parsed = urlparse(self.path)
         query = {key: values[-1] for key, values in parse_qs(parsed.query).items()}
         status, payload = dispatch(method, route, body, dict(self.headers.items()), query)
-        self._send_json(status, payload)
+        extra = None
+        if status == 429:
+            from api.miniapp_http import write_retry_after
+
+            retry_after = write_retry_after()
+            if retry_after:
+                extra = {"Retry-After": str(int(retry_after))}
+        self._send_json(status, payload, extra_headers=extra)
         return True
+
+    def _read_body_checked(self, max_bytes: int):
+        length, error = _parse_content_length(self.headers.get("Content-Length"))
+        if error:
+            return None, error
+        if length > max_bytes:
+            return None, (413, TOO_LARGE_ERROR)
+        body = self.rfile.read(length) if length else b""
+        return body, None
 
     def _serve_static(self) -> bool:
         from pathlib import Path
@@ -142,13 +193,13 @@ class handler(BaseHTTPRequestHandler):
         return False
 
     def do_GET(self):
-        if self._serve_miniapp("GET"):
-            return
-        if self._serve_static():
-            return
-        if self._reject_blocked_source():
-            return
         try:
+            if self._serve_miniapp("GET"):
+                return
+            if self._serve_static():
+                return
+            if self._reject_blocked_source():
+                return
             from config.settings import settings, telegram_bot_token_configured
             token_valid = telegram_bot_token_configured()
 
@@ -170,36 +221,35 @@ class handler(BaseHTTPRequestHandler):
                 "token_configured": token_valid,
                 "path": self.path
             })
-        except Exception as e:
-            import traceback
-            self._send_json(500, {
-                "error": str(e),
-                "traceback": traceback.format_exc()
-            })
+        except Exception:
+            self._send_internal_error()
 
     def do_POST(self):
-        if self._serve_miniapp("POST"):
-            return
-        if self._reject_blocked_source():
-            return
         try:
+            if self._serve_miniapp("POST"):
+                return
+            if self._reject_blocked_source():
+                return
             from config.settings import settings
-            secret_header = self.headers.get("X-Telegram-Bot-Api-Secret-Token")
-            if settings.WEBHOOK_SECRET and secret_header != settings.WEBHOOK_SECRET:
-                self._send_json(401, {"error": "unauthorized"})
+            if not self._require_webhook_secret(settings):
                 return
 
-            content_length = int(self.headers.get("Content-Length", 0))
-            body = self.rfile.read(content_length)
+            body, error = self._read_body_checked(WEBHOOK_BODY_LIMIT)
+            if error:
+                self._send_json(error[0], error[1])
+                return
             data = json.loads(body.decode("utf-8"))
 
             asyncio.run(self._process_update(data, settings))
 
             self._send_json(200, {"ok": True})
-        except Exception as e:
-            import traceback
-            traceback.print_exc(file=sys.stderr)
-            self._send_json(200, {"ok": False, "error": str(e)})
+        except Exception:
+            self._send_internal_error()
+
+    def _send_internal_error(self):
+        import traceback
+        traceback.print_exc(file=sys.stderr)
+        self._send_json(500, INTERNAL_ERROR)
 
     async def _set_webhook(self, settings):
         from aiogram import Bot
@@ -245,17 +295,28 @@ class handler(BaseHTTPRequestHandler):
             except Exception:
                 pass
 
-    def _send_json(self, status_code: int, data: dict):
+    def _send_json(self, status_code: int, data: dict, extra_headers: Optional[dict] = None):
         self._send_bytes(
             status_code,
             json.dumps(data, ensure_ascii=False).encode("utf-8"),
             "application/json",
+            extra_headers=extra_headers,
         )
 
-    def _send_bytes(self, status_code: int, body: bytes, content_type: str, cache_control: str = "no-store"):
+    def _send_bytes(
+        self,
+        status_code: int,
+        body: bytes,
+        content_type: str,
+        cache_control: str = "no-store",
+        extra_headers: Optional[dict] = None,
+    ):
         self.send_response(status_code)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache_control)
+        if extra_headers:
+            for key, value in extra_headers.items():
+                self.send_header(str(key), str(value))
         self.end_headers()
         self.wfile.write(body)
