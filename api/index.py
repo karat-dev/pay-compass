@@ -153,10 +153,14 @@ class handler(BaseHTTPRequestHandler):
             if retry_after:
                 extra = {"Retry-After": str(int(retry_after))}
         if isinstance(payload, dict) and isinstance(payload.get("_binary"), (bytes, bytearray)):
+            cache_control = "no-store"
+            if route == "miniapp/support-media" and status == 200:
+                cache_control = "private, max-age=3600"
             self._send_bytes(
                 status,
                 bytes(payload["_binary"]),
                 str(payload.get("_content_type") or "application/octet-stream"),
+                cache_control=cache_control,
                 extra_headers=extra,
             )
             return True
@@ -268,11 +272,12 @@ class handler(BaseHTTPRequestHandler):
         host = self.headers.get("x-forwarded-host") or self.headers.get("host")
         if host:
             host = f"https://{host}"
-        webhook_url = f"{host.rstrip('/')}/"
+        webhook_url = f"{host.rstrip('/')}/api/webhook"
         success = await bot.set_webhook(
             url=webhook_url,
             secret_token=settings.WEBHOOK_SECRET,
-            drop_pending_updates=True
+            drop_pending_updates=True,
+            allowed_updates=["message", "callback_query"],
         )
         menu_set = False
         try:

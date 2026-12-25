@@ -468,10 +468,16 @@ async def _handle_support_read(
             row = _owned_ticket(await store.get_support_request(request_id), telegram_id)
             if not row:
                 return _error(404, "Обращение не найдено.")
-            from database.miniapp_store import public_support_request
+            ticket = None
+            labeled = getattr(store, "labeled_support_request", None)
+            if callable(labeled):
+                ticket = await labeled(telegram_id, request_id)
+            if not ticket:
+                from database.miniapp_store import public_support_request
 
+                ticket = public_support_request(row)
             messages = await store.list_support_messages(request_id)
-            return 200, {"ticket": public_support_request(row), "messages": messages}
+            return 200, {"ticket": ticket, "messages": messages}
         message_id = str(query.get("message_id") or "").strip()
         if not message_id:
             return _error(400, "Сообщение не указано.")
@@ -505,7 +511,12 @@ async def _handle_support_read(
         return _error(404, "Скриншот не найден.")
 
 
-async def _handle_support_reply(store: Any, telegram_id: int, payload: Mapping[str, Any]) -> tuple:
+async def _handle_support_reply(
+    store: Any,
+    telegram_id: int,
+    payload: Mapping[str, Any],
+    identity: Optional[Mapping[str, Any]] = None,
+) -> tuple:
     request_id = str(payload.get("id") or "").strip()
     if not request_id:
         return _error(400, "Обращение не указано.")
@@ -533,6 +544,7 @@ async def _handle_support_reply(store: Any, telegram_id: int, payload: Mapping[s
         cleaned.get("screenshot_bytes_raw"),
         cleaned.get("screenshot_name"),
         cleaned.get("screenshot_mime"),
+        identity=identity,
     )
     if isinstance(delivered, dict) and delivered.get("file_id") and saved.get("id"):
         await store.patch_support_message(saved.get("id"), {
@@ -540,10 +552,13 @@ async def _handle_support_reply(store: Any, telegram_id: int, payload: Mapping[s
             "mime_type": delivered.get("mime_type") or cleaned.get("screenshot_mime"),
             "telegram_message_id": delivered.get("photo_message_id") or delivered.get("message_id"),
         })
-    ticket = await store.get_support_request(request_id)
-    from database.miniapp_store import public_support_request
+    labeled = getattr(store, "labeled_support_request", None)
+    ticket = await labeled(telegram_id, request_id) if callable(labeled) else None
+    if not ticket:
+        from database.miniapp_store import public_support_request
 
-    return 200, {"ticket": public_support_request(ticket), "message": saved}
+        ticket = public_support_request(await store.get_support_request(request_id))
+    return 200, {"ticket": ticket, "message": saved}
 
 
 async def _handle_support_close(store: Any, telegram_id: int, payload: Mapping[str, Any]) -> tuple:
@@ -563,7 +578,9 @@ async def _handle_support_close(store: Any, telegram_id: int, payload: Mapping[s
     topic = await store.get_support_topic(telegram_id)
     thread_id = int(topic.get("topic_id") or 0) if topic and support_group_id() else None
     notify_topic_closed(support_chat_id(), request_id, thread_id)
-    return 200, {"ticket": public_support_request(closed or row)}
+    labeled = getattr(store, "labeled_support_request", None)
+    ticket = await labeled(telegram_id, request_id) if callable(labeled) else None
+    return 200, {"ticket": ticket or public_support_request(closed or row)}
 
 
 def _request_limit(route: str) -> int:
@@ -739,10 +756,15 @@ async def _handle(
             saved = await store.add_support_request(telegram_id, cleaned)
             from api.support_delivery import deliver_ticket_card, forward_support, support_group_id
 
+            profile = {
+                "first_name": identity.get("first_name") or "",
+                "last_name": identity.get("last_name") or "",
+                "username": identity.get("username") or "",
+            }
             if support_group_id():
-                delivered = await deliver_ticket_card(store, telegram_id, saved or {}, cleaned)
+                delivered = await deliver_ticket_card(store, telegram_id, saved or {}, {**cleaned, **profile}, identity)
             else:
-                delivered = forward_support(telegram_id, {**cleaned, "id": (saved or {}).get("id")})
+                delivered = forward_support(telegram_id, {**cleaned, **profile, "id": (saved or {}).get("id")})
             file_id = delivered.get("file_id") if isinstance(delivered, dict) else None
             message_id = None
             if isinstance(delivered, dict):
@@ -757,7 +779,7 @@ async def _handle(
                     })
             return 200, {"support": saved}
         if route == "miniapp/support-reply":
-            return await _handle_support_reply(store, telegram_id, payload)
+            return await _handle_support_reply(store, telegram_id, payload, identity)
         if route == "miniapp/support-close":
             return await _handle_support_close(store, telegram_id, payload)
         if route == "miniapp/review":

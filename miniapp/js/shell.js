@@ -278,6 +278,7 @@ export async function startShell(root) {
     supportReplyDraft: "",
     supportReplyShot: null,
     supportReplyBusy: false,
+    supportLightbox: "",
     sheet: "",
     memoFeedbackDraft: "",
     openPromos: {},
@@ -347,6 +348,7 @@ export async function startShell(root) {
     }
     applyThemeChrome(state.settings.theme);
     root.innerHTML = renderShell(state);
+    applyCachedSupportMedia();
     syncBack();
     if (scroll) window.scrollTo(0, 0);
     if (state.focusSearch) {
@@ -413,7 +415,7 @@ export async function startShell(root) {
   function syncBack() {
     const back = telegram() && telegram().BackButton;
     if (!back) return;
-    if (state.sheet || state.supportOpen || Number.isInteger(state.stories) || backTarget(state.route)) {
+    if (state.sheet || state.supportOpen || state.supportLightbox || Number.isInteger(state.stories) || backTarget(state.route)) {
       if (back.show) back.show();
     } else if (back.hide) back.hide();
   }
@@ -435,6 +437,11 @@ export async function startShell(root) {
         }
         if (state.sheet) {
           state.sheet = "";
+          draw(false);
+          return;
+        }
+        if (state.supportLightbox) {
+          state.supportLightbox = "";
           draw(false);
           return;
         }
@@ -622,6 +629,7 @@ export async function startShell(root) {
     noteNavHash(navHistory, location.hash);
     state.query = "";
     state.supportOpen = false;
+    state.supportLightbox = "";
     supportLoadKey = "";
     state.sheet = "";
     state.memoFeedbackDraft = "";
@@ -675,6 +683,11 @@ export async function startShell(root) {
         go("/trips");
         return;
       }
+      draw(false);
+      return;
+    }
+    if (state.supportLightbox) {
+      state.supportLightbox = "";
       draw(false);
       return;
     }
@@ -916,16 +929,28 @@ export async function startShell(root) {
 
   let supportLoadKey = "";
 
+  function applyCachedSupportMedia() {
+    if (!supportModules || typeof supportModules.cachedSupportMediaUrl !== "function") return;
+    for (const node of root.querySelectorAll("[data-support-media]")) {
+      const url = supportModules.cachedSupportMediaUrl(node.getAttribute("data-support-media"));
+      if (url) node.src = url;
+    }
+    const lightbox = root.querySelector("[data-support-lightbox-img]");
+    if (lightbox && state.supportLightbox) lightbox.src = state.supportLightbox;
+  }
+
   async function hydrateSupportMedia() {
     const nodes = root.querySelectorAll("[data-support-media]");
     if (!nodes.length) return;
     const support = await loadSupportModules();
+    applyCachedSupportMedia();
     for (const node of nodes) {
       const id = node.getAttribute("data-support-media");
       if (!id || node.getAttribute("src")) continue;
       try {
         const result = await support.fetchSupportMedia(id);
-        if (result.ok && result.blob) node.src = URL.createObjectURL(result.blob);
+        const url = result.url || (result.ok && result.blob ? URL.createObjectURL(result.blob) : "");
+        if (url) node.src = url;
       } catch {
         /* the placeholder stays empty if the screenshot cannot be loaded */
       }
@@ -1152,6 +1177,28 @@ export async function startShell(root) {
     }
     if (action === "support-resolve") {
       await resolveSupportTicket();
+      return;
+    }
+    if (action === "support-lightbox-open") {
+      const id = el.getAttribute("data-support-media") || "";
+      const support = await loadSupportModules();
+      let url = support.cachedSupportMediaUrl(id) || el.getAttribute("src") || "";
+      if (!url && id) {
+        const result = await support.fetchSupportMedia(id);
+        url = result.url || "";
+      }
+      if (url) {
+        state.supportLightbox = url;
+        draw(false);
+      }
+      return;
+    }
+    if (action === "support-lightbox-keep") {
+      return;
+    }
+    if (action === "support-lightbox-close") {
+      state.supportLightbox = "";
+      draw(false);
       return;
     }
     if (action === "sos") {

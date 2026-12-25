@@ -201,7 +201,32 @@ export async function closeSupportTicket(id) {
   });
 }
 
+const supportMediaCache = new Map();
+const supportMediaPending = new Map();
+
+export function cachedSupportMediaUrl(messageId) {
+  return supportMediaCache.get(String(messageId || "")) || "";
+}
+
 export async function fetchSupportMedia(messageId) {
-  const id = encodeURIComponent(String(messageId || ""));
-  return supportFetch(`/api/miniapp/support-media?message_id=${id}`, { method: "GET" });
+  const key = String(messageId || "");
+  const cached = supportMediaCache.get(key);
+  if (cached) return { ok: true, url: cached, cached: true };
+  if (supportMediaPending.has(key)) return supportMediaPending.get(key);
+  const pending = (async () => {
+    const id = encodeURIComponent(key);
+    const result = await supportFetch(`/api/miniapp/support-media?message_id=${id}`, { method: "GET" });
+    if (result.ok && result.blob) {
+      const url = URL.createObjectURL(result.blob);
+      supportMediaCache.set(key, url);
+      return { ok: true, url, blob: result.blob };
+    }
+    return result;
+  })();
+  supportMediaPending.set(key, pending);
+  try {
+    return await pending;
+  } finally {
+    supportMediaPending.delete(key);
+  }
 }

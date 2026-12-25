@@ -21,6 +21,29 @@ class AuthError(Exception):
         self.message = message
 
 
+_NAME_MAX = 64
+_USERNAME_MAX = 32
+
+
+def clean_telegram_name(value: Any) -> str:
+    return " ".join(str(value or "").split())[:_NAME_MAX]
+
+
+def clean_telegram_username(value: Any) -> str:
+    text = str(value or "").strip().lstrip("@")
+    text = "".join(text.split())
+    return text[:_USERNAME_MAX]
+
+
+def identity_profile(user: Optional[Mapping[str, Any]] = None) -> Dict[str, str]:
+    row = user if isinstance(user, Mapping) else {}
+    return {
+        "first_name": clean_telegram_name(row.get("first_name")),
+        "last_name": clean_telegram_name(row.get("last_name")),
+        "username": clean_telegram_username(row.get("username")),
+    }
+
+
 def _data_check_string(pairs: Mapping[str, str]) -> str:
     rows = [f"{key}={value}" for key, value in sorted(pairs.items()) if key != "hash"]
     return "\n".join(rows)
@@ -63,6 +86,7 @@ def validate_init_data(
             "telegram_id": telegram_id,
             "start_param": None,
             "dev": True,
+            **identity_profile(),
         }
 
     pairs = dict(parse_qsl(raw, keep_blank_values=True, strict_parsing=False))
@@ -96,4 +120,5 @@ def validate_init_data(
         "telegram_id": int(user["id"]),
         "start_param": start_param,
         "dev": False,
+        **identity_profile(user),
     }

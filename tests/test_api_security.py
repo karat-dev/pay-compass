@@ -427,6 +427,51 @@ def test_server_error_hides_traceback_and_exception_text(monkeypatch):
         server.server_close()
 
 
+def test_set_webhook_uses_api_webhook_and_allowed_updates(monkeypatch):
+    monkeypatch.setattr(settings, "WEBHOOK_SECRET", LIVE_SECRET)
+    captured = {}
+
+    class FakeSession:
+        async def close(self):
+            return None
+
+    class FakeBot:
+        def __init__(self, token=None, **_kwargs):
+            self.session = FakeSession()
+
+        async def set_webhook(self, **kwargs):
+            captured.update(kwargs)
+            return True
+
+    async def fake_menu(_bot):
+        return None
+
+    monkeypatch.setattr("aiogram.Bot", FakeBot)
+    monkeypatch.setattr("bot.notifications.ensure_menu_button", fake_menu)
+    server, base = _serve()
+    try:
+        status, _, body = _request(
+            base + "/api/set_webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": LIVE_SECRET},
+        )
+        payload = json.loads(body.decode("utf-8"))
+        assert status == 200, payload
+        assert payload["success"] is True
+        assert str(payload["webhook_url"]).endswith("/api/webhook")
+        assert captured["url"].endswith("/api/webhook")
+        assert captured["allowed_updates"] == ["message", "callback_query"]
+        status, _, body = _request(
+            base + "/api/webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": LIVE_SECRET},
+        )
+        payload = json.loads(body.decode("utf-8"))
+        assert status == 200, payload
+        assert str(payload["webhook_url"]).endswith("/api/webhook")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_workflows_drop_stale_branch_and_set_permissions():
     miniapp = (ROOT / ".github" / "workflows" / "supabase-miniapp.yml").read_text(encoding="utf-8")
     deploy = (ROOT / ".github" / "workflows" / "supabase_deploy.yml").read_text(encoding="utf-8")

@@ -48,6 +48,63 @@ def group_id_reply(chat_id: int, thread_id: Optional[int] = None) -> str:
     return "\n".join(lines)
 
 
+def topic_thread_id(message: Message) -> Optional[int]:
+    candidates = [getattr(message, "message_thread_id", None)]
+    reply = getattr(message, "reply_to_message", None)
+    if reply is not None:
+        candidates.append(getattr(reply, "message_thread_id", None))
+    for candidate in candidates:
+        try:
+            value = int(candidate or 0)
+        except (TypeError, ValueError):
+            value = 0
+        if value:
+            return value
+    return None
+
+
+def is_support_group_topic(message: Message) -> bool:
+    group = support_group_id()
+    if not group or not message.chat:
+        return False
+    try:
+        if int(message.chat.id) != int(group):
+            return False
+    except (TypeError, ValueError):
+        return False
+    return bool(topic_thread_id(message))
+
+
+def is_forum_service_reply(message: Message) -> bool:
+    reply = getattr(message, "reply_to_message", None)
+    if reply is None:
+        return False
+    if getattr(reply, "forum_topic_created", None):
+        return True
+    text = str(getattr(reply, "text", None) or getattr(reply, "caption", None) or "").strip()
+    return (not text) and bool(getattr(message, "is_topic_message", False) or topic_thread_id(message))
+
+
+async def record_group_topic_admin_message(message: Message) -> bool:
+    user_id = message.from_user.id if message.from_user else 0
+    if not UserRepository.is_admin(user_id) or not is_support_group_topic(message):
+        return False
+    text = _message_text(message)
+    file_id = _largest_file_id(message)
+    if not text and not file_id:
+        return False
+    recorded = await record_admin_support_reply(
+        admin_id=user_id,
+        chat_id=int(message.chat.id),
+        thread_id=topic_thread_id(message),
+        text=text,
+        file_id=file_id,
+        mime_type="image/jpeg" if file_id else None,
+        telegram_message_id=message.message_id,
+    )
+    return bool(recorded)
+
+
 async def record_admin_support_reply(
     *,
     admin_id: int,
@@ -87,7 +144,12 @@ async def record_admin_support_reply(
         "telegram_message_id": telegram_message_id,
     })
     await store.update_support_request(str(ticket["id"]), {"status": "waiting_user"})
-    notify_user_reply(owner_id, ticket["id"])
+    title = ""
+    labeled = getattr(store, "labeled_support_request", None)
+    if callable(labeled):
+        public = await labeled(owner_id, str(ticket["id"]))
+        title = str((public or {}).get("label") or (public or {}).get("title") or "")
+    notify_user_reply(owner_id, ticket["id"], title)
     return {"ticket": ticket, "message": saved}
 
 
@@ -131,6 +193,7 @@ async def close_ticket_as_admin(admin_id: int, request_id: str) -> Optional[Dict
     ticket = await store.get_support_request(request_id)
     if not ticket:
         return None
+    request_id = str(ticket["id"])
     closed = await store.update_support_request(request_id, {"status": "closed", "closed_at": _now()})
     owner_id = int(ticket["telegram_id"])
     topic = await store.get_support_topic(owner_id)
@@ -201,11 +264,14 @@ async def handle_reply_message(message: Message):
         if decided:
             await message.answer(f"✓ Решение по сверке записано (#{decided.get('id')})")
             return
-        if parse_ticket_id(source_text) or (support_group_id() and message.chat and int(message.chat.id) == support_group_id()):
+        if is_support_group_topic(message):
+            if await record_group_topic_admin_message(message):
+                return
+        elif parse_ticket_id(source_text):
             recorded = await record_admin_support_reply(
                 admin_id=user_id,
                 chat_id=message.chat.id if message.chat else 0,
-                thread_id=getattr(message, "message_thread_id", None),
+                thread_id=topic_thread_id(message),
                 text=text,
                 file_id=file_id,
                 mime_type="image/jpeg" if file_id else None,
@@ -236,21 +302,11 @@ async def handle_group_topic_message(message: Message):
     group = support_group_id()
     if not group or not message.chat or int(message.chat.id) != int(group):
         raise SkipHandler()
-    thread_id = getattr(message, "message_thread_id", None)
+    thread_id = topic_thread_id(message)
     if not thread_id:
         raise SkipHandler()
-    if message.reply_to_message:
+    if message.reply_to_message and not is_forum_service_reply(message):
         raise SkipHandler()
-    text = _message_text(message)
-    file_id = _largest_file_id(message)
-    if not text and not file_id:
+    recorded = await record_group_topic_admin_message(message)
+    if not recorded:
         return
-    await record_admin_support_reply(
-        admin_id=user_id,
-        chat_id=int(message.chat.id),
-        thread_id=int(thread_id),
-        text=text,
-        file_id=file_id,
-        mime_type="image/jpeg" if file_id else None,
-        telegram_message_id=message.message_id,
-    )
