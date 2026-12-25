@@ -87,6 +87,11 @@ def handle_memo(
         )
     except AuthError as exc:
         return exc.status, {"error": exc.message}
+    from api.miniapp_http import enforce_write_rate_limit
+
+    limited = enforce_write_rate_limit(int(identity["telegram_id"]), "miniapp/memo")
+    if limited:
+        return limited
     try:
         return 200, deliver_pdf(identity, pdf, poster=poster)
     except RuntimeError:

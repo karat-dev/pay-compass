@@ -369,7 +369,7 @@ def test_script_does_not_write_product_data():
     assert "Проверено:" in text
 
 
-def test_telegram_skip_names_the_secret_and_does_not_send():
+def test_telegram_skip_names_the_secret_and_does_not_send(monkeypatch):
     built = _bundle_report()
 
     def fail_send(_token, _chat, _text):
@@ -389,10 +389,12 @@ def test_telegram_skip_names_the_secret_and_does_not_send():
         sent_to["chat"] = chat
         sent_to["text"] = text
 
+    monkeypatch.delenv("OWNER_TELEGRAM_CHAT_ID", raising=False)
+    monkeypatch.setenv("ADMIN_TELEGRAM_ID", "424242")
     delivered = report.deliver_telegram(built, token="secret-token", chat_id="", run_url="", send=capture)
     assert delivered["sent"] is True
-    assert delivered["chat_id"] == "303653591"
-    assert sent_to["chat"] == "303653591"
+    assert delivered["chat_id"] == "424242"
+    assert sent_to["chat"] == "424242"
     assert "secret-token" not in report.telegram_note(delivered)
 
 

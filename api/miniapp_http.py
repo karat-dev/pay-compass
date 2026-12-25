@@ -7,8 +7,11 @@ import base64
 import json
 import logging
 import re
-from datetime import datetime
-from typing import Any, Dict, Mapping, Optional
+import threading
+import time
+from collections import defaultdict, deque
+from datetime import datetime, timedelta, timezone
+from typing import Any, Deque, Dict, Mapping, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 from api.telegram_auth import AuthError, validate_init_data
@@ -53,10 +56,23 @@ WRITE_ROUTES = {
 MAX_BODY = 100_000
 MEMO_FEEDBACK_MAX_BODY = 16_000
 SUPPORT_MAX_BODY = 3_000_000
+RATE_LIMIT_ERROR = "Слишком много запросов. Попробуйте чуть позже."
+_retry_local = threading.local()
 _DATA_URL_RE = re.compile(
     r"^data:(image/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=\s]+)$",
     re.IGNORECASE,
 )
+# Tight windows for expensive writes; remaining Mini App writes use a soft per-route cap.
+_WRITE_RATE_LIMITS: Dict[str, Tuple[int, int]] = {
+    "miniapp/support": (5, 600),
+    "miniapp/memo": (10, 600),
+    "miniapp/report": (15, 600),
+    "miniapp/memo-feedback": (15, 600),
+    "miniapp/review": (15, 600),
+}
+_SOFT_WRITE_LIMIT = (60, 60)
+_rate_lock = threading.Lock()
+_rate_hits: Dict[Tuple[int, str], Deque[float]] = defaultdict(deque)
 
 
 def extract_route(raw_path: str) -> str:
@@ -75,6 +91,91 @@ def extract_route(raw_path: str) -> str:
 
 def _error(status: int, message: str) -> tuple:
     return status, {"error": message}
+
+
+def reset_write_rate_limits() -> None:
+    """Clear in-memory write counters. Tests call this between cases."""
+    with _rate_lock:
+        _rate_hits.clear()
+    _retry_local.seconds = None
+
+
+def write_retry_after() -> Optional[int]:
+    return getattr(_retry_local, "seconds", None)
+
+
+def _rate_limit_for(route: str) -> Tuple[int, int]:
+    return _WRITE_RATE_LIMITS.get(route, _SOFT_WRITE_LIMIT)
+
+
+def enforce_write_rate_limit(user_id: int, route: str) -> Optional[tuple]:
+    """Sliding window per user and write route. Returns a 429 payload or None."""
+    limit, window = _rate_limit_for(route)
+    now = time.monotonic()
+    key = (int(user_id), route)
+    with _rate_lock:
+        hits = _rate_hits[key]
+        cutoff = now - window
+        while hits and hits[0] <= cutoff:
+            hits.popleft()
+        if len(hits) >= limit:
+            retry_after = max(1, int(hits[0] + window - now) + 1)
+            _retry_local.seconds = retry_after
+            return 429, {"error": RATE_LIMIT_ERROR}
+        hits.append(now)
+    _retry_local.seconds = None
+    return None
+
+
+def _parse_created_at(value: Any) -> Optional[datetime]:
+    if not value:
+        return None
+    text = str(value).strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+async def _support_requests_in_window(store: Any, telegram_id: int, window_seconds: int) -> int:
+    """Count recent support rows when the existing table or local file is available."""
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=window_seconds)
+    rows: list = []
+    rest = getattr(store, "rest", None)
+    if rest is not None:
+        try:
+            rows = await rest.select(
+                "miniapp_support_requests",
+                {"telegram_id": f"eq.{telegram_id}", "select": "created_at"},
+            )
+        except Exception as exc:
+            logger.warning("support rate window skipped: %s", exc)
+            return 0
+    else:
+        reader = getattr(store, "_read", None)
+        if not callable(reader):
+            return 0
+        try:
+            data = reader()
+        except Exception as exc:
+            logger.warning("support rate window skipped: %s", exc)
+            return 0
+        rows = [
+            row
+            for row in (data.get("support") or [])
+            if int(row.get("telegram_id") or 0) == int(telegram_id)
+        ]
+    count = 0
+    for row in rows:
+        created = _parse_created_at(row.get("created_at") if isinstance(row, dict) else None)
+        if created is None or created >= cutoff:
+            count += 1
+    return count
 
 
 def _parse_date(value: Any, field: str) -> Optional[str]:
@@ -380,6 +481,14 @@ async def _handle(
 
     store = get_store()
     telegram_id = identity["telegram_id"]
+    limited = enforce_write_rate_limit(telegram_id, route)
+    if limited:
+        return limited
+    if route == "miniapp/support":
+        limit, window = _rate_limit_for(route)
+        if await _support_requests_in_window(store, telegram_id, window) >= limit:
+            _retry_local.seconds = window
+            return 429, {"error": RATE_LIMIT_ERROR}
     try:
         await _remember_user(identity)
         if route == "miniapp/session":
@@ -527,4 +636,5 @@ def dispatch(
     headers: Optional[Mapping[str, str]] = None,
     query: Optional[Mapping[str, str]] = None,
 ) -> tuple:
+    _retry_local.seconds = None
     return asyncio.run(_handle(method.upper(), route.strip("/"), body or b"", headers or {}, query or {}))

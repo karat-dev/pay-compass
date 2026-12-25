@@ -540,6 +540,7 @@ def test_owner_queue_and_count_action(tmp_path, monkeypatch):
     from config.settings import settings
 
     monkeypatch.setattr(settings, "MINIAPP_DEV_AUTH", True)
+    monkeypatch.setattr(settings, "ADMIN_TELEGRAM_ID", 424242)
     fact = _visible_fact()
     store = FileCommunityStore(tmp_path / "community.json", tmp_path / "photos")
     set_community_store(store)
@@ -556,12 +557,12 @@ def test_owner_queue_and_count_action(tmp_path, monkeypatch):
         assert saved["status"] == config["community"]["statuses"]["pending"]
         with pytest.raises(PermissionError):
             list_queue(owner_id=100000000, config=config, store=store)
-        queue = list_queue(owner_id=303653591, config=config, store=store)
+        queue = list_queue(owner_id=424242, config=config, store=store)
         assert queue["items"]
         item = queue["items"][0]
         assert item["review"]["action_text"]
         decided = decide(
-            owner_id=303653591,
+            owner_id=424242,
             queue_id=item["id"],
             action=config["community"]["moderation"]["actions"]["count"],
             config=config,

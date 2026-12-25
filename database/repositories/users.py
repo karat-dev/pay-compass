@@ -12,10 +12,8 @@ class UserRepository:
     @staticmethod
     def is_admin(telegram_id: int) -> bool:
         """Checks if user has admin privileges (full access to all countries and features)."""
-        admin_ids = {303653591}
-        if settings.ADMIN_TELEGRAM_ID:
-            admin_ids.add(settings.ADMIN_TELEGRAM_ID)
-        return telegram_id in admin_ids
+        admin_id = int(settings.ADMIN_TELEGRAM_ID or 0)
+        return bool(admin_id) and int(telegram_id) == admin_id
 
     @staticmethod
     async def get_or_create_user(telegram_id: int) -> Dict[str, Any]:

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - cursor/telegram-mini-app-cd01
+      - main
 
 permissions:
   contents: read
