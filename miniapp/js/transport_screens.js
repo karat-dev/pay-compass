@@ -2,7 +2,7 @@
 
 import { factDot, lineCheckLabel, shouldShowFact } from "./fact_stamp.js";
 import { factsFor } from "./fact_scope.js";
-import { gatheringCard } from "./gathering.js";
+import { gatheringCard, gatheringCountryCard } from "./gathering.js";
 import { guideSlugFor } from "./trip_flow.js";
 import {
   TRANSPORT_CATALOG,
@@ -321,8 +321,17 @@ function hasAirportPair(state) {
   return Boolean(profile && profile.pairLabel && Object.keys(profile.airports || {}).length >= 2);
 }
 
+function pairFactsReady(state) {
+  const catalog = countryCatalog(state);
+  const profile = cityProfile(state);
+  if (!catalog || !profile || !hasAirportPair(state)) return false;
+  return ((catalog.transfers && catalog.transfers.facts) || []).some((fact) => (
+    pairFactMatches(fact, profile) && shouldShowFact(fact, state.today)
+  ));
+}
+
 function pairJump(state, base) {
-  if (hasAirportPair(state)) {
+  if (pairFactsReady(state)) {
     return { path: `${base}/transfers/pair`, title: "🛬 Из аэропорта и между аэропортами" };
   }
   return { path: `${base}/transfers/center`, title: "🛬 Из аэропорта" };
@@ -419,9 +428,11 @@ function saveStub() {
   return `<button type="button" class="ut-primary ut-save" data-shell="save-open" data-section="transport">Сохранить</button><p class="ut-caption">Выберите разделы и поездку</p>`;
 }
 
-function missing(title) {
+function missing(title, state) {
+  const country = Boolean(state && state.route && state.route.tab === "guide");
+  const card = country ? gatheringCountryCard() : gatheringCard();
   return `<header class="ut-header"><h1 class="ut-h1"><button type="button" class="ut-back" data-shell="back" aria-label="Назад">‹</button>${esc(title)}</h1><button type="button" class="ut-sos" data-shell="sos">SOS</button></header>
-    ${gatheringCard()}`;
+    ${card}`;
 }
 
 function header(title) {
@@ -432,7 +443,7 @@ function renderOverview(state) {
   const catalog = countryCatalog(state);
   const place = cityProfile(state);
   if (!catalog || !place) {
-    return `${header("Транспорт")}<div data-slot="${state.route.tab === "guide" ? "guide-transport" : "trip-transport"}">${missing("Транспорт")}</div>`;
+    return `${header("Транспорт")}<div data-slot="${state.route.tab === "guide" ? "guide-transport" : "trip-transport"}">${missing("Транспорт", state)}</div>`;
   }
   const code = airportCode(state);
   const name = place.airports[code] || "";
@@ -450,7 +461,7 @@ function renderOverview(state) {
   )).map((item) => (
     factLine(state, item, `${item.airport === "PEK/PKX" ? "Пекин. " : ""}${item.text}`)
   )).join("");
-  const pair = hasAirportPair(state)
+  const pair = pairFactsReady(state)
     ? `<button type="button" class="ut-tr-item" data-shell="route" data-path="${esc(`${base}/transfers/pair`)}">
           <span class="ut-tr-copy"><b>${esc(place.pairLabel)} <span class="ut-tr-swap">⇄</span></b><span>${esc(place.pairHint)}</span></span>
           <span class="ut-chev" aria-hidden="true">›</span>
@@ -583,7 +594,7 @@ function renderTaxi(state, catalog) {
       ${gap}
       <button type="button" class="ut-tr-quiet" data-shell="route" data-path="${esc(path)}">Сверить с моими способами ›</button>
       <p class="ut-tr-hint">Сравнение по стране не гарантирует оплату в конкретной службе такси.</p>
-      ${hasAirportPair(state) ? `<button type="button" class="ut-tr-quiet" data-shell="route" data-path="${esc(`${base}/transfers/pair`)}">Между аэропортами · в «Трансферах»</button>` : ""}
+      ${pairFactsReady(state) ? `<button type="button" class="ut-tr-quiet" data-shell="route" data-path="${esc(`${base}/transfers/pair`)}">Между аэропортами · в «Трансферах»</button>` : ""}
       ${saveStub()}
     </div>`;
 }
@@ -1115,7 +1126,7 @@ function renderTransfer(state, catalog) {
 export function renderTransport(state) {
   const route = state.route || {};
   const catalog = countryCatalog(state);
-  if (!catalog) return missing("Транспорт");
+  if (!catalog) return missing("Транспорт", state);
   if (route.name === "trip-transport" || route.name === "country-transport") return renderOverview(state);
   if (route.name === "trip-transport-transfer" || route.name === "country-transport-transfer") return renderTransfer(state, catalog);
   const section = route.section || "";

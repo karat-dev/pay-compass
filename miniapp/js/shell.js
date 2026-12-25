@@ -32,6 +32,54 @@ import { pickSubId, rememberSubId, storedSubId } from "./flow.js";
 
 const SUPPORT_DRAFT_KEY = "ut.support.draft";
 
+function normalizeNavHash(hash) {
+  const value = String(hash || "");
+  if (!value || value === "#") return "#/home";
+  return value.startsWith("#/") ? value : `#/${value.replace(/^#/, "")}`;
+}
+
+function navPath(hash) {
+  return normalizeNavHash(hash).replace(/^#/, "") || "/home";
+}
+
+function isCountryHub(route) {
+  return Boolean(route && route.name === "country");
+}
+
+function sameCountryInner(route, slug) {
+  return Boolean(route && route.slug === slug && route.name !== "country" && route.tab === "guide");
+}
+
+/** Session stack of hash routes. Country «Назад» uses the screen that opened the hub. */
+export function createNavHistory(startHash = "") {
+  return { stack: [], last: normalizeNavHash(startHash), countryReturn: "" };
+}
+
+export function noteNavHash(history, hash) {
+  const next = normalizeNavHash(hash);
+  if (!history) return next;
+  if (history.last && history.last !== next) {
+    history.stack.push(history.last);
+    const from = parseShellRoute(history.last);
+    const to = parseShellRoute(next);
+    if (isCountryHub(to) && !sameCountryInner(from, to.slug)) {
+      history.countryReturn = navPath(history.last);
+    }
+  }
+  history.last = next;
+  return next;
+}
+
+export function takeNavBack(history, route, fallback) {
+  if (history && isCountryHub(route) && history.countryReturn) {
+    const target = history.countryReturn;
+    history.countryReturn = "";
+    if (history.stack.length) history.stack.pop();
+    return target;
+  }
+  return fallback || "";
+}
+
 let memoModules = null;
 let supportModules = null;
 
@@ -258,6 +306,7 @@ export async function startShell(root) {
   };
   let keepNotice = false;
   let keepDraft = false;
+  const navHistory = createNavHistory(location.hash);
   if (document.body) document.body.classList.add("ut-shell");
   wireTelegramBack();
 
@@ -348,7 +397,7 @@ export async function startShell(root) {
       state.saveReturn = "";
       return target;
     }
-    return backTarget(state.route);
+    return takeNavBack(navHistory, state.route, backTarget(state.route));
   }
 
   function syncBack() {
@@ -549,6 +598,7 @@ export async function startShell(root) {
   });
 
   window.addEventListener("hashchange", () => {
+    noteNavHash(navHistory, location.hash);
     state.query = "";
     state.supportOpen = false;
     state.sheet = "";

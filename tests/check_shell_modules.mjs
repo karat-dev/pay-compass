@@ -51,6 +51,7 @@ import {
 } from "../miniapp/js/profile_flow.js";
 import { GATHERING_COUNTRY_TEXT } from "../miniapp/js/gathering.js";
 import { countryCover, countryHasFacts, hubTiles, sectionStamp } from "../miniapp/js/country_hub.js";
+import { createNavHistory, noteNavHash, takeNavBack } from "../miniapp/js/shell.js";
 import { parseShellRoute, backTarget, readTripForm, readTripEdit, retiredAdsPath } from "../miniapp/js/shell_router.js";
 import { cleanSubId, partnerSubId, pickSubId } from "../miniapp/js/flow.js";
 import { ticketVariants } from "../miniapp/js/ticket_link.js";
@@ -83,6 +84,20 @@ assert.equal(parseShellRoute("#/guide/china").slug, "china");
 assert.equal(backTarget(parseShellRoute("#/settings")), "/profile");
 assert.equal(backTarget(parseShellRoute("#/pay")), "/profile");
 assert.equal(backTarget(parseShellRoute("#/guide/china")), "/guide");
+const fromHome = createNavHistory("#/home");
+noteNavHash(fromHome, "#/guide/china");
+assert.equal(takeNavBack(fromHome, parseShellRoute("#/guide/china"), backTarget(parseShellRoute("#/guide/china"))), "/home");
+const fromGuide = createNavHistory("#/guide");
+noteNavHash(fromGuide, "#/guide/china");
+assert.equal(takeNavBack(fromGuide, parseShellRoute("#/guide/china"), backTarget(parseShellRoute("#/guide/china"))), "/guide");
+const directCountry = createNavHistory("#/guide/china");
+assert.equal(takeNavBack(directCountry, parseShellRoute("#/guide/china"), backTarget(parseShellRoute("#/guide/china"))), "/guide");
+const fromHomeInner = createNavHistory("#/home");
+noteNavHash(fromHomeInner, "#/guide/china");
+noteNavHash(fromHomeInner, "#/guide/china/transport");
+assert.equal(takeNavBack(fromHomeInner, parseShellRoute("#/guide/china/transport"), backTarget(parseShellRoute("#/guide/china/transport"))), "/guide/china");
+noteNavHash(fromHomeInner, "#/guide/china");
+assert.equal(takeNavBack(fromHomeInner, parseShellRoute("#/guide/china"), backTarget(parseShellRoute("#/guide/china"))), "/home");
 assert.equal(backTarget(parseShellRoute("#/home")), "");
 assert.equal(parseShellRoute("#/unknown").name, "home");
 assert.equal(parseShellRoute("#/trips").name, "trips");
@@ -1029,7 +1044,7 @@ const tripBoard = renderShell(shellState({
   route: parseShellRoute("#/trip"),
   trips: [DEMO_TRIP],
 }));
-assert.match(tripBoard, /срок сверки истёк · последняя сверка 14\.12\.2026/);
+assert.match(tripBoard, /часть фактов ждёт перепроверки · свежие от 14\.12\.2026/);
 assert.match(tripBoard, /сверено 08\.12\.2026/);
 assert.equal(tripBoard.includes("ссылки партнёров"), false);
 assert.match(tripBoard, /eSIM на даты поездки, из справочника/);
@@ -1733,6 +1748,7 @@ assert.equal(memoText.includes("сверено 11.04.2024"), false);
 assert.equal(memoText.includes("Дата справочника"), false);
 assert.equal(memoText.includes("проверено "), false);
 assert.match(memoText, /english\.shanghai\.gov\.cn|mfa\.gov\.cn/);
+assert.match(memoText, /Транспортная карта: Карта с балансом/);
 assert.equal(memoText.includes("4510123456"), false);
 assert.equal(memoText.includes("9988777390"), false);
 for (const word of ["Сбер", "OAG", "CAAC"]) {
@@ -1816,8 +1832,10 @@ assert.match(chinaHub, /официальный источник/);
 assert.match(chinaHub, /Условия въезда и проверка паспорта/);
 assert.equal(chinaHub.includes("паспорт от 6 мес"), false);
 assert.match(chinaHub, /сверено 08\.12\.2026/);
-assert.match(chinaHub, /срок сверки истёк · последняя сверка 23\.12\.2026/);
-assert.match(chinaHub, /срок сверки истёк · последняя сверка 14\.12\.2026/);
+assert.match(chinaHub, /часть фактов ждёт перепроверки · свежие от 23\.12\.2026/);
+assert.match(chinaHub, /часть фактов ждёт перепроверки · свежие от 14\.12\.2026/);
+assert.equal(chinaHub.includes("срок сверки истёк · последняя сверка 23.12.2026"), false);
+assert.equal(chinaHub.includes("срок сверки истёк · последняя сверка 14.12.2026"), false);
 assert.match(chinaHub, /Мы перепроверим сведения\. Это не значит, что правило уже изменилось\./);
 assert.equal(chinaHub.includes("официальные источники и наши замеры"), false);
 assert.match(chinaHub, /нужна проверка/);
@@ -1837,10 +1855,10 @@ assert.equal(chinaTiles.find((tile) => tile.id === "entry").zone, "green");
 assert.equal(chinaTiles.find((tile) => tile.id === "entry").label, "сверено 08.12.2026");
 assert.equal(chinaTiles.find((tile) => tile.id === "pay").zone, "yellow");
 assert.equal(chinaTiles.find((tile) => tile.id === "pay").stale, true);
-assert.equal(chinaTiles.find((tile) => tile.id === "pay").label, "срок сверки истёк · последняя сверка 23.12.2026");
+assert.equal(chinaTiles.find((tile) => tile.id === "pay").label, "часть фактов ждёт перепроверки · свежие от 23.12.2026");
 assert.equal(chinaTiles.find((tile) => tile.id === "link").label, "нужна проверка");
 assert.equal(chinaTiles.find((tile) => tile.id === "transport").stale, true);
-assert.equal(chinaTiles.find((tile) => tile.id === "transport").label, "срок сверки истёк · последняя сверка 14.12.2026");
+assert.equal(chinaTiles.find((tile) => tile.id === "transport").label, "часть фактов ждёт перепроверки · свежие от 14.12.2026");
 assert.equal(sectionStamp([]).label, "нужна проверка");
 assert.equal(sectionStamp([{
   text: "Риск",
@@ -1865,6 +1883,44 @@ const stale = sectionStamp([{
 }]);
 assert.equal(stale.stale, true);
 assert.match(stale.label, /срок сверки истёк · последняя сверка 02\.01\.2026/);
+const mixedStamp = sectionStamp([
+  {
+    text: "Старое правило",
+    zone: "green",
+    sourceKind: "official",
+    sourceUrl: "https://example.com/old",
+    checked: "2026-01-02",
+    stale: true,
+  },
+  {
+    text: "Свежее правило",
+    zone: "green",
+    sourceKind: "official",
+    sourceUrl: "https://example.com/new",
+    checked: "2026-12-10",
+  },
+], "2026-12-15");
+assert.equal(mixedStamp.stale, true);
+assert.equal(mixedStamp.label, "часть фактов ждёт перепроверки · свежие от 10.12.2026");
+const allStale = sectionStamp([
+  {
+    text: "Старое правило",
+    zone: "green",
+    sourceKind: "official",
+    sourceUrl: "https://example.com/old",
+    checked: "2026-01-02",
+    stale: true,
+  },
+  {
+    text: "Ещё старше",
+    zone: "green",
+    sourceKind: "official",
+    sourceUrl: "https://example.com/older",
+    checked: "2025-12-01",
+    stale: true,
+  },
+], "2026-12-15");
+assert.equal(allStale.label, "срок сверки истёк · последняя сверка 01.12.2025");
 
 const entryScreen = renderShell(shellState({ route: parseShellRoute("#/guide/china/entry") }));
 assert.match(entryScreen, /Безвиз для паспорта РФ до 30 дней/);
@@ -1904,6 +1960,23 @@ assert.equal(georgiaEntry.includes("банк"), false);
 assert.equal(georgiaEntry.includes("решение по продукту"), false);
 assert.equal(backTarget(parseShellRoute("#/guide/georgia/entry")), "/guide/georgia");
 assert.equal(backTarget(parseShellRoute("#/save/hub/guide/china")), "/guide/china");
+
+const egypt = renderShell(shellState({ route: parseShellRoute("#/guide/egypt") }));
+assert.match(egypt, /Египет/);
+assert.equal(egypt.includes(">Страна<"), false);
+assert.match(egypt, /data-slug="egypt"/);
+const egyptTransport = renderShell(shellState({ route: parseShellRoute("#/guide/egypt/transport") }));
+assert.match(egyptTransport, /Египет|Транспорт/);
+assert.match(egyptTransport, /Собираем данные по этой стране/);
+assert.equal(egyptTransport.includes("Собираем данные по этому городу"), false);
+const uzbekistan = renderShell(shellState({ route: parseShellRoute("#/guide/uzbekistan") }));
+assert.match(uzbekistan, /Узбекистан/);
+const vietnam = renderShell(shellState({ route: parseShellRoute("#/guide/vietnam") }));
+assert.match(vietnam, /Вьетнам/);
+const indonesia = renderShell(shellState({ route: parseShellRoute("#/guide/indonesia") }));
+assert.match(indonesia, /Индонезия/);
+const india = renderShell(shellState({ route: parseShellRoute("#/guide/india") }));
+assert.match(india, /Индия/);
 
 const emptyProfile = renderShell(shellState({ route: parseShellRoute("#/profile"), trips: [] }));
 assert.match(emptyProfile, /Часть наград пока недоступна без данных профиля/);
@@ -1984,8 +2057,10 @@ for (const index of [0, 1, 2, 3, 5]) {
   assert.equal(story.includes("дата проверки"), false, `story ${index}`);
 }
 assert.match(renderStories({ stories: 0, storyConsent: false }), /Сверенные сведения для поездки/);
-assert.match(renderStories({ stories: 1, storyConsent: false }), /Пример карточки: не сверено/);
-assert.match(renderStories({ stories: 2, storyConsent: false }), /Пример сравнения: не сверено/);
+assert.match(renderStories({ stories: 1, storyConsent: false }), /Пример карточки/);
+assert.equal(renderStories({ stories: 1, storyConsent: false }).includes("не сверено"), false);
+assert.match(renderStories({ stories: 2, storyConsent: false }), /Пример сравнения/);
+assert.equal(renderStories({ stories: 2, storyConsent: false }).includes("не сверено"), false);
 assert.match(renderStories({ stories: 3, storyConsent: false }), /Дата сверки в примере: 02\.11\.2026/);
 assert.match(renderStories({ stories: 3, storyConsent: false }), /Видно, когда проверяли данные/);
 assert.match(renderStories({ stories: 5, storyConsent: false }), /Источники и даты сверки/);
@@ -2151,9 +2226,9 @@ assert.match(htmlSource, /<style>[\s\S]*\.boot/);
 assert.match(htmlSource, /media="print" onload="this.media='all'"/);
 assert.match(htmlSource, /telegram-web-app\.js" defer/);
 assert.equal(htmlSource.includes('<script src="https://telegram.org/js/telegram-web-app.js"></script>'), false);
-assert.match(htmlSource, /styles\.css\?v=20261225b/);
-assert.match(htmlSource, /shell\.css\?v=20261225b/);
-assert.match(htmlSource, /js\/main\.js\?v=20261225b/);
+assert.match(htmlSource, /styles\.css\?v=20261225c/);
+assert.match(htmlSource, /shell\.css\?v=20261225c/);
+assert.match(htmlSource, /js\/main\.js\?v=20261225c/);
 assert.match(htmlSource, /theme === "new_year"/);
 assert.match(htmlSource, /dataset\.utTheme = "new_year"/);
 assert.equal(htmlSource.includes('theme === "dark"'), true);
@@ -2248,6 +2323,24 @@ const georgiaTaxi = renderShell(shellState({
   route: parseShellRoute("#/guide/georgia/transport/taxi"),
 }));
 assert.equal(georgiaTaxi.includes("Между аэропортами"), false);
+
+const thaiOverview = renderShell(shellState({
+  route: parseShellRoute("#/guide/thailand/transport"),
+}));
+assert.equal(thaiOverview.includes("/transfers/pair"), false);
+assert.equal(thaiOverview.includes("Между аэропортами"), false);
+const turkeyOverview = renderShell(shellState({
+  route: parseShellRoute("#/guide/turkey/transport"),
+}));
+assert.equal(turkeyOverview.includes("/transfers/pair"), false);
+const uaeOverview = renderShell(shellState({
+  route: parseShellRoute("#/guide/uae/transport"),
+}));
+assert.equal(uaeOverview.includes("/transfers/pair"), false);
+const chinaOverview = renderShell(shellState({
+  route: parseShellRoute("#/guide/china/transport"),
+}));
+assert.match(chinaOverview, /\/transfers\/pair/);
 
 const thaiPair = renderShell(shellState({
   route: parseShellRoute("#/guide/thailand/transport/transfers/pair"),

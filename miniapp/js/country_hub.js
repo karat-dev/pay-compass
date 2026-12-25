@@ -162,13 +162,24 @@ function verifiedLabel(fact, asOf) {
  * Red when any visible fact is a risk and none of the checks have expired.
  * Yellow mix label when official sources and our measurements both appear.
  * Any fact whose own check is past its type threshold makes the section stamp stale.
+ * Mixed sections keep the newest still-fresh date. All-stale sections use the oldest expired check.
  */
 export function sectionStamp(facts, asOf) {
   const visible = (Array.isArray(facts) ? facts : []).filter((fact) => shouldShowFact(fact, asOf));
-  if (visible.some((fact) => isFactStale(fact, asOf))) {
-    const dates = visible.map(lastCheckIso).filter(Boolean).sort();
-    const last = dates.length ? dotDate(dates[dates.length - 1]) : "";
-    const label = last ? `срок сверки истёк · последняя сверка ${last}` : "срок сверки истёк";
+  const staleFacts = visible.filter((fact) => isFactStale(fact, asOf));
+  if (staleFacts.length) {
+    const freshFacts = visible.filter((fact) => !isFactStale(fact, asOf));
+    if (freshFacts.length) {
+      const dates = freshFacts.map(lastCheckIso).filter(Boolean).sort();
+      const last = dates.length ? dotDate(dates[dates.length - 1]) : "";
+      const label = last
+        ? `часть фактов ждёт перепроверки · свежие от ${last}`
+        : "часть фактов ждёт перепроверки";
+      return { zone: "yellow", label, stale: true };
+    }
+    const dates = staleFacts.map(lastCheckIso).filter(Boolean).sort();
+    const oldest = dates.length ? dotDate(dates[0]) : "";
+    const label = oldest ? `срок сверки истёк · последняя сверка ${oldest}` : "срок сверки истёк";
     return { zone: "yellow", label, stale: true };
   }
   if (visible.some((fact) => fact.zone === "red")) {
