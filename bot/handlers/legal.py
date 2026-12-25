@@ -78,6 +78,20 @@ async def cmd_delete_me(message: Message, state: FSMContext):
         "Согласие на обработку данных отозвано. Чтобы начать заново, отправьте команду /start."
     )
 
+@legal_router.message(Command("group_id"))
+async def cmd_group_id(message: Message):
+    """Lets the owner read chat_id and topic id for SUPPORT_GROUP_ID."""
+    user_id = message.from_user.id if message.from_user else 0
+    if not UserRepository.is_admin(user_id):
+        await message.answer("Эта команда доступна только администраторам сервиса.")
+        return
+    thread = getattr(message, "message_thread_id", None)
+    lines = [f"chat_id: {message.chat.id}"]
+    if thread:
+        lines.append(f"message_thread_id: {thread}")
+    await message.answer("\n".join(lines))
+
+
 @legal_router.message(Command("admin"))
 @legal_router.message(Command("reset_limits"))
 async def cmd_admin(message: Message):

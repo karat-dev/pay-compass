@@ -70,7 +70,7 @@ def _webhook_secret_configured(secret: str) -> bool:
 
 
 def _miniapp_body_limit(route: str) -> int:
-    if route in {"miniapp/support", "miniapp/memo"}:
+    if route in {"miniapp/support", "miniapp/support-reply", "miniapp/memo"}:
         return LARGE_BODY_LIMIT
     if route == "miniapp/review":
         from api.miniapp_http import _request_limit
@@ -115,11 +115,13 @@ def get_dispatcher():
         from bot.handlers.legal import legal_router
         from bot.handlers.stars import stars_router
         from bot.handlers.routes import routes_router
+        from bot.handlers.support import support_router
 
         storage = SupabaseStorage()
         _dp = Dispatcher(storage=storage)
         _dp.include_router(onboarding_router)
         _dp.include_router(legal_router)
+        _dp.include_router(support_router)
         _dp.include_router(menu_router)
         _dp.include_router(routes_router)
         _dp.include_router(stars_router)
@@ -150,6 +152,14 @@ class handler(BaseHTTPRequestHandler):
             retry_after = write_retry_after()
             if retry_after:
                 extra = {"Retry-After": str(int(retry_after))}
+        if isinstance(payload, dict) and isinstance(payload.get("_binary"), (bytes, bytearray)):
+            self._send_bytes(
+                status,
+                bytes(payload["_binary"]),
+                str(payload.get("_content_type") or "application/octet-stream"),
+                extra_headers=extra,
+            )
+            return True
         self._send_json(status, payload, extra_headers=extra)
         return True
 

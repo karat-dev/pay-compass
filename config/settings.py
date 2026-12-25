@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     ADMIN_TELEGRAM_ID: int = 0
     # Optional dedicated support chat. 0 means fall back to ADMIN_TELEGRAM_ID.
     SUPPORT_CHAT_ID: int = 0
+    # Optional private admin forum with Topics. 0 falls back to ADMIN_TELEGRAM_ID in a private chat.
+    SUPPORT_GROUP_ID: int = 0
     BOT_NAME: str = "TravelPayBot"
     # Public @username without @. Empty until set. Never hard-code a live username in links.
     BOT_USERNAME: str = ""
@@ -33,7 +35,7 @@ class Settings(BaseSettings):
             return None
         return int(v)
 
-    @field_validator("ADMIN_TELEGRAM_ID", "SUPPORT_CHAT_ID", mode="before")
+    @field_validator("ADMIN_TELEGRAM_ID", "SUPPORT_CHAT_ID", "SUPPORT_GROUP_ID", mode="before")
     @classmethod
     def parse_optional_telegram_id(cls, v: Any) -> int:
         if v is None or v == "" or (isinstance(v, str) and not v.strip()):

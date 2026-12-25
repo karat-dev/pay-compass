@@ -145,5 +145,63 @@ export async function sendSupportRequest(payload) {
   if (!response.ok) {
     return { saved: false, error: body.error || "Не удалось отправить обращение. Попробуйте ещё раз." };
   }
-  return { saved: true };
+  return { saved: true, support: body.support || null };
+}
+
+async function supportFetch(path, options) {
+  const initData = supportInitData();
+  if (!initData) {
+    return { ok: false, error: "Откройте приложение из Telegram, чтобы открыть переписку." };
+  }
+  const headers = {
+    "X-Telegram-Init-Data": initData,
+    ...(options && options.headers ? options.headers : {}),
+  };
+  const response = await fetch(path, { ...(options || {}), headers });
+  const type = String(response.headers.get("Content-Type") || "");
+  if (type.startsWith("image/")) {
+    if (!response.ok) return { ok: false, error: "Не удалось загрузить скриншот." };
+    const blob = await response.blob();
+    return { ok: true, blob };
+  }
+  let body = {};
+  try {
+    body = await response.json();
+  } catch {
+    body = {};
+  }
+  if (!response.ok) {
+    return { ok: false, error: body.error || "Не удалось выполнить запрос. Попробуйте ещё раз." };
+  }
+  return { ok: true, body };
+}
+
+export async function fetchSupportList() {
+  return supportFetch("/api/miniapp/support-list", { method: "GET" });
+}
+
+export async function fetchSupportThread(id) {
+  const ticketId = encodeURIComponent(String(id || ""));
+  return supportFetch(`/api/miniapp/support-thread?id=${ticketId}`, { method: "GET" });
+}
+
+export async function sendSupportReply(payload) {
+  return supportFetch("/api/miniapp/support-reply", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload || {}),
+  });
+}
+
+export async function closeSupportTicket(id) {
+  return supportFetch("/api/miniapp/support-close", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+  });
+}
+
+export async function fetchSupportMedia(messageId) {
+  const id = encodeURIComponent(String(messageId || ""));
+  return supportFetch(`/api/miniapp/support-media?message_id=${id}`, { method: "GET" });
 }

@@ -100,6 +100,11 @@ noteNavHash(fromHomeInner, "#/guide/china");
 assert.equal(takeNavBack(fromHomeInner, parseShellRoute("#/guide/china"), backTarget(parseShellRoute("#/guide/china"))), "/home");
 assert.equal(backTarget(parseShellRoute("#/home")), "");
 assert.equal(parseShellRoute("#/unknown").name, "home");
+assert.equal(parseShellRoute("#/support").name, "support");
+assert.equal(parseShellRoute("#/support").tab, "profile");
+assert.equal(backTarget(parseShellRoute("#/support")), "/profile");
+assert.equal(parseShellRoute("#/support/11111111-1111-1111-1111-111111111111").name, "support-thread");
+assert.equal(backTarget(parseShellRoute("#/support/11111111-1111-1111-1111-111111111111")), "/support");
 assert.equal(parseShellRoute("#/trips").name, "trips");
 assert.equal(parseShellRoute("#/trips/feedback").name, "trips");
 assert.equal(parseShellRoute("#/trips/feedback").feedback, true);
@@ -160,6 +165,7 @@ assert.match(toast, /кнопка не нажимается/);
 assert.match(toast, /screen\.png/);
 assert.match(toast, /Убрать/);
 assert.match(toast, /data-shell="support-send"/);
+assert.match(toast, /Мои обращения/);
 assert.equal(toast.includes("ut-support-mark"), false);
 assert.equal(toast.includes("Скриншот сохранён"), false);
 const supportSendSource = readFileSync(new URL("../miniapp/js/support_send.js", import.meta.url), "utf8");
@@ -195,8 +201,28 @@ const profile = renderShell(shellState({
   passport: { citizenship: "РФ", expires: "2031-08-15", number: "4510 123456" },
 }));
 assert.match(profile, /15\.08\.2031/);
+assert.match(profile, /Мои обращения/);
 assert.equal(profile.includes("4510"), false);
 assert.equal(profile.includes("123456"), false);
+const supportList = renderShell(shellState({
+  route: parseShellRoute("#/support"),
+  supportTickets: [{ id: "11111111-1111-1111-1111-111111111111", code: "#S-11111111-1111-1111-1111-111111111111", status: "waiting_user", preview: "<script>alert(1)</script>" }],
+}));
+assert.match(supportList, /Мои обращения/);
+assert.match(supportList, /Есть ответ/);
+assert.equal(supportList.includes("<script>alert(1)</script>"), false);
+assert.match(supportList, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+const supportThread = renderShell(shellState({
+  route: parseShellRoute("#/support/11111111-1111-1111-1111-111111111111"),
+  supportThread: {
+    ticket: { id: "11111111-1111-1111-1111-111111111111", code: "#S-1", status: "open" },
+    messages: [{ id: 1, sender: "user", text: "<b>hi</b>", has_screenshot: true }],
+  },
+}));
+assert.match(supportThread, /Вопрос решён/);
+assert.match(supportThread, /Вы/);
+assert.equal(supportThread.includes("<b>hi</b>"), false);
+assert.match(supportThread, /data-support-media="1"/);
 
 const settings = renderShell(shellState({ route: parseShellRoute("#/settings") }));
 assert.match(settings, /Настройки/);
@@ -2226,9 +2252,9 @@ assert.match(htmlSource, /<style>[\s\S]*\.boot/);
 assert.match(htmlSource, /media="print" onload="this.media='all'"/);
 assert.match(htmlSource, /telegram-web-app\.js" defer/);
 assert.equal(htmlSource.includes('<script src="https://telegram.org/js/telegram-web-app.js"></script>'), false);
-assert.match(htmlSource, /styles\.css\?v=20261225c/);
-assert.match(htmlSource, /shell\.css\?v=20261225c/);
-assert.match(htmlSource, /js\/main\.js\?v=20261225c/);
+assert.match(htmlSource, /styles\.css\?v=20261225d/);
+assert.match(htmlSource, /shell\.css\?v=20261225d/);
+assert.match(htmlSource, /js\/main\.js\?v=20261225d/);
 assert.match(htmlSource, /theme === "new_year"/);
 assert.match(htmlSource, /dataset\.utTheme = "new_year"/);
 assert.equal(htmlSource.includes('theme === "dark"'), true);

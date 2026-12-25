@@ -280,6 +280,13 @@ export function shellState(extra = {}) {
     supportDraft: "",
     supportShot: null,
     supportBusy: false,
+    supportTickets: [],
+    supportThread: null,
+    supportError: "",
+    supportThreadError: "",
+    supportReplyDraft: "",
+    supportReplyShot: null,
+    supportReplyBusy: false,
     sheet: "",
     openPromos: {},
     openOfferCodes: {},
@@ -1212,6 +1219,83 @@ function renderProfile(state) {
         ? row("🏆 Достижения", "Отзывы и находки — когда захотите. Часть наград пока недоступна без данных профиля", "/achievements", "ut-hint")
         : row("🏆 Достижения", "Отзывы и находки — когда захотите", "/achievements")}
       ${row("⚙️ Настройки", "Язык, валюта, уведомления", "/settings")}
+      ${row("💬 Мои обращения", "Переписка с поддержкой", "/support")}
+    </div>`;
+}
+
+function supportStatusLabel(status) {
+  if (status === "waiting_user") return "Есть ответ";
+  if (status === "closed") return "Решено";
+  return "Открыто";
+}
+
+function renderSupportList(state) {
+  const tickets = Array.isArray(state.supportTickets) ? state.supportTickets : [];
+  const body = tickets.length
+    ? tickets.map((ticket) => {
+      const preview = ticket.preview || ticket.screen || "Обращение";
+      return `<button type="button" class="ut-row" data-shell="route" data-path="/support/${esc(ticket.id)}">
+        <span>
+          <span class="ut-row-title">${esc(ticket.code || "")}</span>
+          <span class="ut-row-text">${esc(preview)}</span>
+        </span>
+        <span class="ut-support-badge">${esc(supportStatusLabel(ticket.status))}</span>
+      </button>`;
+    }).join("")
+    : `<p class="ut-muted ut-pad">Пока нет обращений. Нажмите «?», чтобы написать в поддержку.</p>`;
+  const error = state.supportError ? `<p class="ut-hint">${esc(state.supportError)}</p>` : "";
+  return `${headerBar("Мои обращения", true)}
+    <div data-slot="support-list">
+      ${error}
+      ${body}
+    </div>`;
+}
+
+function renderSupportThread(state) {
+  const ticket = state.supportThread && state.supportThread.ticket ? state.supportThread.ticket : null;
+  const messages = state.supportThread && Array.isArray(state.supportThread.messages) ? state.supportThread.messages : [];
+  const title = ticket && ticket.code ? ticket.code : "Обращение";
+  if (state.supportThreadError) {
+    return `${headerBar("Обращение", true)}<p class="ut-hint">${esc(state.supportThreadError)}</p>`;
+  }
+  if (!ticket) {
+    return `${headerBar("Обращение", true)}<p class="ut-muted ut-pad">Загружаем переписку…</p>`;
+  }
+  const feed = messages.map((item) => {
+    const mine = item.sender === "user";
+    const who = mine ? "Вы" : "Поддержка";
+    const shot = item.has_screenshot
+      ? `<img class="ut-support-msg-shot" data-support-media="${esc(item.id)}" alt="Скриншот">`
+      : "";
+    return `<article class="ut-support-msg${mine ? " is-mine" : ""}">
+      <p class="ut-support-msg-who">${esc(who)}</p>
+      ${item.text ? `<p class="ut-support-msg-text">${esc(item.text)}</p>` : ""}
+      ${shot}
+    </article>`;
+  }).join("");
+  const closed = ticket.status === "closed";
+  const draft = typeof state.supportReplyDraft === "string" ? state.supportReplyDraft : "";
+  const shot = state.supportReplyShot;
+  const attach = shot && shot.name
+    ? `<div class="ut-support-chip"><span class="ut-support-chip-name">${esc(shot.name)}</span>
+        <button type="button" class="ut-support-chip-x" data-shell="support-reply-shot-remove">Убрать</button></div>`
+    : `<label class="ut-support-attach">Прикрепить скриншот
+        <input type="file" accept="image/png,image/jpeg,image/webp" data-shell-field="support-reply-shot">
+      </label>`;
+  const composer = closed
+    ? `<p class="ut-note">Обращение закрыто.</p>`
+    : `<label class="ut-lab" for="ut-support-reply">Ответ</label>
+      <textarea id="ut-support-reply" class="ut-field ut-support-text" maxlength="2000" rows="3" data-shell-field="support-reply" placeholder="Напишите ответ">${esc(draft)}</textarea>
+      ${attach}
+      <div class="ut-sheet-btns">
+        <button type="button" class="ut-sheet-ok" data-shell="support-reply-send"${state.supportReplyBusy ? ` aria-disabled="true"` : ""}>${state.supportReplyBusy ? "Отправляем…" : "Отправить"}</button>
+        <button type="button" class="ut-sheet-cancel" data-shell="support-resolve">Вопрос решён</button>
+      </div>`;
+  return `${headerBar(title, true)}
+    <div data-slot="support-thread">
+      <p class="ut-support-badge">${esc(supportStatusLabel(ticket.status))}</p>
+      <div class="ut-support-feed">${feed || `<p class="ut-muted">Сообщений пока нет.</p>`}</div>
+      ${composer}
     </div>`;
 }
 
@@ -1634,6 +1718,8 @@ function renderScreen(state) {
   if (name === "guide") return renderGuide(state);
   if (name === "country") return renderCountry(state);
   if (name === "profile") return renderProfile(state);
+  if (name === "support") return renderSupportList(state);
+  if (name === "support-thread") return renderSupportThread(state);
   if (name === "settings") return renderSettings(state);
   if (name === "settings-notifications") return renderNotifications(state);
   if (name === "trips") return renderTrips(state);
@@ -1698,6 +1784,7 @@ function renderToast(state) {
         <button type="button" class="ut-sheet-cancel" data-shell="support-close">Отмена</button>
         <button type="button" class="ut-sheet-ok" data-shell="support-send"${state.supportBusy ? ` aria-disabled="true"` : ""}>${sendLabel}</button>
       </div>
+      <button type="button" class="ut-support-help" data-shell="route" data-path="/support">Мои обращения</button>
       <button type="button" class="ut-support-help" data-shell="stories-open">Возможности</button>
     </div>`;
 }
