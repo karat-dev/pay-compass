@@ -263,9 +263,26 @@ def public_support_message(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, 
     }
 
 
-def public_support_list_item(row: Dict[str, Any], messages_count: int = 0, *, number: Optional[int] = None) -> Dict[str, Any]:
+def last_staff_support_message(messages: Optional[List[Dict[str, Any]]] = None) -> Optional[Dict[str, Any]]:
+    found = None
+    for item in messages or []:
+        if not item:
+            continue
+        if str(item.get("sender") or "user") in {"admin", "ai"}:
+            found = item
+    return found
+
+
+def public_support_list_item(
+    row: Dict[str, Any],
+    messages_count: int = 0,
+    *,
+    number: Optional[int] = None,
+    messages: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
     request_id = row.get("id")
     preview = str(row.get("body") or row.get("preview") or "").strip()
+    last_staff = last_staff_support_message(messages)
     payload = {
         "id": request_id,
         "code": support_ticket_code(request_id),
@@ -275,6 +292,8 @@ def public_support_list_item(row: Dict[str, Any], messages_count: int = 0, *, nu
         "created_at": row.get("created_at"),
         "updated_at": row.get("updated_at") or row.get("created_at"),
         "messages_count": int(messages_count or 0),
+        "last_admin_message_at": (last_staff or {}).get("created_at"),
+        "last_admin_message_id": (last_staff or {}).get("id"),
     }
     return attach_support_user_label(payload, number, row.get("created_at")) or payload
 
@@ -585,7 +604,12 @@ class SupabaseMiniappStore:
         items = []
         for row in rows:
             messages = await self.list_support_messages(str(row.get("id") or ""))
-            items.append(public_support_list_item(row, len(messages), number=numbers.get(str(row.get("id")))))
+            items.append(public_support_list_item(
+                row,
+                len(messages),
+                number=numbers.get(str(row.get("id"))),
+                messages=messages,
+            ))
         return items
 
     async def update_support_request(self, request_id: str, fields: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -891,8 +915,18 @@ class FileMiniappStore:
         rows.sort(key=lambda row: str(row.get("updated_at") or row.get("created_at") or ""), reverse=True)
         items = []
         for row in rows:
-            count = sum(1 for item in messages if str(item.get("request_id")) == str(row.get("id")))
-            items.append(public_support_list_item(row, count, number=numbers.get(str(row.get("id")))))
+            ticket_messages = [
+                public_support_message(item) or {}
+                for item in messages
+                if str(item.get("request_id")) == str(row.get("id"))
+            ]
+            ticket_messages.sort(key=lambda item: str(item.get("created_at") or ""))
+            items.append(public_support_list_item(
+                row,
+                len(ticket_messages),
+                number=numbers.get(str(row.get("id"))),
+                messages=ticket_messages,
+            ))
         return items
 
     async def update_support_request(self, request_id: str, fields: Dict[str, Any]) -> Optional[Dict[str, Any]]:

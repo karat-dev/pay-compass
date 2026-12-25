@@ -134,6 +134,10 @@ def test_admin_topic_reply_writes_history_and_pushes_user(tmp_path, monkeypatch)
     assert messages[-1]["text"] == "Проверьте ещё раз"
     assert messages[-1]["telegram_file_id"] == "admin-photo"
     assert store.raw_support()[-1]["status"] == "waiting_user"
+    listed = dispatch("GET", "miniapp/support-list", b"", _headers())
+    ticket = listed[1]["tickets"][0]
+    assert ticket["last_admin_message_at"]
+    assert ticket["last_admin_message_id"] == messages[-1]["id"]
     assert pushes[0][0] == 1001
     assert pushes[0][1] == ticket_id
     assert str(pushes[0][2]).startswith("Обращение #")

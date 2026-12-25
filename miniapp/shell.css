@@ -17,6 +17,7 @@
   --ut-zone-yellow: #d0a33c;
   --ut-zone-red: #e24545;
   --ut-column: 480px;
+  --ut-safe-top: calc(var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px));
 }
 
 html,
@@ -36,7 +37,8 @@ select,
 .ut-form input,
 .ut-form select,
 .ut-field,
-.ut-support-text {
+.ut-support-text,
+.ut-support-input {
   font-size: 16px;
 }
 
@@ -86,7 +88,7 @@ body.ut-shell {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 8px;
+  padding: calc(14px + var(--ut-safe-top)) 16px 8px;
 }
 .ut-brand, .ut-h1 {
   margin: 0;
@@ -739,33 +741,129 @@ button.ut-tile {
   white-space: nowrap;
   flex-shrink: 0;
 }
+.ut-support-thread {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 72px);
+}
 .ut-support-feed {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin: 12px 0 16px;
+  gap: 8px;
+  margin: 8px 12px 12px;
+  flex: 1;
+}
+.ut-support-day {
+  display: flex;
+  justify-content: center;
+  margin: 8px 0 2px;
+}
+.ut-support-day span {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(20, 30, 50, 0.08);
+  color: var(--ut-muted);
+  font-size: 12px;
+  font-weight: 700;
 }
 .ut-support-msg {
-  max-width: 100%;
-  padding: 10px 12px;
-  border-radius: 14px;
+  position: relative;
+  align-self: flex-start;
+  max-width: 82%;
+  padding: 8px 12px 18px;
+  border-radius: 16px 16px 16px 6px;
   background: #f4f6fb;
   overflow-wrap: anywhere;
 }
-.ut-support-msg.is-mine { background: #e8f1ff; }
-.ut-support-msg-who {
-  margin: 0 0 4px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ut-muted);
+.ut-support-msg.is-mine {
+  align-self: flex-end;
+  border-radius: 16px 16px 6px 16px;
+  background: #2f80ed;
+  color: #fff;
 }
 .ut-support-msg-when {
-  margin-left: 6px;
+  position: absolute;
+  right: 10px;
+  bottom: 4px;
   font-size: 11px;
   font-weight: 500;
   color: var(--ut-faint);
 }
+.ut-support-msg.is-mine .ut-support-msg-when { color: rgba(255, 255, 255, 0.78); }
 .ut-support-msg-text { margin: 0; }
+.ut-support-composer {
+  position: sticky;
+  bottom: 0;
+  padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.92) 28%);
+}
+.ut-support-preview { margin: 0 0 8px; }
+.ut-support-bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(20, 30, 50, 0.08);
+  box-shadow: 0 6px 18px rgba(20, 30, 60, 0.08);
+}
+.ut-support-plus,
+.ut-support-send {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: inherit;
+  font-size: 22px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ut-support-plus {
+  position: relative;
+  background: #eef3fb;
+  color: var(--ut-blue);
+}
+.ut-support-plus input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.ut-support-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  max-height: 96px;
+  resize: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.35;
+  padding: 7px 4px;
+}
+.ut-support-send {
+  background: var(--ut-blue);
+  color: #fff;
+  font-size: 16px;
+}
+.ut-support-resolve {
+  display: block;
+  margin: 8px auto 0;
+  border: 0;
+  background: transparent;
+  color: var(--ut-blue);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
 .ut-support-msg-shot {
   display: block;
   width: 120px;
@@ -788,21 +886,53 @@ button.ut-tile {
   margin-top: 0;
 }
 .ut-support-pdf {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  margin-top: 8px;
-  padding: 8px 10px;
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px;
   border: 0;
-  border-radius: 10px;
-  background: #eef3fb;
-  color: var(--ut-blue);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.72);
+  color: inherit;
   font: inherit;
-  font-size: 13px;
-  font-weight: 700;
+  text-align: left;
   cursor: pointer;
 }
+.ut-support-pdf-ico {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #e24545;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+}
+.ut-support-pdf-copy { min-width: 0; }
+.ut-support-pdf-name {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ut-support-pdf-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ut-blue);
+}
+.ut-support-msg.is-mine .ut-support-pdf { background: rgba(255, 255, 255, 0.16); }
+.ut-support-msg.is-mine .ut-support-pdf-meta { color: #fff; }
 .ut-app[data-shell-screen="support-thread"] {
-  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
 }
 .ut-support-lightbox {
   position: fixed;
@@ -822,7 +952,7 @@ button.ut-tile {
 }
 .ut-support-lightbox-close {
   position: absolute;
-  top: calc(12px + env(safe-area-inset-top, 0px));
+  top: calc(12px + var(--ut-safe-top));
   right: 12px;
   border: 0;
   border-radius: 12px;
@@ -1251,6 +1381,78 @@ button.ut-ref-open { width: 100%; border: 0; background: transparent; color: inh
 }
 .ut-switch.is-on { background: var(--ut-blue); }
 .ut-switch.is-on::after { left: 16px; }
+
+.ut-set-group { margin: 10px 0 4px; }
+.ut-set-group-title {
+  margin: 0 20px 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ut-muted);
+}
+.ut-set-card {
+  margin: 0 16px 8px;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 6px 16px rgba(40, 50, 90, 0.07);
+}
+.ut-set-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 1px solid rgba(20, 30, 50, 0.06);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.ut-set-card .ut-set-row:last-child { border-bottom: 0; }
+.ut-set-ico {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #e8f1ff;
+  font-size: 16px;
+  line-height: 1;
+}
+.ut-set-copy { flex: 1; min-width: 0; }
+.ut-set-title { display: block; font-size: 15px; font-weight: 700; line-height: 1.3; }
+.ut-set-detail {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ut-muted);
+}
+.ut-unread {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #e24545;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+}
+.ut-nav-btn { position: relative; }
+.ut-nav-btn .ut-unread {
+  position: absolute;
+  top: 4px;
+  right: 10px;
+}
 
 .ut-theme-set {
   margin: 6px 16px;
@@ -1881,6 +2083,7 @@ button.ut-ref-open { width: 100%; border: 0; background: transparent; color: inh
 :root[data-ut-theme="dark"] .ut-tile,
 :root[data-ut-theme="dark"] .ut-seg,
 :root[data-ut-theme="dark"] .ut-gather,
+:root[data-ut-theme="dark"] .ut-set-card,
 :root[data-ut-theme="dark"] .ut-theme-set,
 :root[data-ut-theme="dark"] .ut-flight,
 :root[data-ut-theme="dark"] .ut-check,
@@ -1902,6 +2105,7 @@ button.ut-ref-open { width: 100%; border: 0; background: transparent; color: inh
 :root[data-ut-theme="dark"] .ut-form input,
 :root[data-ut-theme="dark"] .ut-form select,
 :root[data-ut-theme="dark"] .ut-field,
+:root[data-ut-theme="dark"] .ut-support-input,
 :root[data-ut-theme="dark"] .ut-support-text,
 :root[data-ut-theme="dark"] .ut-memo-feedback-text {
   background: var(--ut-dark-card-solid);
@@ -2007,7 +2211,11 @@ button.ut-ref-open { width: 100%; border: 0; background: transparent; color: inh
 }
 :root[data-ut-theme="dark"] .ut-support-mark { color: var(--ut-blue); }
 :root[data-ut-theme="dark"] .ut-support-msg { background: var(--ut-dark-card-solid); }
-:root[data-ut-theme="dark"] .ut-support-msg.is-mine { background: #1d3348; }
+:root[data-ut-theme="dark"] .ut-support-msg.is-mine { background: #2b6cb0; color: #fff; }
+:root[data-ut-theme="dark"] .ut-support-bar,
+:root[data-ut-theme="dark"] .ut-support-composer { background: transparent; }
+:root[data-ut-theme="dark"] .ut-support-bar { background: var(--ut-dark-card-solid); border-color: var(--ut-dark-border); }
+:root[data-ut-theme="dark"] .ut-support-day span { background: rgba(255, 255, 255, 0.08); }
 :root[data-ut-theme="dark"] .ut-support-badge { background: #243140; color: var(--ut-ink); }
 
 :root[data-ut-theme="dark"] .ut-dot-green { background: var(--ut-zone-green); }
@@ -2079,12 +2287,16 @@ button.ut-ref-open { width: 100%; border: 0; background: transparent; color: inh
   border-color: #4d7eb8;
 }
 
-:root[data-ut-theme="new_year"] .ut-theme-set {
+:root[data-ut-theme="new_year"] .ut-theme-set,
+:root[data-ut-theme="new_year"] .ut-set-card {
   background: var(--ut-ny-card);
   border-color: var(--ut-ny-border);
   color: var(--ut-ink);
   box-shadow: var(--ut-ny-shadow);
 }
+:root[data-ut-theme="new_year"] .ut-set-ico { background: var(--ut-ny-pine-soft); }
+:root[data-ut-theme="dark"] .ut-set-ico { background: #243e63; }
+:root[data-ut-theme="dark"] .ut-set-row { border-bottom-color: rgba(255, 255, 255, 0.06); }
 
 /* Новогодняя: снежно-голубой фон, морозные карточки, хвоя и бордово-золотой акцент. */
 :root[data-ut-theme="new_year"] {
@@ -2258,7 +2470,7 @@ button.ut-ref-open { width: 100%; border: 0; background: transparent; color: inh
 }
 :root[data-ut-theme="new_year"] .ut-support-mark { color: var(--ut-ny-pine); }
 :root[data-ut-theme="new_year"] .ut-support-msg { background: #f4fafb; }
-:root[data-ut-theme="new_year"] .ut-support-msg.is-mine { background: #e5f3ea; }
+:root[data-ut-theme="new_year"] .ut-support-msg.is-mine { background: #1f6b45; color: #fff; }
 :root[data-ut-theme="new_year"] .ut-support-badge { background: #e5f3ea; color: var(--ut-ink); }
 
 :root[data-ut-theme="new_year"] .ut-dot-green { background: var(--ut-zone-green); }

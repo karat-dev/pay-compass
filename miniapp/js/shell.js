@@ -31,6 +31,7 @@ import { ONBOARDING_KEY } from "./onboarding_stories.js";
 import { pickSubId, rememberSubId, storedSubId } from "./flow.js";
 
 const SUPPORT_DRAFT_KEY = "ut.support.draft";
+const SUPPORT_SEEN_KEY = "ut.support.seen";
 
 function normalizeNavHash(hash) {
   const value = String(hash || "");
@@ -89,6 +90,16 @@ function peekSupportDraft() {
     return typeof value === "string" ? value.slice(0, 2000) : "";
   } catch {
     return "";
+  }
+}
+
+function peekSupportSeen() {
+  try {
+    const raw = globalThis.localStorage && globalThis.localStorage.getItem(SUPPORT_SEEN_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
   }
 }
 
@@ -176,7 +187,7 @@ function captureSubId() {
 
 function themeChrome(theme) {
   if (theme === "Тёмная") return { id: "dark", header: "#17212b", background: "#17212b" };
-  if (theme === "Новогодняя") return { id: "new_year", header: "#dceaf0", background: "#e7f1f5" };
+  if (theme === "Хвойный Алтай" || theme === "Новогодняя") return { id: "new_year", header: "#dceaf0", background: "#e7f1f5" };
   return { id: "light", header: "#eef2ff", background: "#eef2ff" };
 }
 
@@ -195,6 +206,9 @@ function prepareTelegram() {
   try { if (tg.ready) tg.ready(); } catch { /* desktop preview */ }
   try { if (tg.expand) tg.expand(); } catch { /* desktop preview */ }
   try { if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch { /* desktop preview */ }
+  try {
+    if (!tg.isVersionAtLeast || tg.isVersionAtLeast("8.0")) tg?.requestFullscreen?.();
+  } catch { /* older Telegram clients skip fullscreen */ }
 }
 
 function applyPersonalRows(state, rows) {
@@ -208,7 +222,7 @@ function applyPersonalRows(state, rows) {
     state.settings = normalizeSettings({
       language: "Русский",
       currency: "Рубли",
-      theme: "Обычная",
+      theme: "Светлая",
       consentAt: "",
       nameOrder: "given",
       ...rows.settings,
@@ -250,7 +264,7 @@ export async function startShell(root) {
   const settings = normalizeSettings({
     language: "Русский",
     currency: "Рубли",
-    theme: "Обычная",
+    theme: "Светлая",
     consentAt: "",
     nameOrder: "given",
     ...(settingsRaw && typeof settingsRaw === "object" ? settingsRaw : {}),
@@ -282,6 +296,8 @@ export async function startShell(root) {
     supportReplyShots: [],
     supportReplyBusy: false,
     supportLightbox: "",
+    supportSeen: peekSupportSeen(),
+    supportUnread: 0,
     sheet: "",
     memoFeedbackDraft: "",
     openPromos: {},
@@ -353,7 +369,8 @@ export async function startShell(root) {
     root.innerHTML = renderShell(state);
     applyCachedSupportMedia();
     syncBack();
-    if (scroll) window.scrollTo(0, 0);
+    if (state.route.name === "support-thread") scrollSupportToLatest();
+    else if (scroll) window.scrollTo(0, 0);
     if (state.focusSearch) {
       const field = root.querySelector("[data-shell-field='search']");
       if (field) {
@@ -684,6 +701,7 @@ export async function startShell(root) {
       state.sheet = "memo-feedback";
     }
     draw(true);
+    if (arrived.name === "profile" || arrived.tab === "profile") void refreshSupportInbox();
   });
 
   window.addEventListener("keydown", (event) => {
@@ -992,11 +1010,61 @@ export async function startShell(root) {
     }
   }
 
+  function applySupportUnread() {
+    const tickets = Array.isArray(state.supportTickets) ? state.supportTickets : [];
+    const seen = state.supportSeen && typeof state.supportSeen === "object" ? state.supportSeen : {};
+    let count = 0;
+    for (const ticket of tickets) {
+      if (!ticket || !ticket.id) continue;
+      const mark = seen[String(ticket.id)];
+      const adminAt = ticket.last_admin_message_at || "";
+      if (!adminAt) {
+        if (ticket.status === "waiting_user" && !mark) count += 1;
+        continue;
+      }
+      if (!mark) {
+        count += 1;
+        continue;
+      }
+      const adminMs = new Date(adminAt).getTime();
+      const seenMs = new Date(mark.at || 0).getTime();
+      if (Number.isFinite(adminMs) && (!Number.isFinite(seenMs) || adminMs > seenMs)) count += 1;
+    }
+    state.supportUnread = count;
+  }
+
+  function scrollSupportToLatest() {
+    const feed = root.querySelector("[data-support-feed]") || root.querySelector(".ut-support-feed");
+    const last = feed && feed.lastElementChild;
+    try {
+      if (last && last.scrollIntoView) last.scrollIntoView({ block: "end" });
+      else window.scrollTo(0, document.body ? document.body.scrollHeight : 0);
+    } catch {
+      /* older webviews skip scrolling */
+    }
+  }
+
+  async function refreshSupportInbox() {
+    try {
+      const support = await loadSupportModules();
+      const result = await support.fetchSupportList();
+      if (!result.ok) return;
+      state.supportTickets = (result.body && result.body.tickets) || [];
+      state.supportSeen = support.readSupportSeen();
+      const previous = state.supportUnread;
+      state.supportUnread = support.unreadSupportCount(state.supportTickets, state.supportSeen);
+      if (state.supportUnread !== previous) draw(false);
+    } catch {
+      /* the badge stays hidden if the list cannot be loaded */
+    }
+  }
+
   async function refreshSupportScreen() {
     const route = state.route || {};
     const key = `${route.name}:${route.slug || ""}`;
     if (supportLoadKey === key && (route.name !== "support-thread" || state.supportThread)) {
       await hydrateSupportMedia();
+      if (route.name === "support-thread") scrollSupportToLatest();
       return;
     }
     supportLoadKey = key;
@@ -1010,6 +1078,8 @@ export async function startShell(root) {
         state.supportError = "";
         state.supportTickets = (result.body && result.body.tickets) || [];
       }
+      state.supportSeen = support.readSupportSeen();
+      applySupportUnread();
       draw(false);
       return;
     }
@@ -1027,9 +1097,16 @@ export async function startShell(root) {
       } else {
         state.supportThreadError = "";
         state.supportThread = result.body || null;
+        const messages = state.supportThread && Array.isArray(state.supportThread.messages)
+          ? state.supportThread.messages
+          : [];
+        const ticketId = (state.supportThread && state.supportThread.ticket && state.supportThread.ticket.id) || route.slug;
+        state.supportSeen = support.markSupportTicketSeen(ticketId, support.latestSupportStamp(messages));
+        applySupportUnread();
       }
       draw(false);
       await hydrateSupportMedia();
+      scrollSupportToLatest();
     }
   }
 
@@ -1719,7 +1796,7 @@ export async function startShell(root) {
     }
     if (action === "theme-set") {
       const theme = el.dataset.id || "";
-      if (!["Обычная", "Тёмная", "Новогодняя"].includes(theme)) return;
+      if (!["Светлая", "Тёмная", "Хвойный Алтай", "Обычная", "Новогодняя"].includes(theme)) return;
       state.settings = normalizeSettings({ ...state.settings, theme });
       await store.write("settings", state.settings);
       state.sheet = "";
@@ -1827,6 +1904,7 @@ export async function startShell(root) {
     : (location.hash.startsWith("#/") ? location.hash : "#/home");
   if (location.hash !== next) location.hash = next;
   else draw(false);
+  void refreshSupportInbox();
 
   if (seedDemo || stripDemo) void store.write("trips", trips).catch(() => {});
   if (settingsNeedWrite) void store.write("settings", settings).catch(() => {});

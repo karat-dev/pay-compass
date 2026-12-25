@@ -2,14 +2,26 @@
 
 export const CITIZENSHIPS = ["РФ", "Беларусь", "Казахстан"];
 
+const THEME_ALIASES = {
+  Обычная: "Светлая",
+  Светлая: "Светлая",
+  Тёмная: "Тёмная",
+  Новогодняя: "Хвойный Алтай",
+  "Хвойный Алтай": "Хвойный Алтай",
+};
+
 const SETTING_CYCLES = {
   language: ["Русский"],
   currency: ["Рубли", "Доллары США", "Евро"],
-  theme: ["Обычная", "Тёмная", "Новогодняя"],
+  theme: ["Светлая", "Тёмная", "Хвойный Алтай"],
 };
 
 function readTheme(value) {
-  return SETTING_CYCLES.theme.includes(value) ? value : "Обычная";
+  return THEME_ALIASES[value] || "Светлая";
+}
+
+export function themeLabel(value) {
+  return readTheme(value);
 }
 
 export const NOTIFICATION_CHANNEL = "telegram_bot";
