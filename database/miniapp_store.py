@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Protocol
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -114,8 +115,85 @@ SUPPORT_STATUSES = frozenset({"open", "waiting_user", "closed"})
 SUPPORT_SENDERS = frozenset({"user", "admin", "ai"})
 
 
+_MOSCOW = ZoneInfo("Europe/Moscow")
+_UUID_HEX = frozenset("0123456789abcdef")
+
+
+def support_ticket_hex(request_id: Any) -> str:
+    return str(request_id or "").strip().replace("-", "").lower()
+
+
 def support_ticket_code(request_id: Any) -> str:
-    return f"#S-{request_id}"
+    raw = str(request_id or "").strip()
+    hex_id = support_ticket_hex(raw)
+    if len(hex_id) >= 6 and all(ch in _UUID_HEX for ch in hex_id):
+        return f"#S-{hex_id[:6].upper()}"
+    return f"#S-{raw}" if raw else ""
+
+
+def support_lookup_id(request_id: Any) -> str:
+    value = str(request_id or "").strip()
+    if value.upper().startswith("#S-"):
+        value = value[3:].strip()
+    return value
+
+
+def is_support_uuid(value: str) -> bool:
+    text = str(value or "").strip()
+    parts = text.split("-")
+    if len(parts) != 5:
+        return False
+    lengths = (8, 4, 4, 4, 12)
+    return all(len(part) == size and all(ch in "0123456789abcdefABCDEF" for ch in part) for part, size in zip(parts, lengths))
+
+
+def support_prefix_bounds(request_id: Any) -> Optional[tuple]:
+    hex_id = support_ticket_hex(support_lookup_id(request_id))
+    if len(hex_id) != 6 or any(ch not in _UUID_HEX for ch in hex_id):
+        return None
+    start = f"{hex_id}00-0000-0000-0000-000000000000"
+    nxt = int(hex_id, 16) + 1
+    end = None if nxt > 0xFFFFFF else f"{nxt:06x}00-0000-0000-0000-000000000000"
+    return start, end
+
+
+def support_moscow_date(value: Any) -> str:
+    parsed = None
+    text = str(value or "").strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    if text:
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError:
+            parsed = None
+    if parsed is None:
+        parsed = datetime.now(timezone.utc)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(_MOSCOW).strftime("%d.%m.%Y")
+
+
+def support_user_title(number: int, created_at: Any) -> str:
+    return f"Обращение #{int(number)} · {support_moscow_date(created_at)}"
+
+
+def support_numbers_for_rows(rows: List[Dict[str, Any]]) -> Dict[str, int]:
+    ordered = sorted(
+        rows,
+        key=lambda row: (str(row.get("created_at") or ""), str(row.get("id") or "")),
+    )
+    return {str(row.get("id")): index + 1 for index, row in enumerate(ordered) if row.get("id")}
+
+
+def attach_support_user_label(payload: Optional[Dict[str, Any]], number: Optional[int], created_at: Any) -> Optional[Dict[str, Any]]:
+    if not payload or not number:
+        return payload
+    title = support_user_title(int(number), created_at)
+    payload["number"] = int(number)
+    payload["label"] = title
+    payload["title"] = title
+    return payload
 
 
 def support_request_row(telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
@@ -137,11 +215,11 @@ def support_request_row(telegram_id: int, fields: Dict[str, Any]) -> Dict[str, A
     }
 
 
-def public_support_request(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+def public_support_request(row: Optional[Dict[str, Any]], *, number: Optional[int] = None) -> Optional[Dict[str, Any]]:
     if not row:
         return None
     request_id = row.get("id")
-    return {
+    payload = {
         "id": request_id,
         "code": support_ticket_code(request_id) if request_id else "",
         "screen": row.get("screen") or "",
@@ -150,6 +228,7 @@ def public_support_request(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, 
         "created_at": row.get("created_at"),
         "updated_at": row.get("updated_at") or row.get("created_at"),
     }
+    return attach_support_user_label(payload, number, row.get("created_at"))
 
 
 def support_message_row(telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
@@ -180,10 +259,10 @@ def public_support_message(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, 
     }
 
 
-def public_support_list_item(row: Dict[str, Any], messages_count: int = 0) -> Dict[str, Any]:
+def public_support_list_item(row: Dict[str, Any], messages_count: int = 0, *, number: Optional[int] = None) -> Dict[str, Any]:
     request_id = row.get("id")
     preview = str(row.get("body") or row.get("preview") or "").strip()
-    return {
+    payload = {
         "id": request_id,
         "code": support_ticket_code(request_id),
         "status": row.get("status") or "open",
@@ -193,6 +272,7 @@ def public_support_list_item(row: Dict[str, Any], messages_count: int = 0) -> Di
         "updated_at": row.get("updated_at") or row.get("created_at"),
         "messages_count": int(messages_count or 0),
     }
+    return attach_support_user_label(payload, number, row.get("created_at")) or payload
 
 
 def progress_row(telegram_id: int, fields: Dict[str, Any]) -> Dict[str, Any]:
@@ -460,21 +540,48 @@ class SupabaseMiniappStore:
             "text": row["body"],
             "mime_type": row.get("screenshot_mime"),
         })
-        return public
+        labeled = await self.labeled_support_request(telegram_id, (public or {}).get("id") or row["id"])
+        return labeled or public
 
     async def get_support_request(self, request_id: str) -> Optional[Dict[str, Any]]:
-        rows = await self.rest.select("miniapp_support_requests", {"id": f"eq.{request_id}"})
-        return rows[0] if rows else None
+        needle = support_lookup_id(request_id)
+        if is_support_uuid(needle):
+            rows = await self.rest.select("miniapp_support_requests", {"id": f"eq.{needle}"})
+            return rows[0] if rows else None
+        bounds = support_prefix_bounds(needle)
+        if not bounds:
+            return None
+        start, end = bounds
+        params = {"id": f"gte.{start}"} if not end else {"and": f"(id.gte.{start},id.lt.{end})"}
+        rows = await self.rest.select("miniapp_support_requests", params)
+        matches = [
+            row for row in rows
+            if support_ticket_hex(row.get("id")).startswith(support_ticket_hex(needle))
+        ]
+        return matches[0] if len(matches) == 1 else None
+
+    async def labeled_support_request(self, telegram_id: int, request_id: str) -> Optional[Dict[str, Any]]:
+        row = await self.get_support_request(request_id)
+        if not row or int(row.get("telegram_id") or 0) != int(telegram_id):
+            return public_support_request(row) if row else None
+        listed = await self.list_support_requests(telegram_id)
+        public = public_support_request(row)
+        for item in listed:
+            if str(item.get("id")) == str(row.get("id")):
+                public = public_support_request(row, number=item.get("number"))
+                break
+        return public
 
     async def list_support_requests(self, telegram_id: int) -> List[Dict[str, Any]]:
         rows = await self.rest.select(
             "miniapp_support_requests",
             {"telegram_id": f"eq.{telegram_id}", "order": "updated_at.desc"},
         )
+        numbers = support_numbers_for_rows(rows)
         items = []
         for row in rows:
             messages = await self.list_support_messages(str(row.get("id") or ""))
-            items.append(public_support_list_item(row, len(messages)))
+            items.append(public_support_list_item(row, len(messages), number=numbers.get(str(row.get("id")))))
         return items
 
     async def update_support_request(self, request_id: str, fields: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -725,26 +832,46 @@ class FileMiniappStore:
             "mime_type": row.get("screenshot_mime"),
             "screenshot_data_url": fields.get("screenshot_data_url"),
         })
-        return public_support_request(row)
+        labeled = await self.labeled_support_request(telegram_id, row["id"])
+        return labeled or public_support_request(row)
 
     async def get_support_request(self, request_id: str) -> Optional[Dict[str, Any]]:
+        needle = support_lookup_id(request_id)
         with self._lock:
             rows = list(self._read().get("support") or [])
         for row in rows:
-            if str(row.get("id")) == str(request_id):
+            if str(row.get("id")) == needle:
                 return row
+        prefix = support_ticket_hex(needle)
+        if len(prefix) == 6 and all(ch in _UUID_HEX for ch in prefix):
+            matches = [row for row in rows if support_ticket_hex(row.get("id")).startswith(prefix)]
+            if len(matches) == 1:
+                return matches[0]
         return None
+
+    async def labeled_support_request(self, telegram_id: int, request_id: str) -> Optional[Dict[str, Any]]:
+        row = await self.get_support_request(request_id)
+        if not row or int(row.get("telegram_id") or 0) != int(telegram_id):
+            return public_support_request(row) if row else None
+        listed = await self.list_support_requests(telegram_id)
+        public = public_support_request(row)
+        for item in listed:
+            if str(item.get("id")) == str(row.get("id")):
+                public = public_support_request(row, number=item.get("number"))
+                break
+        return public
 
     async def list_support_requests(self, telegram_id: int) -> List[Dict[str, Any]]:
         with self._lock:
             data = self._read()
             rows = [row for row in data.get("support") or [] if int(row.get("telegram_id") or 0) == int(telegram_id)]
             messages = list(data.get("support_messages") or [])
+        numbers = support_numbers_for_rows(rows)
         rows.sort(key=lambda row: str(row.get("updated_at") or row.get("created_at") or ""), reverse=True)
         items = []
         for row in rows:
             count = sum(1 for item in messages if str(item.get("request_id")) == str(row.get("id")))
-            items.append(public_support_list_item(row, count))
+            items.append(public_support_list_item(row, count, number=numbers.get(str(row.get("id")))))
         return items
 
     async def update_support_request(self, request_id: str, fields: Dict[str, Any]) -> Optional[Dict[str, Any]]:

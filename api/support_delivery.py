@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 Poster = Callable[..., Any]
 
-_TICKET_RE = re.compile(r"#S-([0-9a-fA-F-]{8,64})")
+_TICKET_RE = re.compile(r"#S-([0-9a-fA-F-]{6,64})")
 _COUNTRY_TAGS = {
     "#китай": "china",
     "#гонконг": "hong_kong",
@@ -42,7 +42,11 @@ def support_chat_id() -> int:
 
 
 def ticket_code(request_id: Any) -> str:
-    return f"#S-{request_id}"
+    raw = str(request_id or "").strip()
+    hex_id = raw.replace("-", "")
+    if len(hex_id) >= 6 and all(ch in "0123456789abcdefABCDEF" for ch in hex_id):
+        return f"#S-{hex_id[:6].upper()}"
+    return f"#S-{raw}" if raw else ""
 
 
 def miniapp_support_url(request_id: Any) -> str:
@@ -352,13 +356,15 @@ async def deliver_user_followup(
         return {"forwarded": False, "reason": "failed"}
 
 
-def notify_user_reply(telegram_id: int, request_id: Any) -> None:
+def notify_user_reply(telegram_id: int, request_id: Any, title: str = "") -> None:
     if not telegram_bot_token_configured():
         return
+    label = str(title or "").strip()
+    text = f"💬 Ответ поддержки · {label}" if label else "💬 Ответ поддержки по обращению"
     try:
         telegram_send_support(
             int(telegram_id),
-            f"💬 Ответ поддержки по обращению {ticket_code(request_id)}",
+            text,
             reply_markup=open_thread_keyboard(request_id),
         )
     except Exception as exc:
@@ -380,7 +386,9 @@ def notify_topic_closed(chat_id: int, request_id: Any, thread_id: Optional[int] 
 
 def parse_ticket_id(text: str) -> str:
     match = _TICKET_RE.search(text or "")
-    return match.group(1) if match else ""
+    if not match:
+        return ""
+    return match.group(1).strip()
 
 
 def fact_check_source(text: str) -> bool:

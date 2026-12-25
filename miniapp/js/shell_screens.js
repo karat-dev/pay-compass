@@ -287,6 +287,7 @@ export function shellState(extra = {}) {
     supportReplyDraft: "",
     supportReplyShot: null,
     supportReplyBusy: false,
+    supportLightbox: "",
     sheet: "",
     openPromos: {},
     openOfferCodes: {},
@@ -360,7 +361,7 @@ function headerBar(title, inner) {
     ? `<button type="button" class="ut-back" data-shell="back" aria-label="Назад">‹</button>`
     : "";
   return `<header class="ut-header">
-    <h1 class="ut-h1">${back}${esc(title)}</h1>
+    <h1 class="ut-h1">${back}<span class="ut-h1-text">${esc(title)}</span></h1>
     ${sosButton()}
   </header>`;
 }
@@ -1234,9 +1235,10 @@ function renderSupportList(state) {
   const body = tickets.length
     ? tickets.map((ticket) => {
       const preview = ticket.preview || ticket.screen || "Обращение";
-      return `<button type="button" class="ut-row" data-shell="route" data-path="/support/${esc(ticket.id)}">
-        <span>
-          <span class="ut-row-title">${esc(ticket.code || "")}</span>
+      const title = ticket.label || ticket.title || "Обращение";
+      return `<button type="button" class="ut-row ut-support-item" data-shell="route" data-path="/support/${esc(ticket.id)}">
+        <span class="ut-support-item-copy">
+          <span class="ut-row-title">${esc(title)}</span>
           <span class="ut-row-text">${esc(preview)}</span>
         </span>
         <span class="ut-support-badge">${esc(supportStatusLabel(ticket.status))}</span>
@@ -1254,7 +1256,7 @@ function renderSupportList(state) {
 function renderSupportThread(state) {
   const ticket = state.supportThread && state.supportThread.ticket ? state.supportThread.ticket : null;
   const messages = state.supportThread && Array.isArray(state.supportThread.messages) ? state.supportThread.messages : [];
-  const title = ticket && ticket.code ? ticket.code : "Обращение";
+  const title = (ticket && (ticket.label || ticket.title)) || "Обращение";
   if (state.supportThreadError) {
     return `${headerBar("Обращение", true)}<p class="ut-hint">${esc(state.supportThreadError)}</p>`;
   }
@@ -1265,7 +1267,7 @@ function renderSupportThread(state) {
     const mine = item.sender === "user";
     const who = mine ? "Вы" : "Поддержка";
     const shot = item.has_screenshot
-      ? `<img class="ut-support-msg-shot" data-support-media="${esc(item.id)}" alt="Скриншот">`
+      ? `<img class="ut-support-msg-shot" data-support-media="${esc(item.id)}" data-shell="support-lightbox-open" alt="Скриншот">`
       : "";
     return `<article class="ut-support-msg${mine ? " is-mine" : ""}">
       <p class="ut-support-msg-who">${esc(who)}</p>
@@ -1789,6 +1791,15 @@ function renderToast(state) {
     </div>`;
 }
 
+function renderSupportLightbox(state) {
+  const src = typeof state.supportLightbox === "string" ? state.supportLightbox : "";
+  if (!src) return "";
+  return `<div class="ut-support-lightbox" data-shell="support-lightbox-close" role="dialog" aria-label="Скриншот">
+    <button type="button" class="ut-support-lightbox-close" data-shell="support-lightbox-close">Закрыть</button>
+    <img data-shell="support-lightbox-keep" data-support-lightbox-img src="${esc(src)}" alt="Скриншот">
+  </div>`;
+}
+
 function renderSheet(state) {
   if (!state.sheet) return "";
   if (state.sheet === "memo-feedback") {
@@ -1872,6 +1883,7 @@ export function renderShell(state) {
     ${covered ? "" : renderToast(state)}
     ${stories}
     ${renderSheet(state)}
+    ${covered ? "" : renderSupportLightbox(state)}
     ${covered ? "" : renderNav(state)}
   </div>`;
 }

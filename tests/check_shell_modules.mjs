@@ -206,23 +206,46 @@ assert.equal(profile.includes("4510"), false);
 assert.equal(profile.includes("123456"), false);
 const supportList = renderShell(shellState({
   route: parseShellRoute("#/support"),
-  supportTickets: [{ id: "11111111-1111-1111-1111-111111111111", code: "#S-11111111-1111-1111-1111-111111111111", status: "waiting_user", preview: "<script>alert(1)</script>" }],
+  supportTickets: [{
+    id: "11111111-1111-1111-1111-111111111111",
+    code: "#S-111111",
+    label: "Обращение #1 · 26.12.2026",
+    title: "Обращение #1 · 26.12.2026",
+    number: 1,
+    status: "waiting_user",
+    preview: "<script>alert(1)</script>",
+  }],
 }));
 assert.match(supportList, /Мои обращения/);
 assert.match(supportList, /Есть ответ/);
+assert.match(supportList, /<span class="ut-row-title">Обращение #1 · 26\.12\.2026<\/span>/);
+assert.equal(supportList.includes("#S-11111111-1111-1111-1111-111111111111"), false);
 assert.equal(supportList.includes("<script>alert(1)</script>"), false);
 assert.match(supportList, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+assert.match(supportList, /ut-support-badge/);
 const supportThread = renderShell(shellState({
   route: parseShellRoute("#/support/11111111-1111-1111-1111-111111111111"),
   supportThread: {
-    ticket: { id: "11111111-1111-1111-1111-111111111111", code: "#S-1", status: "open" },
+    ticket: { id: "11111111-1111-1111-1111-111111111111", code: "#S-1", label: "Обращение #1 · 26.12.2026", title: "Обращение #1 · 26.12.2026", status: "open" },
     messages: [{ id: 1, sender: "user", text: "<b>hi</b>", has_screenshot: true }],
   },
 }));
 assert.match(supportThread, /Вопрос решён/);
 assert.match(supportThread, /Вы/);
+assert.match(supportThread, /Обращение #1 · 26\.12\.2026/);
 assert.equal(supportThread.includes("<b>hi</b>"), false);
 assert.match(supportThread, /data-support-media="1"/);
+assert.match(supportThread, /ut-support-msg-shot/);
+const supportLightbox = renderShell(shellState({
+  route: parseShellRoute("#/support/11111111-1111-1111-1111-111111111111"),
+  supportLightbox: "blob:preview",
+  supportThread: {
+    ticket: { id: "11111111-1111-1111-1111-111111111111", label: "Обращение #1 · 26.12.2026", status: "open" },
+    messages: [{ id: 1, sender: "user", text: "фото", has_screenshot: true }],
+  },
+}));
+assert.match(supportLightbox, /ut-support-lightbox/);
+assert.match(supportLightbox, /Закрыть/);
 
 const settings = renderShell(shellState({ route: parseShellRoute("#/settings") }));
 assert.match(settings, /Настройки/);
@@ -2252,9 +2275,9 @@ assert.match(htmlSource, /<style>[\s\S]*\.boot/);
 assert.match(htmlSource, /media="print" onload="this.media='all'"/);
 assert.match(htmlSource, /telegram-web-app\.js" defer/);
 assert.equal(htmlSource.includes('<script src="https://telegram.org/js/telegram-web-app.js"></script>'), false);
-assert.match(htmlSource, /styles\.css\?v=20261225d/);
-assert.match(htmlSource, /shell\.css\?v=20261225d/);
-assert.match(htmlSource, /js\/main\.js\?v=20261225d/);
+assert.match(htmlSource, /styles\.css\?v=20261226a/);
+assert.match(htmlSource, /shell\.css\?v=20261226a/);
+assert.match(htmlSource, /js\/main\.js\?v=20261226a/);
 assert.match(htmlSource, /theme === "new_year"/);
 assert.match(htmlSource, /dataset\.utTheme = "new_year"/);
 assert.equal(htmlSource.includes('theme === "dark"'), true);
@@ -2274,6 +2297,16 @@ assert.match(shellCss, /:root\[data-ut-theme="new_year"\] \.ut-support-mark \{ c
 assert.match(shellCss, /:root\[data-ut-theme="new_year"\] \.ut-dot-green \{ background: var\(--ut-zone-green\); \}/);
 assert.match(shellCss, /:root\[data-ut-theme="new_year"\] \.ut-dot-yellow \{ background: var\(--ut-zone-yellow\); \}/);
 assert.match(shellCss, /:root\[data-ut-theme="new_year"\] \.ut-dot-red \{ background: var\(--ut-zone-red\); \}/);
+assert.match(shellCss, /\.ut-support-badge \{[\s\S]*white-space: nowrap;[\s\S]*flex-shrink: 0;/);
+assert.match(shellCss, /\.ut-support-item-copy \{[\s\S]*min-width: 0;[\s\S]*flex: 1;/);
+assert.match(shellCss, /\.ut-h1-text \{[\s\S]*min-width: 0;[\s\S]*overflow: hidden;[\s\S]*text-overflow: ellipsis;[\s\S]*white-space: nowrap;/);
+assert.match(shellCss, /\.ut-support-msg-shot \{[\s\S]*width: 120px;[\s\S]*height: 120px;[\s\S]*object-fit: cover;/);
+assert.match(shellCss, /\.ut-support-lightbox \{/);
+const supportSend = readFileSync(new URL("../miniapp/js/support_send.js", import.meta.url), "utf8");
+assert.match(supportSend, /supportMediaCache/);
+assert.match(supportSend, /cachedSupportMediaUrl/);
+assert.match(shellBoot, /applyCachedSupportMedia/);
+assert.match(shellBoot, /support-lightbox-open/);
 
 const vercel = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
 assert.equal(Array.isArray(vercel.headers), true);

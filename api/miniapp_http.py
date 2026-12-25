@@ -468,10 +468,16 @@ async def _handle_support_read(
             row = _owned_ticket(await store.get_support_request(request_id), telegram_id)
             if not row:
                 return _error(404, "Обращение не найдено.")
-            from database.miniapp_store import public_support_request
+            ticket = None
+            labeled = getattr(store, "labeled_support_request", None)
+            if callable(labeled):
+                ticket = await labeled(telegram_id, request_id)
+            if not ticket:
+                from database.miniapp_store import public_support_request
 
+                ticket = public_support_request(row)
             messages = await store.list_support_messages(request_id)
-            return 200, {"ticket": public_support_request(row), "messages": messages}
+            return 200, {"ticket": ticket, "messages": messages}
         message_id = str(query.get("message_id") or "").strip()
         if not message_id:
             return _error(400, "Сообщение не указано.")
@@ -540,10 +546,13 @@ async def _handle_support_reply(store: Any, telegram_id: int, payload: Mapping[s
             "mime_type": delivered.get("mime_type") or cleaned.get("screenshot_mime"),
             "telegram_message_id": delivered.get("photo_message_id") or delivered.get("message_id"),
         })
-    ticket = await store.get_support_request(request_id)
-    from database.miniapp_store import public_support_request
+    labeled = getattr(store, "labeled_support_request", None)
+    ticket = await labeled(telegram_id, request_id) if callable(labeled) else None
+    if not ticket:
+        from database.miniapp_store import public_support_request
 
-    return 200, {"ticket": public_support_request(ticket), "message": saved}
+        ticket = public_support_request(await store.get_support_request(request_id))
+    return 200, {"ticket": ticket, "message": saved}
 
 
 async def _handle_support_close(store: Any, telegram_id: int, payload: Mapping[str, Any]) -> tuple:
@@ -563,7 +572,9 @@ async def _handle_support_close(store: Any, telegram_id: int, payload: Mapping[s
     topic = await store.get_support_topic(telegram_id)
     thread_id = int(topic.get("topic_id") or 0) if topic and support_group_id() else None
     notify_topic_closed(support_chat_id(), request_id, thread_id)
-    return 200, {"ticket": public_support_request(closed or row)}
+    labeled = getattr(store, "labeled_support_request", None)
+    ticket = await labeled(telegram_id, request_id) if callable(labeled) else None
+    return 200, {"ticket": ticket or public_support_request(closed or row)}
 
 
 def _request_limit(route: str) -> int:
