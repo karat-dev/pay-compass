@@ -7,8 +7,70 @@ if PARENT_DIR not in sys.path:
     sys.path.insert(0, PARENT_DIR)
 
 from http.server import BaseHTTPRequestHandler
+import hmac
 import json
 import asyncio
+from urllib.parse import parse_qs, unquote, urlparse
+
+_PLACEHOLDER_WEBHOOK_SECRETS = {"", "travelpay_webhook_secret", "changeme", "secret"}
+_BLOCKED_SOURCE_PREFIXES = (
+    "/config",
+    "/bot",
+    "/database",
+    "/supabase",
+    "/scripts",
+    "/tests",
+    "/texts",
+)
+_BLOCKED_ROOT_SUFFIXES = (".py", ".txt", ".toml", ".json")
+
+
+def _request_path(raw_path: str) -> str:
+    path = unquote(urlparse(raw_path or "").path or "/")
+    if "\x00" in path:
+        return "/"
+    if not path.startswith("/"):
+        path = "/" + path
+    return path
+
+
+def _forwarded_path(raw_path: str) -> str:
+    parsed = urlparse(raw_path or "")
+    forwarded = (parse_qs(parsed.query).get("path") or [""])[0].strip()
+    if forwarded:
+        return _request_path("/" + forwarded.lstrip("/"))
+    return _request_path(raw_path)
+
+
+def _is_blocked_source_path(raw_path: str) -> bool:
+    path = _forwarded_path(raw_path)
+    if path == "/api" or path.startswith("/api/"):
+        path = _request_path(raw_path)
+        if path == "/api" or path.startswith("/api/"):
+            return False
+    for prefix in _BLOCKED_SOURCE_PREFIXES:
+        if path == prefix or path.startswith(prefix + "/"):
+            return True
+    relative = path.lstrip("/")
+    if "/" not in relative and relative.lower().endswith(_BLOCKED_ROOT_SUFFIXES):
+        return True
+    return False
+
+
+def _webhook_secret_configured(secret: str) -> bool:
+    value = (secret or "").strip()
+    return bool(value) and value not in _PLACEHOLDER_WEBHOOK_SECRETS
+
+
+def _webhook_secret_matches(provided: str, expected: str) -> bool:
+    if not _webhook_secret_configured(expected):
+        return False
+    got = (provided or "").encode("utf-8")
+    want = expected.strip().encode("utf-8")
+    if len(got) != len(want):
+        hmac.compare_digest(want, want)
+        return False
+    return hmac.compare_digest(got, want)
 
 _dp = None
 
@@ -66,10 +128,25 @@ class handler(BaseHTTPRequestHandler):
         self._send_bytes(200, file_path.read_bytes(), content_type, cache_control=cache)
         return True
 
+    def _reject_blocked_source(self) -> bool:
+        if not _is_blocked_source_path(self.path):
+            return False
+        self._send_bytes(404, "Не найдено".encode("utf-8"), "text/plain; charset=utf-8")
+        return True
+
+    def _require_webhook_secret(self, settings) -> bool:
+        provided = self.headers.get("X-Telegram-Bot-Api-Secret-Token") or ""
+        if _webhook_secret_matches(provided, getattr(settings, "WEBHOOK_SECRET", "") or ""):
+            return True
+        self._send_json(401, {"error": "unauthorized"})
+        return False
+
     def do_GET(self):
         if self._serve_miniapp("GET"):
             return
         if self._serve_static():
+            return
+        if self._reject_blocked_source():
             return
         try:
             from config.settings import settings, telegram_bot_token_configured
@@ -79,6 +156,8 @@ class handler(BaseHTTPRequestHandler):
             is_set_webhook = "set_webhook" in self.path or "webhook" in self.path
 
             if is_set_webhook:
+                if not self._require_webhook_secret(settings):
+                    return
                 result = asyncio.run(self._set_webhook(settings))
                 self._send_json(200, result)
                 return
@@ -100,6 +179,8 @@ class handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if self._serve_miniapp("POST"):
+            return
+        if self._reject_blocked_source():
             return
         try:
             from config.settings import settings
