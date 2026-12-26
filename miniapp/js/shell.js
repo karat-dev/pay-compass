@@ -113,6 +113,7 @@ async function loadMemoModules() {
     memoModules = {
       buildMemo: content.buildMemo,
       tripForGuideSave: content.tripForGuideSave,
+      saveSections: content.SAVE_SECTIONS,
       buildMemoPdf: pdf.buildMemoPdf,
       loadMemoFont: pdf.loadMemoFont,
       downloadPdf: send.downloadPdf,
@@ -909,11 +910,11 @@ export async function startShell(root) {
     });
   }
 
-  async function confirmSave() {
+  async function confirmSave(options) {
     const trips = state.trips || [];
     const stored = trips.find((item) => item.id === state.saveTripId) || trips[0];
-    const slug = state.saveSlug || (state.route && state.route.tab === "guide" ? state.route.slug : "") || "";
-    const sections = (state.saveSections || []).slice();
+    const slug = (options && options.slug) || state.saveSlug || (state.route && state.route.tab === "guide" ? state.route.slug : "") || "";
+    const sections = ((options && options.sections) || state.saveSections || []).slice();
     if (!stored || !sections.length) return;
     state.saveBusy = true;
     state.notice = "";
@@ -948,12 +949,31 @@ export async function startShell(root) {
       state.savePdf = pdf;
       state.saveSent = record;
       state.saveBusy = false;
+      if (options && options.stay) {
+        state.notice = delivered ? "Памятка отправлена в чат." : "PDF-памятка скачана.";
+      }
       draw(false);
     } catch {
       state.saveBusy = false;
       state.notice = "Не удалось собрать памятку. Обновите страницу.";
       draw(false);
     }
+  }
+
+  async function downloadMemoQuick(slug) {
+    const trips = state.trips || [];
+    const stored = trips[0];
+    if (!stored) {
+      state.notice = "Сначала сохраните поездку — затем можно скачать памятку.";
+      draw(false);
+      return;
+    }
+    const memoMods = await loadMemoModules();
+    const sections = (memoMods.saveSections || []).map((item) => item.id);
+    state.saveTripId = stored.id;
+    state.saveSlug = slug || "";
+    state.saveSections = sections;
+    await confirmSave({ slug: slug || "", sections, stay: true });
   }
 
   function currentSupportFiles(listKey, oneKey) {
@@ -1558,6 +1578,16 @@ export async function startShell(root) {
       const here = String(location.hash || "").replace(/^#/, "");
       state.saveReturn = here.startsWith("/") ? here : "/trip";
       go("/save");
+      return;
+    }
+    if (action === "memo-quick") {
+      const slug = el.dataset.slug || (state.route && state.route.tab === "guide" ? state.route.slug : "") || "";
+      await downloadMemoQuick(slug);
+      return;
+    }
+    if (action === "legend-open") {
+      state.sheet = "legend";
+      draw(false);
       return;
     }
     if (action === "check") {

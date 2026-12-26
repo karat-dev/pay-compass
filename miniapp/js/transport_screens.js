@@ -643,6 +643,10 @@ const SOURCE_CAPTIONS = {
 
 function selectedCity(state) {
   const route = state.route || {};
+  if (state.transportCardChosen || state.transportCardCity) {
+    const city = transportCityId(state);
+    if (city) return city;
+  }
   if (route.tab === "guide" && contextSlug(state) === "china") return "shanghai";
   const selected = cardSelection(state);
   return listedCityId(selected, placeGuide(state));
@@ -1134,18 +1138,155 @@ function renderTransfer(state, catalog) {
     </div>`;
 }
 
-export function renderTransport(state) {
+function embedInner(html) {
+  return String(html || "")
+    .replace(/<header class="ut-header">[\s\S]*?<\/header>/, "")
+    .replace(/<button type="button" class="ut-primary ut-save" data-shell="save-open" data-section="transport">Сохранить<\/button>\s*<p class="ut-caption">Выберите разделы и поездку<\/p>/, "");
+}
+
+function transportTabId(state) {
   const route = state.route || {};
+  if (String(route.name || "").includes("transfer") || route.section === "transfers") return "airport";
+  if (route.section === "metro" || route.section === "taxi" || route.section === "buses") return "city";
+  if (route.section === "card" || route.section === "rental") return "cards";
+  return "airport";
+}
+
+function tabHasAirport(state, catalog) {
+  const place = cityProfile(state);
+  if (!catalog || !place) return false;
+  if (Object.keys(place.airports || {}).length) return true;
+  return cityTransferFacts(state, catalog, "center").some((fact) => shouldShowFact(fact, state.today));
+}
+
+function tabHasCity(state, catalog) {
+  if (!catalog) return false;
+  const metro = (catalog.metro || []).some((fact) => shouldShowFact(fact, state.today));
+  const selected = cardSelection(state);
+  const region = rentalRegion(state, selected);
+  const city = listedCityId(selected, placeGuide(state));
+  const taxi = factsFor(((catalog.tariffs) || []).concat(catalog.rides || []), {
+    country: (placeGuide(state) && placeGuide(state).country) || "",
+    region,
+    city,
+  });
+  const buses = cityTrainFacts(catalog, selectedCity(state));
+  return metro || taxi.length > 0 || buses.summaryFacts.length > 0 || Boolean(buses.mapFact);
+}
+
+function tabHasCards(state, catalog) {
+  if (!catalog) return false;
+  const selected = cardSelection(state);
+  if (cardFacts(catalog, selected.city).length) return true;
+  const facts = factsFor((catalog.rental) || [], {
+    country: (placeGuide(state) && placeGuide(state).country) || "",
+    region: rentalRegion(state, selected),
+    city: rentalCityId(state, selected),
+  });
+  return facts.length > 0;
+}
+
+function transportTabs(state, catalog, active) {
+  const base = rootPath(state);
+  const items = [
+    ["airport", "Из аэропорта", base, tabHasAirport(state, catalog) || active === "airport"],
+    ["city", "Метро и такси", `${base}/taxi`, tabHasCity(state, catalog) || active === "city"],
+    ["cards", "Карты и авто", `${base}/card`, tabHasCards(state, catalog) || active === "cards"],
+  ].filter((item) => item[3]);
+  if (items.length < 2) return "";
+  return `<div class="ut-tr-tabs" role="tablist" aria-label="Разделы транспорта">${items.map(([id, label, path]) => (
+    `<button type="button" class="ut-chip${active === id ? " is-on" : ""}" role="tab" data-shell="route" data-path="${esc(path)}" aria-selected="${active === id ? "true" : "false"}">${label}</button>`
+  )).join("")}</div>`;
+}
+
+function airportOverviewBody(state, catalog) {
+  const place = cityProfile(state);
+  const code = airportCode(state);
+  const name = (place && place.airports[code]) || "";
+  const open = Boolean(state.transportAirportOpen);
+  const airportIds = Object.keys((place && place.airports) || {});
+  const menu = open && airportIds.length
+    ? `<div class="ut-tr-menu">${Object.entries(place.airports).map(([id, label]) => (
+      `<button type="button" data-shell="transport-airport" data-id="${id}">${esc(label)}</button>`
+    )).join("")}</div>`
+    : "";
+  const sources = ((catalog && catalog.airports) || []).filter((item) => (
+    item.topic !== "visa" && item.topic !== "entry" && airportBelongsToCity(item, place && place.city)
+  )).map((item) => (
+    factLine(state, item, `${item.airport === "PEK/PKX" ? "Пекин. " : ""}${item.text}`)
+  )).join("");
+  const centerFacts = cityTransferFacts(state, catalog, "center").filter((fact) => shouldShowFact(fact, state.today));
+  const centerTitle = name && place && place.centerPlace ? `🛬 ${name} → ${place.centerPlace}` : "";
+  const center = centerTitle
+    ? `<div class="ut-tr-heading"><span>${esc(centerTitle)}</span></div>${centerFacts.length ? transferSteps(centerFacts, state) : ""}`
+    : "";
+  const pair = pairFactsReady(state)
+    ? `<div class="ut-tr-heading"><span>${esc((place && place.pairLabel) || "Между аэропортами")}</span></div>${embedInner(renderTransfer({ ...state, route: { ...(state.route || {}), ref: "pair", name: String((state.route && state.route.name) || "").includes("country") ? "country-transport-transfer" : "trip-transport-transfer" } }, catalog))}`
+    : "";
+  const transfers = airportIds.length
+    ? `<div class="ut-tr-heading"><span>✈️ Трансферы</span><button type="button" class="ut-tr-quiet" data-shell="transport-airport-toggle">Аэропорт: ${esc(name)} ▾</button></div>
+      ${menu}
+      ${center}
+      ${pair}`
+    : `<div class="ut-tr-heading"><span>✈️ Трансферы</span></div>
+      ${gatheringCard()}`;
+  return `${transfers}
+      <button type="button" class="ut-tr-minor is-blue" data-shell="route" data-path="${esc(payPath(state))}"><span>🔗 Сервисы и оплата · Справочник</span><span aria-hidden="true">›</span></button>
+      ${fold("Источники", sources || gatheringCard(), false)}`;
+}
+
+function dropGathering(html) {
+  return String(html || "").replace(/<p class="ut-gather">[\s\S]*?<\/p>/g, "");
+}
+
+function sectionBlock(title, html) {
+  const body = String(html || "").trim();
+  if (!body) return "";
+  return `<div class="ut-tr-heading"><span>${esc(title)}</span></div>${body}`;
+}
+
+function cityTabBody(state, catalog) {
+  const section = (state.route && state.route.section) || "";
+  if (section === "metro") return sectionBlock("Метро", embedInner(renderMetro(state, catalog)));
+  if (section === "buses") return sectionBlock("Автобусы и поезда", embedInner(renderBuses(state, catalog)));
+  const metroFacts = ((catalog && catalog.metro) || []).some((fact) => shouldShowFact(fact, state.today));
+  const metro = metroFacts ? dropGathering(embedInner(renderMetro(state, catalog))) : "";
+  const buses = dropGathering(embedInner(renderBuses(state, catalog)));
+  return `${sectionBlock("Метро", metro)}${sectionBlock("Такси", embedInner(renderTaxi(state, catalog)))}${sectionBlock("Автобусы и поезда", buses)}`;
+}
+
+function cardsTabBody(state, catalog) {
+  const section = (state.route && state.route.section) || "";
+  if (section === "rental") return sectionBlock("Аренда авто", embedInner(renderRental(state, catalog)));
+  const rental = dropGathering(embedInner(renderRental(state, catalog)));
+  return `${sectionBlock("Транспортная карта", embedInner(renderCard(state, catalog)))}${sectionBlock("Аренда авто", rental)}`;
+}
+
+function renderUnifiedTransport(state, catalog) {
+  const tab = transportTabId(state);
+  const slot = state.route.tab === "guide" ? "guide-transport" : "trip-transport";
+  const route = state.route || {};
+  let body = "";
+  if (tab === "airport") {
+    body = String(route.name || "").includes("transfer")
+      ? embedInner(renderTransfer(state, catalog))
+      : airportOverviewBody(state, catalog);
+  } else if (tab === "city") {
+    body = cityTabBody(state, catalog);
+  } else {
+    body = cardsTabBody(state, catalog);
+  }
+  return `${header("Транспорт")}
+    <div data-slot="${slot}">
+      ${kicker(state)}
+      ${transportTabs(state, catalog, tab)}
+      ${body}
+      ${saveStub()}
+    </div>`;
+}
+
+export function renderTransport(state) {
   const catalog = countryCatalog(state);
   if (!catalog) return missing("Транспорт", state);
-  if (route.name === "trip-transport" || route.name === "country-transport") return renderOverview(state);
-  if (route.name === "trip-transport-transfer" || route.name === "country-transport-transfer") return renderTransfer(state, catalog);
-  const section = route.section || "";
-  if (section === "taxi") return renderTaxi(state, catalog);
-  if (section === "metro") return renderMetro(state, catalog);
-  if (section === "buses") return renderBuses(state, catalog);
-  if (section === "card") return renderCard(state, catalog);
-  if (section === "rental") return renderRental(state, catalog);
-  if (section === "transfers") return renderOverview(state);
-  return renderOverview(state);
+  return renderUnifiedTransport(state, catalog);
 }

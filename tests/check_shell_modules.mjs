@@ -205,12 +205,16 @@ assert.match(pay, /Россия/);
 assert.match(pay, /По платёжной системе/);
 
 const guide = renderShell(shellState({ route: parseShellRoute("#/guide") }));
-assert.match(guide, /официальный источник/);
-assert.match(guide, /неофициальный \/ наш замер \/ опыт путешественников/);
-assert.match(guide, /риск/);
+assert.match(guide, /data-shell="legend-open"/);
+assert.equal(guide.includes("официальный источник"), false);
+assert.match(guide, /ut-legend-foot/);
 assert.match(guide, /ut-dot-green/);
 assert.match(guide, /ut-dot-yellow/);
-assert.match(guide, /ut-dot-red/);
+const guideLegend = renderShell(shellState({ route: parseShellRoute("#/guide"), sheet: "legend" }));
+assert.match(guideLegend, /официальный источник/);
+assert.match(guideLegend, /неофициальный \/ наш замер \/ опыт путешественников/);
+assert.match(guideLegend, /риск/);
+assert.match(guideLegend, /ut-dot-red/);
 
 const profile = renderShell(shellState({
   route: parseShellRoute("#/profile"),
@@ -531,6 +535,9 @@ assert.match(tripProgress, /data-path="\/trip\/transport"/);
 assert.match(tripProgress, /data-path="\/guide\/china\/entry"/);
 assert.match(tripProgress, /data-path="\/guide\/china\/link"/);
 assert.match(tripProgress, /data-path="\/guide\/china\/insurance"/);
+assert.match(tripProgress, /data-shell="memo-quick"/);
+assert.match(tripProgress, /Скачать PDF-памятку/);
+assert.match(tripProgress, /Настроить разделы/);
 assert.match(tripProgress, /data-shell="save-trip"/);
 
 const withFlight = [{ ...marked, flights: [savedFlight] }];
@@ -773,7 +780,7 @@ const found = renderShell(shellState({
 }));
 assert.match(found, /Miles&amp;Smiles/);
 assert.match(found, /ut-dot-yellow/);
-assert.match(found, /официальный источник/);
+assert.match(found, /data-shell="legend-open"/);
 assert.equal(found.includes("Pegasus"), false);
 const ajetScreen = renderShell(shellState({
   route: parseShellRoute("#/guide/airlines"),
@@ -1179,6 +1186,9 @@ const transport = renderShell(shellState({
   trips: [DEMO_TRIP],
 }));
 assert.match(transport, /data-slot="trip-transport"/);
+assert.match(transport, /Из аэропорта/);
+assert.match(transport, /Метро и такси/);
+assert.match(transport, /Карты и авто/);
 assert.match(transport, /Пудун → Народная площадь/);
 assert.match(transport, /Выберите разделы и поездку/);
 assert.match(transport, /Сохранить/);
@@ -1195,8 +1205,13 @@ assert.equal(tripBoard.includes("01.11.2026"), false);
 assert.equal(tripBoard.includes("сведения сверены"), false);
 assert.equal(tripBoard.includes("часть сведений не сверена"), false);
 assert.equal(tripBoard.includes("Шаги в порядке подготовки · пример"), false);
-assert.match(transport, /Транспортная карта · скидки по карте и QR/);
 assert.equal(transport.includes("как сэкономить"), false);
+const transportCards = renderShell(shellState({
+  route: parseShellRoute("#/trip/transport/card"),
+  trips: [DEMO_TRIP],
+}));
+assert.match(transportCards, /Карты и авто/);
+assert.match(transportCards, /上海交通卡/);
 assert.equal(transport.includes("Безвиз"), false);
 assert.equal(transport.includes("похоже"), false);
 for (const word of ["Сбер", "Тинькофф", "Т-Банк", "Альфа", "ВТБ", "OAG", "CAAC"]) {
@@ -1236,9 +1251,8 @@ assert.match(taxiScreen, /Amap · агрегатор; работает по за
 assert.equal(taxiScreen.includes("владельца 31.10"), false);
 assert.equal(taxiScreen.includes("(замеры)"), false);
 assert.match(taxiScreen, /<p class="ut-lead ut-tr-kicker">Шанхай<\/p>/);
-assert.equal(taxiScreen.includes("Чем платить"), false);
-assert.equal(taxiScreen.includes("Как заказать</span>"), false);
-assert.equal((taxiScreen.match(/<details class="ut-tr-fold" open>/g) || []).length, 2);
+assert.match(taxiScreen, /Коротко об автобусах и поездах/);
+assert.equal((taxiScreen.match(/<details class="ut-tr-fold" open>/g) || []).length, 6);
 const didiRide = transportDerived.rides.find((item) => item.service === "DiDi");
 const amapRide = transportDerived.rides.find((item) => item.service === "Amap");
 assert.equal(didiRide.sourceKind, "owner");
@@ -1282,7 +1296,7 @@ assert.equal(taxiBeijing.includes("ЗОНА ПОСАДКИ"), false);
 assert.match(taxiBeijing, /Китая нет в списке стран Uber/);
 assert.match(taxiBeijing, /DiDi · официальная страница недоступна/);
 assert.equal(taxiBeijing.includes("Собираем данные по этому городу — добавим, как только сверим"), false);
-assert.equal((taxiBeijing.match(/<details class="ut-tr-fold"/g) || []).length, 1);
+assert.equal((taxiBeijing.match(/<details class="ut-tr-fold"/g) || []).length, 6);
 const taxiGuangzhou = renderShell(shellState({
   route: parseShellRoute("#/guide/china/transport/taxi"),
   trips: [],
@@ -1299,9 +1313,7 @@ assert.equal(taxiGuangzhou.includes("PEK"), false);
 assert.equal(taxiGuangzhou.includes("PVG"), false);
 assert.match(taxiGuangzhou, /Китая нет в списке стран Uber/);
 assert.equal((taxiGuangzhou.match(/Собираем данные по этому городу — добавим, как только сверим/g) || []).length, 1);
-assert.equal(taxiGuangzhou.includes("Чем платить"), false);
-assert.equal(taxiGuangzhou.includes("Стоимость и доплаты"), false);
-assert.equal((taxiGuangzhou.match(/<details class="ut-tr-fold"/g) || []).length, 1);
+assert.equal((taxiGuangzhou.match(/<details class="ut-tr-fold"/g) || []).length, 6);
 assert.equal(taxiGuangzhou.includes("<details class=\"ut-tr-fold\"></details>"), false);
 const taxiTripGuangzhou = taxiCityScreen({ trips: [{ ...DEMO_TRIP, destination: "Гуанчжоу" }] });
 assert.match(taxiTripGuangzhou, /<p class="ut-lead ut-tr-kicker">Гуанчжоу<\/p>/);
@@ -1323,7 +1335,7 @@ const taxiHongKong = taxiCityScreen({ trips: [{ ...DEMO_TRIP, destination: "Го
 assert.match(taxiHongKong, /data-taxi-region="hongkong"/);
 assert.match(taxiHongKong, /<p class="ut-lead ut-tr-kicker">Гонконг<\/p>/);
 assert.equal((taxiHongKong.match(/Собираем данные по этому городу — добавим, как только сверим/g) || []).length, 1);
-assert.equal((taxiHongKong.match(/<details/g) || []).length, 0);
+assert.equal((taxiHongKong.match(/<details class="ut-tr-fold"/g) || []).length, 5);
 assert.equal(taxiHongKong.includes("Хунцяо"), false);
 assert.equal(taxiHongKong.includes("ХУНЦЯО"), false);
 assert.equal(taxiHongKong.includes("Китая нет в списке стран Uber"), false);
@@ -1658,8 +1670,9 @@ assert.match(cardShanghai, /30 дней после открытия/);
 assert.match(cardShanghai, /комиссию 5%/);
 assert.match(cardShanghai, /data-shell="save-open" data-section="transport"/);
 assert.match(cardShanghai, /Выберите разделы и поездку/);
-assert.equal((cardShanghai.match(/<details class="ut-tr-fold"/g) || []).length, 6);
-assert.equal((cardShanghai.match(/<details class="ut-tr-fold" open>/g) || []).length, 1);
+assert.equal((cardShanghai.match(/<details class="ut-tr-fold"/g) || []).length, 12);
+assert.equal((cardShanghai.match(/<details class="ut-tr-fold" open>/g) || []).length, 2);
+assert.match(cardShanghai, /Коротко об аренде авто/);
 assert.match(cardShanghai, /<details class="ut-tr-fold" open><summary><span><span class="ut-tr-bi">💳<\/span>Как оплатить/);
 assert.match(cardShanghai, /<details class="ut-tr-fold"><summary><span><span class="ut-tr-bi">🔗<\/span>Источники/);
 assert.equal(cardShanghai.includes("ut-gather"), false);
@@ -1690,7 +1703,7 @@ assert.match(cardBeijing, /после 100 юаней скидка 20%/);
 assert.match(cardBeijing, /после 400 юаней скидка не действует/);
 assert.match(cardBeijing, /сверено 01\.12\.2026/);
 assert.match(cardBeijing, /beijing\.gov\.cn · тарифы муниципальной карты/);
-assert.equal((cardBeijing.match(/<details class="ut-tr-fold"/g) || []).length, 6);
+assert.equal((cardBeijing.match(/<details class="ut-tr-fold"/g) || []).length, 12);
 assert.equal((cardBeijing.match(/ut-gather/g) || []).length, 0);
 assert.equal(cardBeijing.includes("上海交通卡"), false);
 assert.equal(cardBeijing.includes("Suishenma"), false);
@@ -1711,7 +1724,7 @@ assert.match(cardOther, /data-card-city="trip"/);
 assert.match(cardOther, /<p class="ut-lead ut-tr-kicker">Гуанчжоу<\/p>/);
 assert.match(cardOther, /Собираем данные по этому городу — добавим, как только сверим/);
 assert.equal((cardOther.match(/ut-gather/g) || []).length, 1);
-assert.equal((cardOther.match(/ut-tr-fold/g) || []).length, 0);
+assert.equal((cardOther.match(/ut-tr-fold/g) || []).length, 3);
 assert.match(cardOther, /data-id="trip" aria-pressed="true">Гуанчжоу<\/button><button type="button" class="ut-chip" data-shell="transport-card-city" data-id="shanghai" aria-pressed="false">Шанхай<\/button><button type="button" class="ut-chip" data-shell="transport-card-city" data-id="beijing" aria-pressed="false">Пекин<\/button>/);
 assert.match(cardOther, /data-shell="save-open" data-section="transport"/);
 assert.equal(cardOther.includes("BEIJING PASS"), false);
@@ -1784,7 +1797,7 @@ assert.equal(cardChosenGz.includes("для примера"), false);
 assert.match(cardChosenGz, /<p class="ut-lead ut-tr-kicker">Гуанчжоу<\/p>/);
 assert.match(cardChosenGz, /Собираем данные по этому городу — добавим, как только сверим/);
 assert.equal((cardChosenGz.match(/ut-gather/g) || []).length, 1);
-assert.equal((cardChosenGz.match(/ut-tr-fold/g) || []).length, 0);
+assert.equal((cardChosenGz.match(/ut-tr-fold/g) || []).length, 3);
 assert.equal(cardChosenGz.includes("上海交通卡"), false);
 assert.equal(cardChosenGz.includes("BEIJING PASS"), false);
 assert.match(cardChosenGz, /data-shell="save-open" data-section="transport"/);
@@ -1971,7 +1984,8 @@ assert.match(chinaHub, /Подойдут ли ваши способы оплат
 assert.match(chinaHub, /Сопоставьте сохранённые способы с выбранной страной\./);
 assert.match(chinaHub, /Сверить с моими способами/);
 assert.match(chinaHub, /data-path="\/guide\/china\/pay"/);
-assert.match(chinaHub, /официальный источник/);
+assert.match(chinaHub, /data-shell="legend-open"/);
+assert.equal(chinaHub.includes("официальный источник"), false);
 assert.match(chinaHub, /Условия въезда и проверка паспорта/);
 assert.equal(chinaHub.includes("паспорт от 6 мес"), false);
 assert.equal(chinaHub.includes("сверено 08.12.2026"), false);
@@ -1987,15 +2001,18 @@ assert.equal(chinaHub.includes("нужна проверка"), false);
 assert.match(chinaHub, /Сервисы/);
 assert.match(chinaHub, /ut-svc-list/);
 assert.match(chinaHub, /data-path="\/guide\/china\/entry"/);
-assert.match(chinaHub, /data-path="\/guide\/china\/link"/);
-assert.match(chinaHub, /data-path="\/guide\/china\/insurance"/);
-assert.match(chinaHub, /data-path="\/guide\/china\/tax-free"/);
+assert.equal(chinaHub.includes('data-path="/guide/china/link"'), false);
+assert.equal(chinaHub.includes('data-path="/guide/china/insurance"'), false);
+assert.equal(chinaHub.includes('data-path="/guide/china/tax-free"'), false);
 assert.match(chinaHub, /data-path="\/guide\/airlines"/);
-assert.match(chinaHub, /🔖 Сохранить страну/);
+assert.match(chinaHub, /Скоро добавим: Связь, Страховка, Tax free/);
+assert.match(chinaHub, /Скачать PDF-памятку/);
+assert.match(chinaHub, /data-shell="memo-quick" data-slug="china"/);
+assert.match(chinaHub, /Настроить разделы/);
 assert.match(chinaHub, /data-shell="save-open" data-section="hub"/);
 assert.equal(chinaHub.includes("Сообщить, если изменилось"), false);
 assert.equal(chinaHub.includes("обновлённую памятку пришлём в чат"), false);
-assert.equal((chinaHub.match(/class="ut-svc-row ut-tile(?: ut-tile-stale)?"/g) || []).length, 7);
+assert.equal((chinaHub.match(/class="ut-svc-row ut-tile(?: ut-tile-stale)?"/g) || []).length, 4);
 assert.equal((chinaHub.match(/ut-tile-stale/g) || []).length, 2);
 const chinaTiles = hubTiles("china");
 assert.equal(chinaTiles.find((tile) => tile.id === "entry").zone, "green");
@@ -2376,9 +2393,9 @@ assert.match(htmlSource, /<style>[\s\S]*\.boot/);
 assert.match(htmlSource, /media="print" onload="this.media='all'"/);
 assert.match(htmlSource, /telegram-web-app\.js" defer/);
 assert.equal(htmlSource.includes('<script src="https://telegram.org/js/telegram-web-app.js"></script>'), false);
-assert.match(htmlSource, /styles\.css\?v=20261226e/);
-assert.match(htmlSource, /shell\.css\?v=20261226e/);
-assert.match(htmlSource, /js\/main\.js\?v=20261226e/);
+assert.match(htmlSource, /styles\.css\?v=20261226f/);
+assert.match(htmlSource, /shell\.css\?v=20261226f/);
+assert.match(htmlSource, /js\/main\.js\?v=20261226f/);
 assert.match(htmlSource, /maximum-scale=1, user-scalable=no, viewport-fit=cover/);
 assert.match(htmlSource, /theme === "new_year"/);
 assert.match(htmlSource, /dataset\.utTheme = "new_year"/);
@@ -2399,6 +2416,8 @@ assert.match(shellCss, /ut-support-album/);
 assert.match(shellCss, /:root\[data-ut-theme="dark"\]/);
 assert.match(shellCss, /:root\[data-ut-theme="new_year"\]/);
 assert.match(shellBoot, /action === "save-trip"/);
+assert.match(shellBoot, /action === "memo-quick"/);
+assert.match(shellBoot, /action === "legend-open"/);
 assert.match(shellBoot, /go\("\/save"\)/);
 assert.match(shellBoot, /action === "theme-open"/);
 assert.match(shellBoot, /action === "theme-set"/);
@@ -2512,7 +2531,8 @@ assert.equal(uaeOverview.includes("/transfers/pair"), false);
 const chinaOverview = renderShell(shellState({
   route: parseShellRoute("#/guide/china/transport"),
 }));
-assert.match(chinaOverview, /\/transfers\/pair/);
+assert.match(chinaOverview, /Пудун → Хунцяо/);
+assert.match(chinaOverview, /около 55 минут/);
 
 const thaiPair = renderShell(shellState({
   route: parseShellRoute("#/guide/thailand/transport/transfers/pair"),

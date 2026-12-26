@@ -517,6 +517,48 @@ button.ut-tile {
   color: #778194;
   line-height: 1.35;
 }
+.ut-legend-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin: 8px 16px 4px;
+}
+.ut-legend-i {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid #dce4ef;
+  background: rgba(255, 255, 255, 0.8);
+  color: #5c6b82;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+.ut-soon {
+  margin: 4px 20px 8px;
+  color: #8a8494;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.ut-memo-tune {
+  display: block;
+  width: calc(100% - 32px);
+  margin: 8px 16px 0;
+  text-align: center;
+}
+.ut-tr-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 4px 16px 10px;
+}
+.ut-tr-tabs .ut-chip {
+  flex: 1;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 8px 6px;
+}
 .ut-row .ut-dot { margin-left: 6px; }
 
 .ut-row {
