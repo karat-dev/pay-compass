@@ -51,6 +51,42 @@ async function evaluate(client, expression) {
   return probe.result && probe.result.value;
 }
 
+async function assertSupportComposerVisible(client, label) {
+  await evaluate(client, `(() => {
+    const root = document.documentElement;
+    root.style.setProperty("--tg-safe-area-inset-top", "59px");
+    root.style.setProperty("--tg-content-safe-area-inset-top", "46px");
+    root.style.setProperty("--tg-safe-area-inset-bottom", "34px");
+    window.dispatchEvent(new Event("resize"));
+    return "ok";
+  })()`);
+  const measured = await evaluate(client, `(() => {
+    const composer = document.querySelector(".ut-support-composer");
+    const feed = document.querySelector("[data-support-feed]");
+    const box = composer ? composer.getBoundingClientRect() : null;
+    return {
+      hasComposer: Boolean(composer),
+      top: box ? box.top : null,
+      bottom: box ? box.bottom : null,
+      innerHeight: window.innerHeight,
+      pageOverflow: document.documentElement.scrollHeight - window.innerHeight,
+      feedOverflow: feed ? getComputedStyle(feed).overflowY : "",
+    };
+  })()`);
+  if (!measured || !measured.hasComposer) {
+    throw new Error(`${label} composer missing ${JSON.stringify(measured)}`);
+  }
+  if (!(measured.bottom <= measured.innerHeight + 0.5) || measured.top < 0) {
+    throw new Error(`${label} composer is outside the viewport ${JSON.stringify(measured)}`);
+  }
+  if (measured.pageOverflow > 1) {
+    throw new Error(`${label} still needs page scroll ${JSON.stringify(measured)}`);
+  }
+  if (measured.feedOverflow !== "auto" && measured.feedOverflow !== "scroll") {
+    throw new Error(`${label} message list is not independently scrollable ${JSON.stringify(measured)}`);
+  }
+}
+
 async function assertNoOverflow(client, label) {
   const measured = await evaluate(client, `(() => {
     const doc = document.documentElement;
@@ -747,8 +783,40 @@ try {
     returnByValue: true,
   });
   if (!supportCopy.result || supportCopy.result.value !== "ok") throw new Error("support chat is missing the personal-data warning or inbox link");
-  await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-shell='back']").click()` });
-  await waitFor(client, `document.querySelector(".ut-support") ? "back" : ""`);
+  await assertSupportComposerVisible(client, "support-new");
+  await evaluate(client, `(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url = String(input || "");
+      if (url.includes("/api/miniapp/support-thread")) {
+        const closed = url.includes("closed=1") || window.__utSupportClosed;
+        return new Response(JSON.stringify({
+          ticket: {
+            id: "11111111-1111-1111-1111-111111111111",
+            status: closed ? "closed" : "open",
+            label: "Обращение #1",
+          },
+          messages: [{ id: 1, sender: "user", text: "Не проходит оплата", created_at: "2026-12-26T12:00:00Z" }],
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return original(input, init);
+    };
+    location.hash = "#/support/11111111-1111-1111-1111-111111111111";
+    return "ok";
+  })()`);
+  await waitFor(client, `document.querySelector("[data-slot='support-thread'] .ut-support-composer") ? "ok" : ""`);
+  await assertSupportComposerVisible(client, "support-thread");
+  await evaluate(client, `(() => {
+    window.__utSupportClosed = true;
+    location.hash = "#/support";
+    return "ok";
+  })()`);
+  await waitFor(client, `document.querySelector("[data-shell-screen='support']") ? "ok" : ""`);
+  await evaluate(client, `location.hash = "#/support/11111111-1111-1111-1111-111111111111"`);
+  await waitFor(client, `document.querySelector(".ut-support-closed .ut-support-reopen") ? "ok" : ""`);
+  await assertSupportComposerVisible(client, "support-thread-closed");
+  await evaluate(client, `location.hash = "#/settings"`);
+  await waitFor(client, `document.querySelector("[data-shell-screen='settings']") && document.querySelector(".ut-support") ? "back" : ""`);
   const width = await client.send("Runtime.evaluate", {
     expression: `(() => {
       const doc = document.documentElement;

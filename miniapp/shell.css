@@ -18,6 +18,9 @@
   --ut-zone-red: #e24545;
   --ut-column: 480px;
   --ut-safe-top: calc(var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px));
+  --ut-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px));
+  --ut-chat-height: var(--tg-viewport-stable-height, 100dvh);
+  --ut-chat-offset: 0px;
 }
 
 html,
@@ -800,7 +803,9 @@ button.ut-tile {
 .ut-support-thread {
   display: flex;
   flex-direction: column;
-  min-height: calc(100dvh - 72px);
+  flex: 1;
+  min-height: 0;
+  height: 100%;
 }
 .ut-support-feed {
   display: flex;
@@ -808,6 +813,10 @@ button.ut-tile {
   gap: 8px;
   margin: 8px 12px 12px;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 .ut-support-day {
   display: flex;
@@ -848,9 +857,9 @@ button.ut-tile {
 .ut-support-msg.is-mine .ut-support-msg-when { color: rgba(255, 255, 255, 0.78); }
 .ut-support-msg-text { margin: 0; }
 .ut-support-composer {
-  position: sticky;
-  bottom: 0;
-  padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  position: relative;
+  flex: none;
+  padding: 8px 12px calc(10px + var(--ut-safe-bottom));
   background: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.92) 28%);
 }
 .ut-support-preview { margin: 0 0 8px; }
@@ -987,9 +996,46 @@ button.ut-tile {
 }
 .ut-support-msg.is-mine .ut-support-pdf { background: rgba(255, 255, 255, 0.16); }
 .ut-support-msg.is-mine .ut-support-pdf-meta { color: #fff; }
+html:has(.ut-app[data-shell-screen="support-thread"]),
+html:has(.ut-app[data-shell-screen="support-new"]),
+body.ut-shell:has(.ut-app[data-shell-screen="support-thread"]),
+body.ut-shell:has(.ut-app[data-shell-screen="support-new"]) {
+  overflow: hidden;
+  height: var(--ut-chat-height);
+}
 .ut-app[data-shell-screen="support-thread"],
 .ut-app[data-shell-screen="support-new"] {
-  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  position: fixed;
+  top: var(--ut-chat-offset);
+  left: 50%;
+  transform: translateX(-50%);
+  height: var(--ut-chat-height);
+  min-height: 0;
+  max-height: var(--ut-chat-height);
+  padding-bottom: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.ut-app[data-shell-screen="support-thread"] .ut-header,
+.ut-app[data-shell-screen="support-new"] .ut-header,
+.ut-app[data-shell-screen="support-thread"] .ut-notice,
+.ut-app[data-shell-screen="support-new"] .ut-notice {
+  flex: none;
+}
+.ut-app[data-shell-screen="support-thread"] .ut-main,
+.ut-app[data-shell-screen="support-new"] .ut-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.ut-app[data-shell-screen="support-thread"] .ut-support-badge,
+.ut-app[data-shell-screen="support-new"] .ut-support-badge {
+  flex: none;
+  align-self: flex-start;
+  margin: 0 12px;
 }
 .ut-support-empty {
   margin: 24px 8px 12px;
