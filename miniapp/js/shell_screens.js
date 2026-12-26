@@ -6,7 +6,6 @@ import {
   filterLoyalty,
   programById,
   programFact,
-  programInitials,
   programLabel,
 } from "./loyalty_catalog.js";
 import {
@@ -1270,14 +1269,13 @@ function renderProfile(state) {
     ? row("💳 Мои способы оплаты", paymentSummary(payments), "/pay")
     : row("💳 Добавить способы оплаты", "При добавлении коротко спросим согласие на хранение", "/pay", "ut-hint");
   const loyaltyRow = loyalty.length
-    ? row("✈️ Кошелёк миль", `${esc(cardsWord(loyalty.length))} · номера ваших программ`, "/loyalty")
-    : row("✈️ Добавить номера программ", "При добавлении коротко спросим согласие на хранение", "/loyalty", "ut-hint");
+    ? row("✈️ Кошелёк миль", `${esc(cardsWord(loyalty.length))} · карты миль авиакомпаний`, "/loyalty")
+    : row("✈️ Добавить карту миль авиакомпании", "При добавлении коротко спросим согласие на хранение", "/loyalty", "ut-hint");
   return `${headerBar("Профиль", false)}
     <div data-slot="profile">
       <button type="button" class="ut-replay" data-shell="stories-open">Посмотреть возможности</button>
       ${passportRow}
       ${payRow}
-      ${row("📄 Отправлено в чат", chatDetail(state), "/chat")}
       ${row("🧳 Мои поездки", tripsDetail(state), "/trips", tripsDetail(state) === "Оставить отзыв о памятке" ? "ut-linkish-text" : "")}
       ${loyaltyRow}
       ${(!passport && !payments.length && !loyalty.length)
@@ -1708,6 +1706,12 @@ function loyaltyFormState(state) {
   };
 }
 
+const COPY_ICON = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="5.25" y="1.75" width="8" height="8" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="2.75" y="5.25" width="8" height="8" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>`;
+
+function copyIconButton(attrs) {
+  return `<button type="button" class="ut-copy-btn" ${attrs} aria-label="Скопировать">${COPY_ICON}</button>`;
+}
+
 function renderPassport(state) {
   const values = passportFormState(state);
   const errors = values.errors || {};
@@ -1738,14 +1742,15 @@ function renderPassport(state) {
       <label>Действителен до<input name="expires" type="date" autocomplete="off" value="${esc(values.expires || "")}" class="${badClass(errors, "expires").trim()}"></label>
       ${fieldError(errors, "expires")}
       ${fitHtml}
-      <label>Имя <button type="button" class="ut-inline-link" data-shell="copy-field" data-copy-from="given">Скопировать</button>
-        <input name="given" data-shell-field="latin" maxlength="40" autocomplete="off" spellcheck="false" inputmode="latin" lang="en" aria-label="Имя латиницей" value="${esc(values.given || "")}" class="${badClass(errors, "given").trim()}"></label>
+      <label>Имя
+        <span class="ut-copy-wrap"><input name="given" data-shell-field="latin" maxlength="40" autocomplete="off" spellcheck="false" inputmode="latin" lang="en" aria-label="Имя латиницей" value="${esc(values.given || "")}" class="${badClass(errors, "given").trim()}">${copyIconButton('data-shell="copy-field" data-copy-from="given"')}</span></label>
       ${fieldError(errors, "given")}
-      <label>Фамилия <button type="button" class="ut-inline-link" data-shell="copy-field" data-copy-from="surname">Скопировать</button>
-        <input name="surname" data-shell-field="latin" maxlength="40" autocomplete="off" spellcheck="false" inputmode="latin" lang="en" aria-label="Фамилия латиницей" value="${esc(values.surname || "")}" class="${badClass(errors, "surname").trim()}"></label>
+      <label>Фамилия
+        <span class="ut-copy-wrap"><input name="surname" data-shell-field="latin" maxlength="40" autocomplete="off" spellcheck="false" inputmode="latin" lang="en" aria-label="Фамилия латиницей" value="${esc(values.surname || "")}" class="${badClass(errors, "surname").trim()}">${copyIconButton('data-shell="copy-field" data-copy-from="surname"')}</span></label>
       ${fieldError(errors, "surname")}
       <p class="ut-hintline">Как в загранпаспорте — подставим в карты лояльности. Только латиница.</p>
-      <label>Номер и серия<input name="number" maxlength="24" autocomplete="off" placeholder="Необязательно" value="${esc(values.number || "")}" class="${badClass(errors, "number").trim()}"></label>
+      <label>Серия и номер
+        <span class="ut-copy-wrap"><input name="number" maxlength="24" autocomplete="off" placeholder="Необязательно" value="${esc(values.number || "")}" class="${badClass(errors, "number").trim()}">${copyIconButton('data-shell="copy-field" data-copy-from="number"')}</span></label>
       ${fieldError(errors, "number")}
       <p class="ut-hintline">Необязательно. На профиле номер не показываем.</p>
       ${consent}
@@ -1759,39 +1764,35 @@ function cardColor(card) {
   return known && /^#[0-9A-Fa-f]{6}$/.test(known.color) ? known.color : "#3A4A68";
 }
 
-function cardInitials(card) {
+function cardMark(card) {
   const known = programById(card.programId);
-  if (known) return programInitials(known.iata);
-  const letters = String(card.program || card.airline || "").replace(/[^A-Za-zА-Яа-яЁё]/g, "");
-  return (letters.slice(0, 2) || "??").toUpperCase();
+  if (known) return renderAirlineMark(known.iata, known.color);
+  return renderAirlineMark("", cardColor(card));
 }
 
 function renderWallet(state) {
   const cards = Array.isArray(state.loyalty) ? state.loyalty : [];
-  let openId = state.loyaltyOpenId || "";
-  if (!openId && cards.length) openId = cards[cards.length - 1].id;
-  if (openId === "none") openId = "";
+  const openId = !state.loyaltyOpenId || state.loyaltyOpenId === "none" ? "" : state.loyaltyOpenId;
   const items = cards.map((card) => walletCard(state, card, card.id === openId)).join("");
   const empty = cards.length
     ? ""
-    : `<p class="ut-lead">Пока нет карт. Добавьте программу — номер останется только на этом устройстве.</p>`;
+    : `<p class="ut-lead">Пока нет карт. Добавьте карту миль авиакомпании — номер останется только на этом устройстве.</p>`;
   return `${headerBar("Кошелёк миль", true)}
     <p class="ut-wallet-hint">Одна карта на альянс: мили партнёров на неё. <button type="button" class="ut-inline-link" data-shell="route" data-path="/guide/airlines">Что такое альянс</button></p>
     <div data-slot="loyalty">${empty}<div class="ut-wstack">${items}</div></div>
-    <button type="button" class="ut-primary ut-save" data-shell="route" data-path="/loyalty/add">Добавить программу</button>
+    <button type="button" class="ut-primary ut-save" data-shell="route" data-path="/loyalty/add">Добавить карту миль авиакомпании</button>
     <p class="ut-lead">Доплаты на сайте авиакомпании могут требовать зарубежную карту — проверьте заранее.</p>`;
 }
 
 function walletCard(state, card, open) {
-  const zone = card.zone === "green" ? "green" : "yellow";
   const mask = maskCard(card.number);
   const full = bookingName(card.given, card.surname, state.settings && state.settings.nameOrder);
   const names = full
     ? `<div class="ut-book">
         <p class="ut-book-title">Имя для бронирования</p>
-        <p>Имя: ${esc(card.given || "")} <button type="button" class="ut-inline-link" data-shell="copy-name" data-id="${esc(card.id)}" data-part="given">Скопировать</button></p>
-        <p>Фамилия: ${esc(card.surname || "")} <button type="button" class="ut-inline-link" data-shell="copy-name" data-id="${esc(card.id)}" data-part="surname">Скопировать</button></p>
-        <p>Полностью: ${esc(full)} <button type="button" class="ut-inline-link" data-shell="name-order">Сменить порядок</button> <button type="button" class="ut-inline-link" data-shell="copy-name" data-id="${esc(card.id)}" data-part="full">Скопировать</button></p>
+        <p class="ut-copy-line"><span>Имя: ${esc(card.given || "")}</span>${copyIconButton(`data-shell="copy-name" data-id="${esc(card.id)}" data-part="given"`)}</p>
+        <p class="ut-copy-line"><span>Фамилия: ${esc(card.surname || "")}</span>${copyIconButton(`data-shell="copy-name" data-id="${esc(card.id)}" data-part="surname"`)}</p>
+        <p class="ut-copy-line"><span>Полностью: ${esc(full)}</span><span><button type="button" class="ut-wcard-action" data-shell="name-order">Сменить порядок</button> ${copyIconButton(`data-shell="copy-name" data-id="${esc(card.id)}" data-part="full"`)}</span></p>
       </div>`
     : "";
   const warn = cardLooksTypical(card.number)
@@ -1800,22 +1801,23 @@ function walletCard(state, card, open) {
   const note = card.note ? `<p class="ut-card-note">${esc(card.note)}</p>` : "";
   const body = open
     ? `<div class="ut-wcard-body">
-        <p class="ut-mask">${esc(mask)}</p>
+        <p class="ut-full-number"><span>${esc(card.number || "")}</span>${copyIconButton(`data-shell="copy-card" data-id="${esc(card.id)}"`)}</p>
         ${names}
         ${note}
         ${warn}
         <div class="ut-wactions">
-          <button type="button" class="ut-ghost" data-shell="copy-card" data-id="${esc(card.id)}">Скопировать номер</button>
+          <button type="button" class="ut-ghost" data-shell="loyalty-edit" data-id="${esc(card.id)}">Изменить</button>
           <button type="button" class="ut-flight-del" data-shell="loyalty-delete" data-id="${esc(card.id)}">Удалить</button>
         </div>
       </div>`
     : "";
   const peek = open ? "" : `<span class="ut-peek">${esc(mask)}</span>`;
   return `<article class="ut-wcard${open ? " is-open" : ""}" style="--ut-card:${cardColor(card)}">
-    <button type="button" class="ut-wcard-toggle" data-shell="loyalty-open" data-id="${esc(card.id)}">
-      <span class="ut-ini">${esc(cardInitials(card))}</span>
-      <span class="ut-wcard-copy"><b>${esc(card.title || programLabel(card.program) || "Программа")}</b><span class="ut-al">${esc(allianceLabel(card.allianceId))} <i class="ut-dot ut-dot-${zone}" title="${zone === "green" ? "официальный источник" : "неофициальный источник"}"></i></span></span>
+    <button type="button" class="ut-wcard-toggle" data-shell="loyalty-open" data-id="${esc(card.id)}" aria-expanded="${open ? "true" : "false"}">
+      ${cardMark(card)}
+      <span class="ut-wcard-copy"><b>${esc(card.title || programLabel(card.program) || "Программа")}</b><span class="ut-al">${esc(allianceLabel(card.allianceId))}</span></span>
       ${peek}
+      <span class="ut-wchev" aria-hidden="true">${open ? "⌃" : "⌄"}</span>
     </button>
     ${body}
   </article>`;

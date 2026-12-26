@@ -45,6 +45,33 @@ select,
   font-size: 16px;
 }
 
+input,
+textarea {
+  caret-color: var(--ut-ink, #111827);
+}
+
+input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  text-align: left;
+  font-size: 16px;
+}
+
+input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
+  min-width: 0;
+}
+
+input[type="date"]::-webkit-datetime-edit {
+  padding: 0;
+  min-width: 0;
+}
+
 body.ut-shell {
   background: linear-gradient(165deg, #eef2ff 0%, #f5f0fa 48%, #f7f4ef 100%);
   color: var(--ut-ink);
@@ -677,8 +704,60 @@ button.ut-tile {
   background: rgba(255, 255, 255, 0.8);
   padding: 10px 12px;
   font: inherit;
-  font-size: 13px;
+  font-size: 16px;
   color: var(--ut-ink);
+}
+.ut-form input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  text-align: left;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid #e0e5ef;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.8);
+  font: inherit;
+  font-size: 16px;
+  color: var(--ut-ink);
+}
+.ut-copy-wrap {
+  position: relative;
+  display: block;
+  margin-top: 5px;
+}
+.ut-copy-wrap input {
+  margin-top: 0;
+  padding-right: 40px;
+}
+.ut-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ut-muted);
+  cursor: pointer;
+  flex: none;
+}
+.ut-copy-wrap .ut-copy-btn {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+}
+.ut-copy-btn svg { display: block; }
+.ut-copy-btn.is-copied {
+  color: #1e7a45;
+  background: rgba(30, 122, 69, 0.12);
 }
 .ut-privacy { margin: 6px 16px; padding: 12px 14px; border-radius: 16px; }
 .ut-privacy-btn {
@@ -1349,7 +1428,7 @@ body.ut-shell:has(.ut-app[data-shell-screen="support-new"]) {
   background: rgba(255, 255, 255, 0.9);
   padding: 10px 12px;
   font: inherit;
-  font-size: 13px;
+  font-size: 16px;
   color: var(--ut-ink);
 }
 .ut-form input.is-bad,
@@ -1416,13 +1495,62 @@ body.ut-shell:has(.ut-app[data-shell-screen="support-new"]) {
   padding: 2px 6px;
 }
 .ut-peek { margin-left: auto; letter-spacing: 0.06em; font-weight: 650; font-size: 14px; flex: none; }
+.ut-wchev {
+  flex: none;
+  margin-left: 6px;
+  font-size: 16px;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.92);
+}
 .ut-wcard-body { padding: 0 16px 16px; }
 .ut-mask { margin: 0 0 8px; font-size: 22px; letter-spacing: 0.08em; font-weight: 650; }
+.ut-full-number {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 22px;
+  letter-spacing: 0.04em;
+  font-weight: 650;
+  color: #fff;
+}
 .ut-book { margin-top: 8px; padding: 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.1); }
 .ut-book p, .ut-card-note { margin: 4px 0 0; font-size: 12px; line-height: 1.35; }
 .ut-book-title { margin: 0 0 4px; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: rgba(255, 255, 255, 0.72); }
-.ut-wcard .ut-inline-link { color: #fff; text-decoration: underline; }
+.ut-copy-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ut-wcard .ut-inline-link,
+.ut-wcard .ut-copy-btn,
+.ut-wcard .ut-wcard-action {
+  color: rgba(255, 255, 255, 0.92);
+  text-decoration: none;
+}
+.ut-wcard .ut-inline-link,
+.ut-wcard .ut-wcard-action {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 0;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 12px;
+  font-weight: 700;
+}
+.ut-wcard .ut-copy-btn {
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.16);
+}
+.ut-wcard .ut-copy-btn.is-copied {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.28);
+}
 .ut-wcard .ut-flight-del { color: #ffd7d7; }
+.ut-wcard .ut-air-mark { width: 38px; height: 38px; }
+.ut-wcard .ut-air-mark svg { width: 22px; height: 22px; }
 .ut-ghost, .ut-wcard .ut-ghost {
   border: 1px solid rgba(255, 255, 255, 0.28);
   background: rgba(255, 255, 255, 0.18);
@@ -2333,6 +2461,12 @@ button.ut-ref-open { width: 100%; border: 0; background: transparent; color: inh
   color: #fff;
 }
 
+:root[data-ut-theme="dark"] .ut-wcard .ut-inline-link,
+:root[data-ut-theme="dark"] .ut-wcard .ut-copy-btn,
+:root[data-ut-theme="dark"] .ut-wcard .ut-wcard-action {
+  color: rgba(255, 255, 255, 0.92);
+}
+
 :root[data-ut-theme="dark"] .ut-linkish,
 :root[data-ut-theme="dark"] .ut-inline-link,
 :root[data-ut-theme="dark"] .ut-linkish-text,
@@ -2602,6 +2736,12 @@ button.ut-ref-open { width: 100%; border: 0; background: transparent; color: inh
 :root[data-ut-theme="new_year"] .ut-partner {
   background: var(--ut-ny-burgundy);
   color: #fff;
+}
+
+:root[data-ut-theme="new_year"] .ut-wcard .ut-inline-link,
+:root[data-ut-theme="new_year"] .ut-wcard .ut-copy-btn,
+:root[data-ut-theme="new_year"] .ut-wcard .ut-wcard-action {
+  color: rgba(255, 255, 255, 0.92);
 }
 
 :root[data-ut-theme="new_year"] .ut-linkish,

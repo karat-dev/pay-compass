@@ -226,8 +226,8 @@ export function maskCard(number) {
 }
 
 export function cardLooksTypical(number) {
-  const raw = String(number || "").replace(/\s+/g, "");
-  return /^[0-9]{8,16}$/.test(raw);
+  const raw = String(number || "").replace(/[\s-]+/g, "");
+  return /^[A-Za-z]{0,3}\d{6,16}$/.test(raw);
 }
 
 export function cardsWord(count) {
