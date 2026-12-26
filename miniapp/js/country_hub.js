@@ -226,6 +226,20 @@ export function hubTiles(slug, asOf) {
   });
 }
 
+/** Airlines is a catalog page, not a country-fact section. Other tiles need visible facts. */
+export function hubTileReady(slug, tileId) {
+  if (tileId === "airlines") return true;
+  return visibleSectionFacts(slug, tileId).length > 0;
+}
+
+export function hubServiceTiles(slug, asOf) {
+  const tiles = hubTiles(slug, asOf);
+  return {
+    ready: tiles.filter((tile) => hubTileReady(slug, tile.id)),
+    soon: tiles.filter((tile) => !hubTileReady(slug, tile.id)),
+  };
+}
+
 /** «Восточная Азия · часть разделов не сверена», or just one of the parts when the other is missing. */
 export function hubIntro(regionTitle, tiles) {
   const region = String(regionTitle || "").trim();

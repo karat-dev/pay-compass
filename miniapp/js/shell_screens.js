@@ -58,6 +58,7 @@ import {
   countryCover,
   countryHasFacts,
   hubIntro,
+  hubServiceTiles,
   hubTiles,
   sectionKey,
   sectionStamp,
@@ -380,12 +381,19 @@ function searchField(placeholder, value) {
   </label>`;
 }
 
-function legend() {
-  return `<div class="ut-legend">
-    <i class="ut-dot ut-dot-green" aria-hidden="true"></i><span>официальный источник</span>
-    <i class="ut-dot ut-dot-yellow" aria-hidden="true"></i><span>неофициальный / наш замер / опыт путешественников</span>
-    <i class="ut-dot ut-dot-red" aria-hidden="true"></i><span>риск</span>
-  </div>`;
+function legendInfo() {
+  return `<p class="ut-legend-foot">
+    <button type="button" class="ut-legend-i" data-shell="legend-open" aria-label="Что значат цветные точки">i</button>
+  </p>`;
+}
+
+function memoActions(slug) {
+  const slugAttr = slug ? ` data-slug="${esc(slug)}"` : "";
+  const tune = slug
+    ? `<button type="button" class="ut-quiet ut-memo-tune" data-shell="save-open" data-section="hub">Настроить разделы</button>`
+    : `<button type="button" class="ut-quiet ut-memo-tune" data-shell="save-trip">Настроить разделы</button>`;
+  return `<button type="button" class="ut-primary ut-save" data-shell="memo-quick"${slugAttr}>Скачать PDF-памятку</button>
+    ${tune}`;
 }
 
 function row(title, detail, path, detailClass) {
@@ -612,8 +620,7 @@ function renderTrip(state) {
     ${renderFlightList(flights)}
     ${renderTicketAddons(trip, { withBaggage: state.addonBaggage === "with" })}
     ${renderAttention(trip, { separate: separateTickets(trip) })}
-    <button type="button" class="ut-primary ut-save" data-shell="save-trip">Сохранить поездку</button>
-    <p class="ut-caption">Выберите разделы и поездку</p>
+    ${memoActions("")}
     <section class="ut-svc-group">
       <h2 class="ut-svc-title">Инструменты поездки</h2>
       <div class="ut-svc-grid" data-slot="trip-steps">${cards}</div>
@@ -910,8 +917,8 @@ function renderGuide(state) {
     : "";
   return `${headerBar("Справочник", false)}
     ${searchField("Страна, город или тема", query)}
-    ${legend()}
-    <div data-slot="guide">${airlines}${hitsHtml}${regions}${empty}</div>`;
+    <div data-slot="guide">${airlines}${hitsHtml}${regions}${empty}</div>
+    ${legendInfo()}`;
 }
 
 function guideRegionTitle(slug) {
@@ -965,11 +972,15 @@ function renderCountry(state) {
       </section>`;
   }
   const tiles = hubTiles(slug, state.today);
+  const services = hubServiceTiles(slug, state.today);
   const cover = countryCover(slug);
   const intro = hubIntro(guideRegionTitle(slug), tiles);
   const coverHtml = cover ? `<p class="ut-cover">${esc(cover)}</p>` : "";
   const introHtml = intro ? `<p class="ut-lead">${esc(intro)}</p>` : "";
-  const grid = tiles.map(hubTileHtml).join("");
+  const grid = services.ready.map(hubTileHtml).join("");
+  const soon = services.soon.length
+    ? `<p class="ut-soon">Скоро добавим: ${esc(services.soon.map((tile) => tile.title).join(", "))}</p>`
+    : "";
   return `${headerBar(title, true)}
     <section data-slot="country" data-slug="${esc(slug)}">
       ${coverHtml}
@@ -979,13 +990,13 @@ function renderCountry(state) {
         <p class="ut-sub">Сопоставьте сохранённые способы с выбранной страной.</p>
         <button type="button" class="ut-primary ut-inline-btn" data-shell="route" data-path="${esc(`/guide/${slug}/pay`)}">Сверить с моими способами</button>
       </section>
-      ${legend()}
       <section class="ut-svc-group">
         <h2 class="ut-svc-title">Сервисы</h2>
         <div class="ut-svc-list ut-hub-tiles" data-slot="country-tiles">${grid}</div>
       </section>
-      <button type="button" class="ut-primary ut-save" data-shell="save-open" data-section="hub">🔖 Сохранить страну</button>
-      <p class="ut-caption">Выберите разделы и поездку</p>
+      ${soon}
+      ${memoActions(slug)}
+      ${legendInfo()}
     </section>`;
 }
 
@@ -1915,10 +1926,10 @@ function renderLoyaltyRef(state) {
       <summary><span>Что такое альянс</span><span class="ut-twist" aria-hidden="true"></span></summary>
       <p class="ut-lead">Альянс — договорённость авиакомпаний о совместных полётах и милях. Правила начисления — на сайте программы.</p>
     </details>
-    ${legend()}
     <p class="ut-lead">Откройте авиакомпанию: бонусы, стоповеры и программа лояльности на одной странице.</p>
     <p class="ut-date">Программа и альянс показаны только вместе со ссылкой и датой сверки. Иначе — мало данных.</p>
-    <div data-slot="loyalty-ref">${body}</div>`;
+    <div data-slot="loyalty-ref">${body}</div>
+    ${legendInfo()}`;
 }
 
 function renderAirline(state) {
@@ -2022,6 +2033,16 @@ function renderSheet(state) {
         <h2 id="ut-sheet-title">Тема оформления</h2>
         <p>Выберите оформление экрана. Тема сохраняется на этом устройстве.</p>
         <div class="ut-chips ut-theme-chips">${themeChoiceButtons(current)}</div>
+        <div class="ut-sheet-btns"><button type="button" class="ut-sheet-ok" data-shell="sheet-close">Закрыть</button></div>
+      </div>`;
+  }
+  if (state.sheet === "legend") {
+    return `<div class="ut-dim" data-shell="sheet-close"></div>
+      <div class="ut-sheet" role="dialog" aria-labelledby="ut-sheet-title">
+        <h2 id="ut-sheet-title">Цветные точки</h2>
+        <p><i class="ut-dot ut-dot-green" aria-hidden="true"></i> официальный источник</p>
+        <p><i class="ut-dot ut-dot-yellow" aria-hidden="true"></i> неофициальный / наш замер / опыт путешественников</p>
+        <p><i class="ut-dot ut-dot-red" aria-hidden="true"></i> риск</p>
         <div class="ut-sheet-btns"><button type="button" class="ut-sheet-ok" data-shell="sheet-close">Закрыть</button></div>
       </div>`;
   }

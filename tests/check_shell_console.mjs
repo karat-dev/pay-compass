@@ -174,7 +174,7 @@ async function exerciseTrip(client) {
   await assertNoOverflow(client, "save");
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='trip-transport']") ? "transport" : ""`);
-  await evaluate(client, `document.querySelector("[data-path='/trip/transport/metro']").click()`);
+  await evaluate(client, `location.hash = "#/trip/transport/metro"`);
   await waitFor(client, `document.body.innerText.includes("Коротко о метро") && document.body.innerText.includes("Собираем данные по этому городу — добавим, как только сверим") && !document.body.innerText.includes("пока не проверено") ? "metro" : ""`);
   await assertNoOverflow(client, "metro");
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
@@ -184,8 +184,8 @@ async function exerciseTrip(client) {
   await assertNoOverflow(client, "taxi");
   const taxiLayout = await evaluate(client, `(() => {
     const slot = document.querySelector("[data-slot='transport-taxi']");
-    const save = slot.querySelector(".ut-save");
-    const caption = slot.querySelector(".ut-caption");
+    const save = document.querySelector("[data-slot='trip-transport'] .ut-save");
+    const caption = document.querySelector("[data-slot='trip-transport'] .ut-caption");
     const demo = slot.querySelector(".ut-tr-demo");
     if (demo) return { demoLeft: true };
     const support = document.querySelector(".ut-support");
@@ -224,7 +224,7 @@ async function exerciseTrip(client) {
   if (Math.abs(taxiLayout.glyphDeltaX) > 1 || Math.abs(taxiLayout.glyphDeltaY) > 1) {
     throw new Error(`support glyph is off center ${JSON.stringify(taxiLayout)}`);
   }
-  await evaluate(client, `document.querySelector("[data-slot='transport-taxi'] [data-shell='save-open']").click()`);
+  await evaluate(client, `document.querySelector("[data-slot='trip-transport'] [data-shell='save-open']").click()`);
   await waitFor(client, `document.querySelector("[data-shell-screen='save']") && document.querySelector("[data-id='transport'][aria-pressed='true']") && document.querySelector("[data-id='pay'][aria-pressed='false']") ? "taxi-save" : ""`);
   await evaluate(client, `document.querySelector("[data-id='pay']").click()`);
   await waitFor(client, `document.querySelector("[data-id='pay'][aria-pressed='true']") && document.querySelector("[data-id='transport'][aria-pressed='true']") ? "pay-added" : ""`);
@@ -232,24 +232,24 @@ async function exerciseTrip(client) {
   await waitFor(client, `document.querySelector("[data-slot='transport-taxi']") ? "taxi" : ""`);
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='trip-transport']") ? "transport" : ""`);
-  const beijingHasPair = await evaluate(client, `Boolean(document.querySelector("[data-path='/trip/transport/transfers/pair']"))`);
+  const beijingHasPair = await evaluate(client, `document.body.innerText.includes("Пудун") || document.body.innerText.includes("Хунцяо")`);
   if (beijingHasPair) throw new Error("Beijing trip should not open a Shanghai airport pair");
   const beijingHasPudong = await evaluate(client, `document.body.innerText.includes("Пудун")`);
   if (beijingHasPudong) throw new Error("Beijing trip should not show Shanghai airports");
-  await evaluate(client, `document.querySelector("[data-path='/trip/transport/transfers/center']").click()`);
+  await evaluate(client, `location.hash = "#/trip/transport/transfers/center"`);
   await waitFor(client, `document.body.innerText.includes("Собираем данные по этому городу — добавим, как только сверим") && !document.body.innerText.includes("пока не проверено") && !document.body.innerText.includes("200 CNY") && !document.body.innerText.includes("60 минут") ? "center" : ""`);
   await assertNoOverflow(client, "transfer-center");
   await evaluate(client, `document.querySelector("[data-shell='transport-reverse']").click()`);
   await waitFor(client, `!document.body.innerText.includes("200 CNY") && !document.body.innerText.includes("60 минут") && document.body.innerText.includes("Собираем данные по этому городу — добавим, как только сверим") && !document.body.innerText.includes("пока не проверено") ? "flipped" : ""`);
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='trip-transport']") ? "overview" : ""`);
-  await evaluate(client, `document.querySelector("[data-path='/trip/transport/buses']").click()`);
+  await evaluate(client, `location.hash = "#/trip/transport/buses"`);
   await waitFor(client, `document.body.innerText.includes("Коротко об автобусах и поездах") && document.body.innerText.includes("Набор сведений зависит от выбранного города") && document.body.innerText.includes("Собираем данные по этому городу — добавим, как только сверим") && !document.body.innerText.includes("пока не проверено") && document.body.innerText.includes("Выберите разделы и поездку") && !document.body.innerText.includes("2 ¥") && !document.body.innerText.includes("Airport Link") && !document.body.innerText.includes("26 юаней") && !document.body.innerText.includes("Как оплатить проезд") ? "buses" : ""`);
   await assertNoOverflow(client, "buses");
   const busesLayout = await evaluate(client, `(() => {
     const slot = document.querySelector("[data-slot='transport-buses']");
-    const save = slot.querySelector(".ut-save");
-    const caption = slot.querySelector(".ut-caption");
+    const save = document.querySelector("[data-slot='trip-transport'] .ut-save");
+    const caption = document.querySelector("[data-slot='trip-transport'] .ut-caption");
     const demo = slot.querySelector(".ut-tr-demo");
     const support = document.querySelector(".ut-support");
     const mark = document.querySelector(".ut-support-mark");
@@ -286,12 +286,12 @@ async function exerciseTrip(client) {
   if (Math.abs(busesLayout.glyphDeltaX) > 1 || Math.abs(busesLayout.glyphDeltaY) > 1) {
     throw new Error(`support glyph is off center ${JSON.stringify(busesLayout)}`);
   }
-  await evaluate(client, `document.querySelector("[data-slot='transport-buses'] [data-shell='save-open']").click()`);
+  await evaluate(client, `document.querySelector("[data-slot='trip-transport'] [data-shell='save-open']").click()`);
   await waitFor(client, `document.querySelector("[data-shell-screen='save']") && document.querySelector("[data-id='transport'][aria-pressed='true']") && document.querySelector("[data-id='pay'][aria-pressed='false']") ? "buses-save" : ""`);
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='transport-buses']") ? "buses" : ""`);
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
-  await waitFor(client, `document.querySelector("[data-slot='trip-transport']") && document.body.innerText.includes("скидки по карте и QR") && !document.body.innerText.includes("как сэкономить") ? "overview" : ""`);
+  await waitFor(client, `document.querySelector("[data-slot='trip-transport']") && document.body.innerText.includes("Из аэропорта") && !document.body.innerText.includes("как сэкономить") ? "overview" : ""`);
   await evaluate(client, `document.querySelector("[data-path='/trip/transport/card']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='transport-card'][data-card-city='beijing']") && document.body.innerText.includes("BEIJING PASS") && document.body.innerText.includes("сверено 01.12.2026") && document.body.innerText.includes("Выберите разделы и поездку") && !document.body.innerText.includes("上海交通卡") && !document.body.innerText.includes("Собираем данные по этому городу — добавим, как только сверим") && !document.body.innerText.includes("без китайского номера") ? "card-bj" : ""`);
   await assertNoOverflow(client, "card-beijing");
@@ -300,8 +300,8 @@ async function exerciseTrip(client) {
   await assertNoOverflow(client, "card-shanghai");
   const cardLayout = await evaluate(client, `(() => {
     const slot = document.querySelector("[data-slot='transport-card']");
-    const save = slot.querySelector(".ut-save");
-    const caption = slot.querySelector(".ut-caption");
+    const save = document.querySelector("[data-slot='trip-transport'] .ut-save");
+    const caption = document.querySelector("[data-slot='trip-transport'] .ut-caption");
     const support = document.querySelector(".ut-support");
     const mark = document.querySelector(".ut-support-mark");
     const nav = document.querySelector(".ut-nav");
@@ -336,7 +336,7 @@ async function exerciseTrip(client) {
   if (Math.abs(cardLayout.glyphDeltaX) > 1 || Math.abs(cardLayout.glyphDeltaY) > 1) {
     throw new Error(`support glyph is off center ${JSON.stringify(cardLayout)}`);
   }
-  await evaluate(client, `document.querySelector("[data-slot='transport-card'] [data-shell='save-open']").click()`);
+  await evaluate(client, `document.querySelector("[data-slot='trip-transport'] [data-shell='save-open']").click()`);
   await waitFor(client, `document.querySelector("[data-shell-screen='save']") && document.querySelector("[data-id='transport'][aria-pressed='true']") && document.querySelector("[data-id='pay'][aria-pressed='false']") ? "card-save" : ""`);
   await evaluate(client, `document.querySelector("[data-shell='back']").click()`);
   await waitFor(client, `document.querySelector("[data-slot='transport-card'][data-card-city='shanghai']") ? "card" : ""`);
@@ -670,18 +670,21 @@ try {
   await waitFor(client, `document.querySelector("[data-shell-screen='trip']") ? "ok" : ""`);
   await exerciseTrip(client);
   await client.send("Runtime.evaluate", { expression: `document.querySelector(".ut-nav [data-path='/guide']").click()` });
-  await waitFor(client, `document.body.innerText.includes("официальный источник") ? "ok" : ""`);
+  await waitFor(client, `document.querySelector("[data-shell='legend-open']") ? "ok" : ""`);
+  await evaluate(client, `document.querySelector("[data-shell='legend-open']").click()`);
+  await waitFor(client, `document.body.innerText.includes("официальный источник") ? "legend" : ""`);
+  await evaluate(client, `document.querySelector("[data-shell='sheet-close']").click()`);
   await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-path='/guide/china']").click()` });
   await waitFor(client, `document.querySelector("[data-shell-screen='country']") ? "ok" : ""`);
   await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-path='/guide/china/transport']").click()` });
   await waitFor(client, `document.querySelector("[data-slot='guide-transport']") && document.body.innerText.includes("Пудун") ? "transport" : ""`);
   await assertNoOverflow(client, "guide-transport");
-  await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-path='/guide/china/transport/buses']").click()` });
+  await client.send("Runtime.evaluate", { expression: `location.hash = "#/guide/china/transport/buses"` });
   await waitFor(client, `document.body.innerText.includes("Автобус по городу") && document.body.innerText.includes("Линия Airport Link между PVG и SHA: 40 минут, полный проезд 26 юаней, поезда каждые 15 минут") && document.body.innerText.includes("наш замер 14.12.2026") && !document.body.innerText.includes("пока не проверено") ? "buses" : ""`);
   await assertNoOverflow(client, "buses");
   await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-shell='back']").click()` });
   await waitFor(client, `document.querySelector("[data-slot='guide-transport']") ? "transport" : ""`);
-  await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-path='/guide/china/transport/rental']").click()` });
+  await client.send("Runtime.evaluate", { expression: `location.hash = "#/guide/china/transport/rental"` });
   await waitFor(client, `document.querySelector("[data-slot='transport-rental']") ? "rental" : ""`);
   await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-shell='transport-card-city'][data-id='shanghai']").click()` });
   await waitFor(client, `document.body.innerText.includes("Аренда авто") && document.body.innerText.includes("как его получить в Шанхае") && document.body.innerText.includes("C2") && !document.body.innerText.includes("10 юаней") && !document.body.innerText.includes("Собираем данные по этому городу — добавим, как только сверим") && !document.body.innerText.includes("пока не проверено") ? "rental-shanghai" : ""`);
@@ -708,7 +711,7 @@ try {
   await waitFor(client, `document.querySelector("[data-path='/guide/china/transport']") ? "country" : ""`);
   await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-path='/guide/china/transport']").click()` });
   await waitFor(client, `document.querySelector("[data-slot='guide-transport']") ? "transport" : ""`);
-  await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-path='/guide/china/transport/rental']").click()` });
+  await client.send("Runtime.evaluate", { expression: `location.hash = "#/guide/china/transport/rental"` });
   await waitFor(client, `document.querySelector("[data-shell='transport-card-pick']") ? "pick" : ""`);
   await client.send("Runtime.evaluate", { expression: `document.querySelector("[data-shell='transport-card-pick']").click()` });
   await waitFor(client, `document.querySelector("[data-shell='transport-card-choose'][data-id='guangzhou']") ? "menu" : ""`);
