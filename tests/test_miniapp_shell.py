@@ -15,11 +15,11 @@ JS = ROOT / "miniapp" / "js"
 
 def test_shell_assets_and_tokens_are_wired():
     html = (ROOT / "miniapp" / "index.html").read_text(encoding="utf-8")
-    assert 'href="./shell.css?v=20261226f"' in html
-    assert 'href="./styles.css?v=20261226f"' in html
-    assert 'src="./js/main.js?v=20261226f"' in html
+    assert 'href="./shell.css?v=20261226g"' in html
+    assert 'href="./styles.css?v=20261226g"' in html
+    assert 'src="./js/main.js?v=20261226g"' in html
     sdk = html.find("https://telegram.org/js/telegram-web-app.js")
-    module = html.find('src="./js/main.js?v=20261226f"')
+    module = html.find('src="./js/main.js?v=20261226g"')
     assert 0 <= sdk < module
     for ref in ("shell.css", "styles.css", "js/main.js", "js/shell.js", "js/shell_screens.js", "js/shell_router.js", "js/personal_store.js"):
         assert (ROOT / "miniapp" / ref).is_file(), ref
@@ -50,8 +50,14 @@ def test_shell_assets_and_tokens_are_wired():
     assert "applyThemeChrome" in shell
     assert "requestFullscreen" in shell
     assert "scrollSupportToLatest" in shell
+    assert "visualViewport" in shell
+    assert "syncSupportViewport" in shell
     assert "официальный источник" in css
     assert "safe-area-inset-bottom" in css
+    assert "--tg-viewport-stable-height, 100dvh" in css
+    assert "--ut-safe-bottom" in css
+    assert "overflow-y: auto" in css
+    assert "min-height: calc(100dvh - 72px)" not in css
     assert "ut-memo-feedback-text" in css
     screens = (JS / "shell_screens.js").read_text(encoding="utf-8")
     assert "Отзыв о памятке" in screens

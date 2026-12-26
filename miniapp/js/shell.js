@@ -212,6 +212,30 @@ function prepareTelegram() {
   } catch { /* older Telegram clients skip fullscreen */ }
 }
 
+function isSupportChatRoute(route) {
+  return Boolean(route && (route.name === "support-thread" || route.name === "support-new"));
+}
+
+function supportChatViewport() {
+  const vv = window.visualViewport;
+  const tg = telegram();
+  const inner = Number(window.innerHeight) || 0;
+  const visual = vv ? Number(vv.height) : NaN;
+  const tgHeight = tg && tg.initData ? Number(tg.viewportHeight) : NaN;
+  const candidates = [inner, visual, tgHeight].filter((value) => Number.isFinite(value) && value > 0);
+  const height = candidates.length ? Math.min(...candidates) : inner;
+  const offset = vv && Number.isFinite(vv.offsetTop) ? Math.max(0, vv.offsetTop) : 0;
+  return { height: Math.round(height), offset: Math.round(offset) };
+}
+
+function syncSupportViewport() {
+  const view = supportChatViewport();
+  const rootEl = document.documentElement;
+  if (!rootEl || !view.height) return;
+  rootEl.style.setProperty("--ut-chat-height", `${view.height}px`);
+  rootEl.style.setProperty("--ut-chat-offset", `${view.offset}px`);
+}
+
 function applyPersonalRows(state, rows) {
   if (!rows) return false;
   let changed = false;
@@ -247,6 +271,7 @@ function applyPersonalRows(state, rows) {
 
 export async function startShell(root) {
   prepareTelegram();
+  syncSupportViewport();
   const outside = outsideTelegram();
   const demoPreview = outside && demoPreviewAllowed();
   captureSubId();
@@ -368,10 +393,11 @@ export async function startShell(root) {
       state.sheet = "memo-feedback";
     }
     applyThemeChrome(state.settings.theme);
+    if (isSupportChatRoute(state.route)) syncSupportViewport();
     root.innerHTML = renderShell(state);
     applyCachedSupportMedia();
     syncBack();
-    if (state.route.name === "support-thread" || state.route.name === "support-new") scrollSupportToLatest();
+    if (isSupportChatRoute(state.route)) scrollSupportToLatest();
     else if (scroll) window.scrollTo(0, 0);
     if (state.focusSearch) {
       const field = root.querySelector("[data-shell-field='search']");
@@ -508,6 +534,12 @@ export async function startShell(root) {
     const field = event.target;
     if (!field || field.tagName !== "TEXTAREA") return;
     try {
+      if (isSupportChatRoute(state.route)) {
+        syncSupportViewport();
+        field.scrollIntoView({ block: "nearest" });
+        scrollSupportToLatest();
+        return;
+      }
       field.scrollIntoView({ block: "nearest" });
     } catch {
       /* older webviews skip scrolling */
@@ -668,6 +700,7 @@ export async function startShell(root) {
     });
   });
 
+  bindSupportViewport();
   window.addEventListener("hashchange", () => {
     noteNavHash(navHistory, location.hash);
     state.query = "";
@@ -1072,12 +1105,30 @@ export async function startShell(root) {
 
   function scrollSupportToLatest() {
     const feed = root.querySelector("[data-support-feed]") || root.querySelector(".ut-support-feed");
-    const last = feed && feed.lastElementChild;
+    if (!feed) return;
     try {
-      if (last && last.scrollIntoView) last.scrollIntoView({ block: "end" });
-      else window.scrollTo(0, document.body ? document.body.scrollHeight : 0);
+      feed.scrollTop = feed.scrollHeight;
     } catch {
       /* older webviews skip scrolling */
+    }
+  }
+
+  function bindSupportViewport() {
+    const sync = () => {
+      syncSupportViewport();
+      if (isSupportChatRoute(state.route)) scrollSupportToLatest();
+    };
+    syncSupportViewport();
+    window.addEventListener("resize", sync);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", sync);
+      window.visualViewport.addEventListener("scroll", sync);
+    }
+    const tg = telegram();
+    if (tg && typeof tg.onEvent === "function") {
+      try { tg.onEvent("viewportChanged", sync); } catch { /* older clients skip viewport events */ }
+      try { tg.onEvent("safeAreaChanged", sync); } catch { /* older clients skip safe-area events */ }
+      try { tg.onEvent("contentSafeAreaChanged", sync); } catch { /* older clients skip content safe-area events */ }
     }
   }
 
