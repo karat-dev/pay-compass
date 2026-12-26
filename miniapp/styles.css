@@ -540,6 +540,42 @@ textarea { width: 100%; min-height: 110px; resize: vertical; }
 .note { margin-top: 12px; }
 .note ul, .screen ul { margin: 8px 0 0; padding-left: 18px; }
 .instruction-card { margin-bottom: 12px; flex-direction: column; }
+.ut-timeline { list-style: none; margin: 12px 0; padding: 0; }
+.ut-timeline-step {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 10px;
+  position: relative;
+  padding-bottom: 14px;
+}
+.ut-timeline-step:last-child { padding-bottom: 0; }
+.ut-timeline-step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 13px;
+  top: 28px;
+  bottom: 0;
+  width: 2px;
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.ut-timeline-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 800;
+  position: relative;
+  z-index: 1;
+}
+.ut-timeline-copy b { display: block; font-size: 14px; line-height: 1.35; }
+.ut-timeline-note { margin: 4px 0 0; font-size: 12px; line-height: 1.4; color: var(--hint); }
+.ut-timeline-step.is-current .ut-timeline-copy b { color: var(--accent); }
+.ut-timeline-step.is-done .ut-timeline-mark { background: var(--green); color: #fff; }
 
 .nav {
   position: fixed;

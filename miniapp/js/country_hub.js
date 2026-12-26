@@ -22,6 +22,17 @@ const CHINA_TILE_TEXT = {
   airlines: "Кто летает, где копить мили",
 };
 
+/** One-line captions for hub rows. Country facts stay in the section screens. */
+const HUB_SUBTITLES = {
+  entry: "Условия въезда и документы",
+  pay: "Карты, приложения и наличные",
+  link: "eSIM, SIM и роуминг",
+  insurance: "Полис на даты поездки",
+  transport: "Аэропорт, метро и такси",
+  taxfree: "Возврат налога с покупок",
+  airlines: "Кто летает и где копить мили",
+};
+
 const MEASURED_KINDS = new Set([
   "user_screenshot",
   "owner",
@@ -203,7 +214,9 @@ export function sectionStamp(facts, asOf) {
 export function hubTiles(slug, asOf) {
   return HUB_TILES.map((tile) => {
     const stamp = sectionStamp(visibleSectionFacts(slug, tile.id), asOf);
-    const description = slug === "china" ? (CHINA_TILE_TEXT[tile.id] || "") : "";
+    const description = slug === "china"
+      ? (CHINA_TILE_TEXT[tile.id] || "")
+      : (HUB_SUBTITLES[tile.id] || "");
     return {
       ...tile,
       ...stamp,

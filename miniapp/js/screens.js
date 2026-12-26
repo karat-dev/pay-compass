@@ -26,6 +26,7 @@ import {
   zoneName,
   zoneReason,
 } from "./ui.js";
+import { renderTimeline } from "./timeline.js";
 
 const ORDER_HINT = "Сначала подтверждённые, внутри группы — более свежая проверка выше. Бейдж сообщества внутри той же зоны выше.";
 
@@ -668,11 +669,18 @@ function instructionScreen(state, screen) {
     footerBits.push(`<p class="eyebrow">На что смотреть</p><ul>${instruction.risks.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>`);
   }
   const width = Math.round(((index + 1) / steps.length) * 100);
+  const timeline = renderTimeline(steps.map((item, stepIndex) => ({
+    title: item.stage || item.text || `Шаг ${stepIndex + 1}`,
+    note: item.stage && item.text ? item.text : "",
+    current: stepIndex === index,
+    done: Boolean(state.progress[item.id] && state.progress[item.id].completed),
+  })));
   return `<section class="screen instruction">
     <p class="eyebrow">${esc(instruction.app || instruction.provider || "Инструкция")}</p>
     <div class="progress" aria-hidden="true"><span style="width:${width}%"></span></div>
     <p class="step-count">шаг ${index + 1} из ${steps.length}</p>
     <p class="hint">сделано ${done} из ${steps.length}</p>
+    ${timeline}
     ${step.stage ? `<p class="stage">${esc(step.stage)}</p>` : ""}
     ${intro}
     ${prereq}

@@ -224,8 +224,20 @@ assert.match(missing, /Такой авиакомпании в справочни
 const directory = renderShell(shellState({ route: parseShellRoute("#/guide/airlines"), query: "Turkish" }));
 assert.match(directory, /data-path="\/guide\/airlines\/turkish-airlines"/);
 assert.match(directory, /Miles&amp;Smiles/);
+assert.match(directory, /data-airline-logo="TK"/);
+assert.equal(directory.includes("ut-ytag"), false);
+assert.equal(directory.includes("28.10.2026"), false);
+const list = renderShell(shellState({ route: parseShellRoute("#/guide/airlines") }));
+assert.match(list, /data-airline-logo="TK"/);
+assert.match(list, /data-airline-logo="CA"/);
+assert.match(list, /data-airline-logo="TG"/);
+assert.match(list, /ut-air-mark/);
+assert.equal(list.includes("ut-ytag"), false);
+assert.equal(list.includes("28.10.2026"), false);
+assert.match(list, /ut-ref-item/);
 const ajet = renderShell(shellState({ route: parseShellRoute("#/guide/airlines"), query: "AJet" }));
 assert.equal(ajet.includes("не сверено"), false);
+assert.match(ajet, /data-airline-logo="VF"/);
 
 const trip = renderShell(shellState({
   route: parseShellRoute("#/trip"),

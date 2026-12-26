@@ -9,6 +9,7 @@ import {
   samplesLabel,
 } from "./transport_catalog.js";
 import { esc } from "./ui.js";
+import { renderTimeline } from "./timeline.js";
 
 const PLACE_GUIDES = {
   china: {
@@ -380,6 +381,15 @@ function factStamp(state, fact) {
   return `<span class="ut-popwrap">${pop}<button type="button" class="ut-factdot" data-shell="fact-pop" data-id="${esc(fact.id)}" aria-expanded="${open ? "true" : "false"}"><i class="ut-dot ut-dot-${zone}"></i>${caption}</button></span>`;
 }
 
+function transferSteps(facts, state) {
+  const rows = (facts || []).filter((fact) => shouldShowFact(fact, state && state.today) && String(fact.text || "").trim());
+  if (rows.length < 2) return rows.map((fact) => factLine(state, fact)).join("");
+  return renderTimeline(rows.map((fact) => ({
+    title: fact.text,
+    extra: factStamp(state, fact),
+  })));
+}
+
 function factLine(state, fact, text) {
   if (!shouldShowFact(fact, state.today)) return "";
   const body = text == null ? fact.text : text;
@@ -553,7 +563,9 @@ function taxiFoldBody(state, facts, block) {
     return `${priced}${notes}`;
   }
   if (block === "source") return rideLines(state, facts);
-  return facts.filter((fact) => fact.block === block).map((fact) => factLine(state, fact)).join("");
+  const rows = facts.filter((fact) => fact.block === block);
+  if (block === "order" && rows.length >= 2) return transferSteps(rows, state);
+  return rows.map((fact) => factLine(state, fact)).join("");
 }
 
 function renderTaxi(state, catalog) {
@@ -1075,7 +1087,7 @@ function renderCountryTransfer(state, catalog) {
       <p class="ut-tr-route"><span class="ut-tr-bi">✈️</span>${esc(from)}<br><span class="ut-tr-down">↓</span> ${esc(to)}</p>
       <p class="ut-tr-short">${ref === "center" ? "До вашего адреса время может отличаться." : "Между аэропортами. Для обратного направления нужны отдельные сведения."}</p>
       <div class="ut-tr-actions"><button type="button" data-shell="transport-static" data-text="Маршрут на карте из приложения не открываем.">Показать маршрут на карте ↗</button><button type="button" data-shell="transport-reverse" aria-pressed="${reverse ? "true" : "false"}">Развернуть маршрут ⇄</button></div>
-      ${lines || gatheringCard()}
+      ${transferSteps(facts, state) || gatheringCard()}
       <button type="button" class="ut-tr-linkrow" data-shell="route" data-path="${esc(base)}"><span>🔗 Все варианты</span><span>›</span></button>
       <button type="button" class="ut-tr-linkrow" data-shell="route" data-path="${esc(`${base}/taxi`)}"><span>❓ Что это за сервисы?</span><span>›</span></button>
     </div>`;
@@ -1089,8 +1101,7 @@ function pairFacts(state, catalog, reverse, mode) {
     if (mode === "transit") return fact.id !== "pvg_sha_driving";
     return false;
   });
-  const lines = facts.map((fact) => factLine(state, fact)).join("");
-  return lines || gatheringCard();
+  return transferSteps(facts, state) || gatheringCard();
 }
 
 function renderTransfer(state, catalog) {
