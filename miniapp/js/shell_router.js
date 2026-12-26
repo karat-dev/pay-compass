@@ -82,6 +82,9 @@ export function parseShellRoute(hash) {
     }
     return { name: "trip", tab: "trip", inner: false, slug: "" };
   }
+  if (head === "support" && parts[1] === "new") {
+    return { name: "support-new", tab: "profile", inner: true, slug: "" };
+  }
   if (head === "support" && parts[1]) {
     const ticket = /^[0-9a-fA-F-]{8,64}$/.test(parts[1]) ? parts[1] : "";
     return { name: "support-thread", tab: "profile", inner: true, slug: ticket };
@@ -138,6 +141,7 @@ export function backTarget(route) {
     return "/trip";
   }
   if (route.name === "support-thread") return "/support";
+  if (route.name === "support-new") return "/support";
   if (route.name === "support") return "/profile";
   if (route.inner && route.tab === "profile") return "/profile";
   if (route.inner && route.tab === "trip") return "/trip";

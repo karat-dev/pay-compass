@@ -111,6 +111,9 @@ assert.equal(parseShellRoute("#/support").tab, "profile");
 assert.equal(backTarget(parseShellRoute("#/support")), "/profile");
 assert.equal(parseShellRoute("#/support/11111111-1111-1111-1111-111111111111").name, "support-thread");
 assert.equal(backTarget(parseShellRoute("#/support/11111111-1111-1111-1111-111111111111")), "/support");
+assert.equal(parseShellRoute("#/support/new").name, "support-new");
+assert.equal(parseShellRoute("#/support/new").inner, true);
+assert.equal(backTarget(parseShellRoute("#/support/new")), "/support");
 assert.equal(parseShellRoute("#/trips").name, "trips");
 assert.equal(parseShellRoute("#/trips/feedback").name, "trips");
 assert.equal(parseShellRoute("#/trips/feedback").feedback, true);
@@ -160,21 +163,24 @@ assert.match(empty, /Добавить поездку/);
 assert.equal(empty.includes("Москва → Шанхай"), false);
 
 const toast = renderShell(shellState({
-  route: parseShellRoute("#/home"),
+  route: parseShellRoute("#/support/new"),
   trips: [DEMO_TRIP],
-  supportOpen: true,
   supportDraft: "кнопка не нажимается",
   supportShot: { name: "screen.png", dataUrl: "data:image/png;base64,aaa" },
+  supportShots: [{ name: "screen.png", dataUrl: "data:image/png;base64,aaa", type: "image/png" }],
 }));
-assert.match(toast, /Сообщить о проблеме/);
-assert.match(toast, /Не прикрепляйте и не пишите паспортные данные, номера карт и коды/);
+assert.match(toast, /Поддержка/);
+assert.match(toast, /Не пишите паспортные данные, номера карт и коды/);
 assert.match(toast, /кнопка не нажимается/);
 assert.match(toast, /screen\.png/);
 assert.match(toast, /Убрать/);
 assert.match(toast, /data-shell="support-send"/);
 assert.match(toast, /Мои обращения/);
+assert.match(toast, /data-slot="support-new"/);
 assert.equal(toast.includes("ut-support-mark"), false);
+assert.equal(toast.includes("Сообщить о проблеме"), false);
 assert.equal(toast.includes("Скриншот сохранён"), false);
+assert.equal(toast.includes("ut-nav"), false);
 const supportSendSource = readFileSync(new URL("../miniapp/js/support_send.js", import.meta.url), "utf8");
 assert.match(supportSendSource, /\/api\/miniapp\/support/);
 assert.match(supportSendSource, /X-Telegram-Init-Data/);
@@ -183,6 +189,9 @@ const supportShellSource = readFileSync(new URL("../miniapp/js/shell.js", import
 assert.equal(supportShellSource.includes("Обращение отправлено"), true);
 assert.equal(supportShellSource.includes("clearSupportDraft"), true);
 assert.equal(supportShellSource.includes("sendSupportRequest"), true);
+assert.match(supportShellSource, /go\("\/support\/new"\)/);
+assert.match(supportShellSource, /supportFrom/);
+assert.match(home, /ut-safe-top/);
 
 const pay = renderShell(shellState({
   route: parseShellRoute("#/pay"),
@@ -209,6 +218,8 @@ const profile = renderShell(shellState({
 }));
 assert.match(profile, /15\.08\.2031/);
 assert.match(profile, /Мои обращения/);
+assert.match(profile, /Написать в поддержку/);
+assert.match(profile, /data-path="\/support\/new"/);
 assert.equal(profile.includes("4510"), false);
 assert.equal(profile.includes("123456"), false);
 const supportList = renderShell(shellState({
@@ -312,6 +323,8 @@ const closedThread = renderShell(shellState({
 }));
 assert.match(closedThread, /Обращение закрыто/);
 assert.match(closedThread, /Возобновить обращение/);
+assert.match(closedThread, /ut-support-reopen/);
+assert.equal(closedThread.includes("ut-sheet-ok"), false);
 assert.equal(closedThread.includes("Вопрос решён"), false);
 assert.match(supportSendSource, /support-reopen/);
 assert.match(supportSendSource, /application\/pdf/);
@@ -695,7 +708,8 @@ assert.match(themeSheet, /data-id="Светлая"/);
 assert.match(themeSheet, /data-id="Тёмная"/);
 assert.match(themeSheet, /data-id="Хвойный Алтай"/);
 assert.match(profile, /Приложение/);
-assert.match(profile, /Дополнительно/);
+assert.match(profile, /Поддержка/);
+assert.match(profile, /Написать в поддержку/);
 assert.match(profile, /Мои обращения/);
 const searchAli = renderShell(shellState({
   route: parseShellRoute("#/home"),
@@ -1961,11 +1975,13 @@ assert.match(chinaHub, /официальный источник/);
 assert.match(chinaHub, /Условия въезда и проверка паспорта/);
 assert.equal(chinaHub.includes("паспорт от 6 мес"), false);
 assert.equal(chinaHub.includes("сверено 08.12.2026"), false);
-assert.match(chinaHub, /часть фактов ждёт перепроверки · свежие от 23\.12\.2026/);
-assert.match(chinaHub, /часть фактов ждёт перепроверки · свежие от 14\.12\.2026/);
+assert.equal(chinaHub.includes("часть фактов ждёт перепроверки · свежие от 23.12.2026"), false);
+assert.equal(chinaHub.includes("часть фактов ждёт перепроверки · свежие от 14.12.2026"), false);
 assert.equal(chinaHub.includes("срок сверки истёк · последняя сверка 23.12.2026"), false);
 assert.equal(chinaHub.includes("срок сверки истёк · последняя сверка 14.12.2026"), false);
-assert.match(chinaHub, /Мы перепроверим сведения\. Это не значит, что правило уже изменилось\./);
+assert.equal(chinaHub.includes("Мы перепроверим сведения. Это не значит, что правило уже изменилось."), false);
+assert.match(chinaHub, /ut-svc-stale/);
+assert.match(chinaHub, /Нужна перепроверка/);
 assert.equal(chinaHub.includes("официальные источники и наши замеры"), false);
 assert.equal(chinaHub.includes("нужна проверка"), false);
 assert.match(chinaHub, /Сервисы/);
@@ -2360,9 +2376,9 @@ assert.match(htmlSource, /<style>[\s\S]*\.boot/);
 assert.match(htmlSource, /media="print" onload="this.media='all'"/);
 assert.match(htmlSource, /telegram-web-app\.js" defer/);
 assert.equal(htmlSource.includes('<script src="https://telegram.org/js/telegram-web-app.js"></script>'), false);
-assert.match(htmlSource, /styles\.css\?v=20261226d/);
-assert.match(htmlSource, /shell\.css\?v=20261226d/);
-assert.match(htmlSource, /js\/main\.js\?v=20261226d/);
+assert.match(htmlSource, /styles\.css\?v=20261226e/);
+assert.match(htmlSource, /shell\.css\?v=20261226e/);
+assert.match(htmlSource, /js\/main\.js\?v=20261226e/);
 assert.match(htmlSource, /maximum-scale=1, user-scalable=no, viewport-fit=cover/);
 assert.match(htmlSource, /theme === "new_year"/);
 assert.match(htmlSource, /dataset\.utTheme = "new_year"/);
@@ -2374,6 +2390,10 @@ assert.match(shellCss, /ut-support-bar/);
 assert.match(shellCss, /\.ut-support-input/);
 assert.match(shellCss, /--tg-safe-area-inset-top/);
 assert.match(shellCss, /--tg-content-safe-area-inset-top/);
+assert.match(shellCss, /\.ut-safe-top \{/);
+assert.match(shellCss, /pointer-events: none/);
+assert.match(shellCss, /\.ut-support-reopen \{/);
+assert.match(shellCss, /\.ut-hub-tiles \.ut-tile,/);
 assert.match(shellCss, /overscroll-behavior: none/);
 assert.match(shellCss, /ut-support-album/);
 assert.match(shellCss, /:root\[data-ut-theme="dark"\]/);
