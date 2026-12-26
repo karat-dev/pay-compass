@@ -823,15 +823,42 @@ export async function startShell(root) {
     return store.write("settings", state.settings);
   }
 
-  async function copyText(text) {
+  function hapticCopied() {
+    try {
+      const haptic = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.HapticFeedback;
+      if (haptic && typeof haptic.notificationOccurred === "function") haptic.notificationOccurred("success");
+      else if (haptic && typeof haptic.impactOccurred === "function") haptic.impactOccurred("light");
+    } catch {
+      /* preview without Telegram */
+    }
+  }
+
+  function flashCopied(button) {
+    if (!button) return;
+    const original = button.innerHTML;
+    button.classList.add("is-copied");
+    button.innerHTML = "✓";
+    window.setTimeout(() => {
+      if (!button.isConnected) return;
+      button.classList.remove("is-copied");
+      button.innerHTML = original;
+    }, 1500);
+  }
+
+  async function copyText(text, button) {
     const value = String(text || "");
     try {
       if (value && navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(value);
     } catch {
       /* the value stays on this device */
     }
-    state.notice = value ? "Скопировано на этом устройстве." : "Нечего копировать.";
-    draw(false);
+    if (!value) {
+      state.notice = "Нечего копировать.";
+      draw(false);
+      return;
+    }
+    hapticCopied();
+    flashCopied(button);
   }
 
   function savePassport(form) {
@@ -1931,9 +1958,7 @@ export async function startShell(root) {
     }
     if (action === "loyalty-open") {
       const id = el.dataset.id || "";
-      const cards = state.loyalty || [];
-      const current = !state.loyaltyOpenId && cards.length ? cards[cards.length - 1].id : state.loyaltyOpenId;
-      const open = current === "none" ? "" : current;
+      const open = !state.loyaltyOpenId || state.loyaltyOpenId === "none" ? "" : state.loyaltyOpenId;
       state.loyaltyOpenId = open === id ? "none" : id;
       draw(false);
       return;
@@ -1980,19 +2005,19 @@ export async function startShell(root) {
     }
     if (action === "copy-field") {
       const field = root.querySelector(`[name="${el.dataset.copyFrom || ""}"]`);
-      await copyText(field ? field.value : "");
+      await copyText(field ? field.value : "", el);
       return;
     }
     if (action === "copy-card" || action === "copy-name") {
       const card = state.loyalty.find((item) => item.id === el.dataset.id);
       if (!card) return;
       if (action === "copy-card") {
-        await copyText(card.number || "");
+        await copyText(card.number || "", el);
         return;
       }
       const part = el.dataset.part || "full";
       const text = part === "given" ? card.given : part === "surname" ? card.surname : bookingName(card.given, card.surname, state.settings.nameOrder);
-      await copyText(text);
+      await copyText(text, el);
     }
   }
 

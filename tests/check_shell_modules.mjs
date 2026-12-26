@@ -42,6 +42,7 @@ import {
 } from "../miniapp/js/payment_flow.js";
 import { createPersonalStore, createMemoryBackend, PERSONAL_SECTIONS } from "../miniapp/js/personal_store.js";
 import {
+  cardLooksTypical,
   cardsWord,
   cycleSetting,
   normalizeSettings,
@@ -600,7 +601,9 @@ assert.equal(hostileTrip.includes("<img"), false);
 const beforeProfile = renderShell(shellState({ route: parseShellRoute("#/profile") }));
 assert.match(beforeProfile, /Добавить паспорт/);
 assert.match(beforeProfile, /Добавить способы оплаты/);
-assert.match(beforeProfile, /Добавить номера программ/);
+assert.match(beforeProfile, /Добавить карту миль авиакомпании/);
+assert.equal(beforeProfile.includes("Отправлено в чат"), false);
+assert.equal(beforeProfile.includes("Добавить номера программ"), false);
 assert.equal(beforeProfile.includes("15.08.2031"), false);
 
 const counted = renderShell(shellState({
@@ -612,7 +615,8 @@ const counted = renderShell(shellState({
   ],
 }));
 assert.match(counted, /2 карты/);
-assert.match(counted, /номера ваших программ/);
+assert.match(counted, /карты миль авиакомпаний/);
+assert.equal(counted.includes("Отправлено в чат"), false);
 assert.equal(counted.includes("9988777390"), false);
 assert.equal(counted.includes("1122331564"), false);
 assert.equal(cardsWord(1), "1 карта");
@@ -657,6 +661,13 @@ assert.equal(passportScreen.includes("<img>"), false);
 assert.equal(passportScreen.includes("<script>"), false);
 assert.match(passportScreen, /data-slot="passport"/);
 assert.match(passportScreen, /data-shell="back"/);
+assert.match(passportScreen, /Серия и номер/);
+assert.equal(passportScreen.includes("Номер и серия"), false);
+assert.match(passportScreen, /data-copy-from="given"/);
+assert.match(passportScreen, /data-copy-from="surname"/);
+assert.match(passportScreen, /data-copy-from="number"/);
+assert.match(passportScreen, /ut-copy-btn/);
+assert.equal(passportScreen.includes(">Скопировать<"), false);
 
 const kept = revokedPersonal({
   trips: [DEMO_TRIP],
@@ -840,15 +851,38 @@ assert.match(custom.errors.number, /номер/i);
 
 const wallet = renderShell(shellState({
   route: parseShellRoute("#/loyalty"),
-  loyalty: [card.card],
+  loyalty: [{ ...card.card, id: "tk1" }],
   passport: { given: "IVAN", surname: "IVANOV", citizenship: "РФ", expires: "2031-08-15" },
 }));
 assert.match(wallet, /•••• 7390/);
-assert.match(wallet, /IVAN IVANOV/);
-assert.match(wallet, /Удалить/);
+assert.match(wallet, /aria-expanded="false"/);
+assert.match(wallet, /⌄/);
+assert.match(wallet, /data-airline-logo="TK"/);
+assert.equal(wallet.includes("IVAN IVANOV"), false);
+assert.equal(wallet.includes("Удалить"), false);
 assert.match(wallet, /Что такое альянс/);
 assert.equal(wallet.includes("9988777390"), false);
+assert.equal(wallet.includes("ut-dot"), false);
 assert.match(wallet, /data-slot="loyalty"/);
+assert.match(wallet, /Добавить карту миль авиакомпании/);
+const walletOpen = renderShell(shellState({
+  route: parseShellRoute("#/loyalty"),
+  loyalty: [{ ...card.card, id: "tk1" }],
+  loyaltyOpenId: "tk1",
+  passport: { given: "IVAN", surname: "IVANOV", citizenship: "РФ", expires: "2031-08-15" },
+}));
+assert.match(walletOpen, /aria-expanded="true"/);
+assert.match(walletOpen, /⌃/);
+assert.match(walletOpen, /9988777390/);
+assert.match(walletOpen, /IVAN IVANOV/);
+assert.match(walletOpen, /Удалить/);
+assert.match(walletOpen, /Изменить/);
+assert.match(walletOpen, /data-shell="copy-card"/);
+assert.match(walletOpen, /ut-copy-btn/);
+assert.equal(walletOpen.includes(">Скопировать<"), false);
+assert.equal(cardLooksTypical("TK508586321"), true);
+assert.equal(cardLooksTypical("9988777390"), true);
+assert.equal(cardLooksTypical("12"), false);
 assert.equal(parseShellRoute("#/loyalty/add").name, "loyalty-add");
 assert.equal(backTarget(parseShellRoute("#/loyalty/add")), "/loyalty");
 const addForm = renderShell(shellState({
@@ -2148,7 +2182,8 @@ assert.match(india, /Индия/);
 const emptyProfile = renderShell(shellState({ route: parseShellRoute("#/profile"), trips: [] }));
 assert.match(emptyProfile, /Часть наград пока недоступна без данных профиля/);
 assert.match(emptyProfile, /Пока нет поездок/);
-assert.match(emptyProfile, /Памятки поездки появятся здесь/);
+assert.equal(emptyProfile.includes("Отправлено в чат"), false);
+assert.equal(emptyProfile.includes("Памятки поездки появятся здесь"), false);
 const payOnly = renderShell(shellState({
   route: parseShellRoute("#/profile"),
   payments: [{ title: "Alipay", kind: "app", system: "alipay" }],
@@ -2172,7 +2207,8 @@ const memoProfile = renderShell(shellState({
   route: parseShellRoute("#/profile"),
   trips: [memoTrip],
 }));
-assert.match(memoProfile, /Китай · 01\.11\.2026 · прислать свежую версию/);
+assert.equal(memoProfile.includes("Отправлено в чат"), false);
+assert.equal(memoProfile.includes("прислать свежую версию"), false);
 assert.match(memoProfile, /Оставить отзыв о памятке/);
 assert.match(memoProfile, /data-path="\/trips"/);
 const memoTrips = renderShell(shellState({
@@ -2210,6 +2246,14 @@ const walletWarn = renderShell(shellState({
 assert.match(walletWarn, /Проверьте номер: обычно в нём от 8 до 16 цифр/);
 assert.match(walletWarn, /Изменить/);
 assert.equal(walletWarn.includes("Номер не похож"), false);
+const walletPrefixed = renderShell(shellState({
+  route: parseShellRoute("#/loyalty"),
+  loyalty: [{ id: "c2", programId: "turkish-airlines", program: "Miles&Smiles", number: "TK508586321", allianceId: "star", title: "Card" }],
+  loyaltyOpenId: "c2",
+}));
+assert.equal(walletPrefixed.includes("Проверьте номер: обычно в нём от 8 до 16 цифр"), false);
+assert.match(walletPrefixed, /TK508586321/);
+assert.match(walletPrefixed, /data-airline-logo="TK"/);
 const loyaltyNamed = renderShell(shellState({
   route: parseShellRoute("#/loyalty/add"),
   passport: { given: "IVAN", surname: "IVANOV" },
@@ -2396,9 +2440,9 @@ assert.match(htmlSource, /<style>[\s\S]*\.boot/);
 assert.match(htmlSource, /media="print" onload="this.media='all'"/);
 assert.match(htmlSource, /telegram-web-app\.js" defer/);
 assert.equal(htmlSource.includes('<script src="https://telegram.org/js/telegram-web-app.js"></script>'), false);
-assert.match(htmlSource, /styles\.css\?v=20261226g/);
-assert.match(htmlSource, /shell\.css\?v=20261226g/);
-assert.match(htmlSource, /js\/main\.js\?v=20261226g/);
+assert.match(htmlSource, /styles\.css\?v=20261226h/);
+assert.match(htmlSource, /shell\.css\?v=20261226h/);
+assert.match(htmlSource, /js\/main\.js\?v=20261226h/);
 assert.match(htmlSource, /maximum-scale=1, user-scalable=no, viewport-fit=cover/);
 assert.match(htmlSource, /theme === "new_year"/);
 assert.match(htmlSource, /dataset\.utTheme = "new_year"/);
@@ -2406,6 +2450,10 @@ assert.equal(htmlSource.includes('theme === "dark"'), true);
 
 const shellCss = readFileSync(new URL("../miniapp/shell.css", import.meta.url), "utf8");
 assert.match(shellCss, /font-size: 16px/);
+assert.match(shellCss, /caret-color: var\(--ut-ink, #111827\)/);
+assert.match(shellCss, /input\[type="date"\] \{[\s\S]*-webkit-appearance: none;[\s\S]*appearance: none;[\s\S]*display: block;[\s\S]*width: 100%;[\s\S]*max-width: 100%;[\s\S]*min-width: 0;[\s\S]*box-sizing: border-box;[\s\S]*text-align: left;/);
+assert.match(shellCss, /\.ut-copy-btn/);
+assert.match(shellCss, /\.ut-wcard \.ut-inline-link/);
 assert.match(shellCss, /ut-support-bar/);
 assert.match(shellCss, /--tg-viewport-stable-height, 100dvh/);
 assert.match(shellCss, /--ut-safe-bottom:/);

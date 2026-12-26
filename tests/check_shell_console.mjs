@@ -431,13 +431,15 @@ async function exerciseProfile(client) {
   })()`);
   await waitFor(client, `document.body.innerText.includes("•••• 7390") && document.querySelector("[data-shell-screen='loyalty']") ? "card" : ""`);
   if (await evaluate(client, `document.body.innerText.includes("9988777390") ? "leak" : "clean"`) !== "clean") {
-    throw new Error("card number is visible in the wallet");
+    throw new Error("card number is visible in the collapsed wallet card");
   }
   const storedCard = await evaluate(client, `(() => {
     const rows = JSON.parse(localStorage.getItem("ut.personal.loyalty") || "[]");
     return rows[0] && rows[0].number;
   })()`);
   if (storedCard !== "9988777390") throw new Error(`card was not stored on the device (${storedCard})`);
+  await evaluate(client, `document.querySelector("[data-shell='loyalty-open']").click()`);
+  await waitFor(client, `document.body.innerText.includes("9988777390") && document.querySelector("[data-shell='loyalty-delete']") ? "open" : ""`);
   await assertNoOverflow(client, "wallet");
   await evaluate(client, `document.querySelector("[data-shell='loyalty-delete']").click()`);
   await waitFor(client, `document.body.innerText.includes("Пока нет карт") ? "empty" : ""`);
