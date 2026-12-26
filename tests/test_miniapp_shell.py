@@ -15,11 +15,11 @@ JS = ROOT / "miniapp" / "js"
 
 def test_shell_assets_and_tokens_are_wired():
     html = (ROOT / "miniapp" / "index.html").read_text(encoding="utf-8")
-    assert 'href="./shell.css?v=20261226d"' in html
-    assert 'href="./styles.css?v=20261226d"' in html
-    assert 'src="./js/main.js?v=20261226d"' in html
+    assert 'href="./shell.css?v=20261226e"' in html
+    assert 'href="./styles.css?v=20261226e"' in html
+    assert 'src="./js/main.js?v=20261226e"' in html
     sdk = html.find("https://telegram.org/js/telegram-web-app.js")
-    module = html.find('src="./js/main.js?v=20261226d"')
+    module = html.find('src="./js/main.js?v=20261226e"')
     assert 0 <= sdk < module
     for ref in ("shell.css", "styles.css", "js/main.js", "js/shell.js", "js/shell_screens.js", "js/shell_router.js", "js/personal_store.js"):
         assert (ROOT / "miniapp" / ref).is_file(), ref
@@ -61,7 +61,11 @@ def test_shell_assets_and_tokens_are_wired():
     support = (JS / "support_send.js").read_text(encoding="utf-8")
     assert "/api/miniapp/support" in support
     assert "X-Telegram-Init-Data" in support
-    assert "Не прикрепляйте и не пишите паспортные данные, номера карт и коды" in screens
+    assert "Не пишите паспортные данные, номера карт и коды" in screens
+    assert "Написать в поддержку" in screens
+    assert "support-new" in screens
+    assert "ut-safe-top" in screens
+    assert "ut-support-reopen" in (ROOT / "miniapp" / "shell.css").read_text(encoding="utf-8")
     assert "Обращение отправлено" in (JS / "shell.js").read_text(encoding="utf-8")
     assert "ut-support-chip" in css
 

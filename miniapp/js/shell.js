@@ -283,6 +283,7 @@ export async function startShell(root) {
     outside,
     demoPreview,
     supportOpen: false,
+    supportFrom: "",
     supportDraft: peekSupportDraft(),
     supportShot: null,
     supportShots: [],
@@ -369,7 +370,7 @@ export async function startShell(root) {
     root.innerHTML = renderShell(state);
     applyCachedSupportMedia();
     syncBack();
-    if (state.route.name === "support-thread") scrollSupportToLatest();
+    if (state.route.name === "support-thread" || state.route.name === "support-new") scrollSupportToLatest();
     else if (scroll) window.scrollTo(0, 0);
     if (state.focusSearch) {
       const field = root.querySelector("[data-shell-field='search']");
@@ -393,6 +394,17 @@ export async function startShell(root) {
     }
     if (state.route.name === "support" || state.route.name === "support-thread") {
       void refreshSupportScreen();
+    }
+    if (state.route.name === "support-new") {
+      void loadSupportModules().then((mod) => {
+        if (!state.supportDraft) {
+          const draft = mod.readSupportDraft();
+          if (draft) {
+            state.supportDraft = draft;
+            draw(false);
+          }
+        }
+      }).catch(() => {});
     }
     if (state.payFocus) {
       const focus = state.payFocus;
@@ -429,13 +441,18 @@ export async function startShell(root) {
       state.saveReturn = "";
       return target;
     }
+    if (state.route.name === "support-new" && state.supportFrom) {
+      const target = state.supportFrom;
+      state.supportFrom = "";
+      return target;
+    }
     return takeNavBack(navHistory, state.route, backTarget(state.route));
   }
 
   function syncBack() {
     const back = telegram() && telegram().BackButton;
     if (!back) return;
-    if (state.sheet || state.supportOpen || state.supportLightbox || Number.isInteger(state.stories) || backTarget(state.route)) {
+    if (state.sheet || state.supportLightbox || Number.isInteger(state.stories) || backTarget(state.route)) {
       if (back.show) back.show();
     } else if (back.hide) back.hide();
   }
@@ -462,11 +479,6 @@ export async function startShell(root) {
         }
         if (state.supportLightbox) {
           state.supportLightbox = "";
-          draw(false);
-          return;
-        }
-        if (state.supportOpen) {
-          state.supportOpen = false;
           draw(false);
           return;
         }
@@ -690,6 +702,15 @@ export async function startShell(root) {
       return;
     }
     const arrived = parseShellRoute(location.hash);
+    if (arrived.name === "support-new") {
+      const prev = navHistory.stack.length ? String(navHistory.stack[navHistory.stack.length - 1] || "") : "";
+      const prevPath = prev.replace(/^#/, "");
+      if (prevPath && prevPath !== "/support/new") {
+        state.supportFrom = prevPath.startsWith("/") ? prevPath : `/${prevPath}`;
+      } else if (!state.supportFrom) {
+        state.supportFrom = "/profile";
+      }
+    }
     if (arrived.name === "save") {
       state.saveSections = arrived.section ? [arrived.section] : [];
       state.saveTripId = (state.trips[0] && state.trips[0].id) || "";
@@ -721,10 +742,6 @@ export async function startShell(root) {
       state.supportLightbox = "";
       draw(false);
       return;
-    }
-    if (state.supportOpen) {
-      state.supportOpen = false;
-      draw(false);
     }
   });
 
@@ -1174,9 +1191,10 @@ export async function startShell(root) {
     state.supportBusy = true;
     state.notice = "";
     draw(false);
+    const from = String(state.supportFrom || "").trim();
     const payload = {
       text: String(text || "").trim(),
-      screen: String((location.hash || "").replace(/^#/, "") || state.route.name || ""),
+      screen: from || String((location.hash || "").replace(/^#/, "") || state.route.name || ""),
     };
     Object.assign(payload, support.supportAttachmentsPayload(currentSupportFiles("supportShots", "supportShot")));
     let result = { saved: false };
@@ -1200,6 +1218,7 @@ export async function startShell(root) {
     state.supportShots = [];
     state.supportBusy = false;
     state.supportOpen = false;
+    state.supportFrom = "";
     state.notice = "Обращение отправлено";
     const ticketId = result && result.support && result.support.id;
     if (ticketId) {
@@ -1238,16 +1257,13 @@ export async function startShell(root) {
     }
     if (action === "support") {
       const support = await loadSupportModules();
-      state.supportOpen = true;
+      const here = String(location.hash || "").replace(/^#/, "") || "/home";
+      const path = here.startsWith("/") ? here : `/${here}`;
+      if (path !== "/support/new") state.supportFrom = path;
       state.supportDraft = state.supportDraft || support.readSupportDraft();
       state.sheet = "";
       state.notice = "";
-      draw(false);
-      return;
-    }
-    if (action === "support-close") {
-      state.supportOpen = false;
-      draw(false);
+      go("/support/new");
       return;
     }
     if (action === "support-shot-remove") {

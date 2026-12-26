@@ -360,13 +360,16 @@ function headerHome() {
   </header>`;
 }
 
-function headerBar(title, inner) {
+function headerBar(title, inner, extra) {
   const back = inner
     ? `<button type="button" class="ut-back" data-shell="back" aria-label="Назад">‹</button>`
     : "";
+  const tools = extra
+    ? `<div class="ut-header-tools">${extra}${sosButton()}</div>`
+    : sosButton();
   return `<header class="ut-header">
     <h1 class="ut-h1">${back}<span class="ut-h1-text">${esc(title)}</span></h1>
-    ${sosButton()}
+    ${tools}
   </header>`;
 }
 
@@ -931,24 +934,16 @@ function sectionFactLines(facts, asOf) {
 
 function hubTileHtml(tile) {
   const desc = tile.description ? `<span class="ut-svc-sub">${esc(tile.description)}</span>` : "";
-  if (tile.stale) {
-    return `<button type="button" class="ut-svc-row ut-tile ut-tile-stale" data-shell="route" data-path="${esc(tile.href)}">
-      <span class="ut-svc-ico" aria-hidden="true">${tile.icon}</span>
-      <span class="ut-svc-copy">
-        <b>${esc(tile.title)}</b>
-        ${desc}
-        <span class="ut-checked"><i class="ut-dot ut-dot-yellow"></i>${esc(tile.label)}</span>
-        <span class="ut-stale-copy">Мы перепроверим сведения. Это не значит, что правило уже изменилось.</span>
-      </span>
-      <span class="ut-chev" aria-hidden="true">›</span>
-    </button>`;
-  }
-  return `<button type="button" class="ut-svc-row ut-tile" data-shell="route" data-path="${esc(tile.href)}">
+  const stale = tile.stale
+    ? `<span class="ut-svc-stale" aria-label="Нужна перепроверка"><i class="ut-dot ut-dot-yellow"></i></span>`
+    : "";
+  return `<button type="button" class="ut-svc-row ut-tile${tile.stale ? " ut-tile-stale" : ""}" data-shell="route" data-path="${esc(tile.href)}">
     <span class="ut-svc-ico" aria-hidden="true">${tile.icon}</span>
     <span class="ut-svc-copy">
       <b>${esc(tile.title)}</b>
       ${desc}
     </span>
+    ${stale}
     <span class="ut-chev" aria-hidden="true">›</span>
   </button>`;
 }
@@ -1283,13 +1278,18 @@ function renderProfile(state) {
         detail: "Язык, валюта, тема, уведомления",
         path: "/settings",
       }))}
-      ${setGroup("Дополнительно", setRow({
+      ${setGroup("Поддержка", `${setRow({
+        icon: "✍️",
+        title: "Написать в поддержку",
+        detail: "Новое обращение без лишних шагов",
+        path: "/support/new",
+      })}${setRow({
         icon: "💬",
         title: "Мои обращения",
         detail: "Переписка с поддержкой",
         path: "/support",
         badge: unreadBadge(state.supportUnread),
-      }))}
+      })}`)}
     </div>`;
 }
 
@@ -1313,7 +1313,7 @@ function renderSupportList(state) {
         <span class="ut-support-badge">${esc(supportStatusLabel(ticket.status))}</span>
       </button>`;
     }).join("")
-    : `<p class="ut-muted ut-pad">Пока нет обращений. Нажмите «?», чтобы написать в поддержку.</p>`;
+    : `<p class="ut-muted ut-pad">Пока нет обращений. Нажмите «?» или «Написать в поддержку» в профиле.</p>`;
   const error = state.supportError ? `<p class="ut-hint">${esc(state.supportError)}</p>` : "";
   return `${headerBar("Мои обращения", true)}
     <div data-slot="support-list">
@@ -1424,12 +1424,8 @@ function supportFileList(state, listKey, oneKey) {
   return [];
 }
 
-function renderSupportFileChips(files, removeAction) {
-  if (!files.length) {
-    return `<label class="ut-support-attach">Прикрепить файл
-      <input type="file" accept="image/*,application/pdf" multiple data-shell-field="${removeAction === "support-reply-shot-remove" ? "support-reply-shot" : "support-shot"}">
-    </label>`;
-  }
+function renderSupportChipPreview(files, removeAction) {
+  if (!files.length) return "";
   const chips = files.map((shot, index) => {
     const thumb = shot.dataUrl && String(shot.type || "").startsWith("image/")
       ? `<img class="ut-support-thumb" src="${esc(shot.dataUrl)}" alt="">`
@@ -1440,27 +1436,11 @@ function renderSupportFileChips(files, removeAction) {
       <button type="button" class="ut-support-chip-x" data-shell="${esc(removeAction)}" data-index="${index}" aria-label="Убрать файл">Убрать</button>
     </div>`;
   }).join("");
-  const more = files.length < 4
-    ? `<label class="ut-support-attach">Добавить файл
-        <input type="file" accept="image/*,application/pdf" multiple data-shell-field="${removeAction === "support-reply-shot-remove" ? "support-reply-shot" : "support-shot"}">
-      </label>`
-    : "";
-  return `${chips}${more}`;
+  return `<div class="ut-support-preview">${chips}</div>`;
 }
 
 function renderSupportReplyPreview(files) {
-  if (!files.length) return "";
-  const chips = files.map((shot, index) => {
-    const thumb = shot.dataUrl && String(shot.type || "").startsWith("image/")
-      ? `<img class="ut-support-thumb" src="${esc(shot.dataUrl)}" alt="">`
-      : `<span class="ut-support-thumb" aria-hidden="true"></span>`;
-    return `<div class="ut-support-chip">
-      ${thumb}
-      <span class="ut-support-chip-name">${esc(shot.name)}</span>
-      <button type="button" class="ut-support-chip-x" data-shell="support-reply-shot-remove" data-index="${index}" aria-label="Убрать файл">Убрать</button>
-    </div>`;
-  }).join("");
-  return `<div class="ut-support-preview">${chips}</div>`;
+  return renderSupportChipPreview(files, "support-reply-shot-remove");
 }
 
 function renderSupportThread(state) {
@@ -1500,9 +1480,9 @@ function renderSupportThread(state) {
   const draft = typeof state.supportReplyDraft === "string" ? state.supportReplyDraft : "";
   const files = supportFileList(state, "supportReplyShots", "supportReplyShot");
   const composer = closed
-    ? `<div class="ut-support-composer">
+    ? `<div class="ut-support-composer ut-support-closed">
         <p class="ut-note">Обращение закрыто.</p>
-        <button type="button" class="ut-sheet-ok" data-shell="support-reopen">Возобновить обращение</button>
+        <button type="button" class="ut-support-reopen" data-shell="support-reopen">Возобновить обращение</button>
       </div>`
     : `<div class="ut-support-composer">
         ${renderSupportReplyPreview(files)}
@@ -1520,6 +1500,32 @@ function renderSupportThread(state) {
       <p class="ut-support-badge">${esc(supportStatusLabel(ticket.status))}</p>
       <div class="ut-support-feed" data-support-feed>${feed || `<p class="ut-muted">Сообщений пока нет.</p>`}</div>
       ${composer}
+    </div>`;
+}
+
+function renderSupportNew(state) {
+  const draft = typeof state.supportDraft === "string" ? state.supportDraft : "";
+  const files = supportFileList(state, "supportShots", "supportShot");
+  const inbox = `<button type="button" class="ut-linkish ut-support-inbox" data-shell="route" data-path="/support">Мои обращения</button>`;
+  const preview = renderSupportChipPreview(files, "support-shot-remove");
+  return `${headerBar("Поддержка", true, inbox)}
+    <div data-slot="support-new" class="ut-support-thread">
+      <div class="ut-support-feed" data-support-feed>
+        <div class="ut-support-empty">
+          <p class="ut-muted">Напишите, что случилось. Обращение появится после первого сообщения.</p>
+          <p class="ut-hint">Не пишите паспортные данные, номера карт и коды</p>
+        </div>
+      </div>
+      <div class="ut-support-composer">
+        ${preview}
+        <div class="ut-support-bar">
+          <label class="ut-support-plus" aria-label="Прикрепить файл">+
+            <input type="file" accept="image/*,application/pdf" multiple data-shell-field="support-shot"${files.length >= 4 ? " disabled" : ""}>
+          </label>
+          <textarea id="ut-support-text" class="ut-support-input" maxlength="2000" rows="1" data-shell-field="support-text" placeholder="Сообщение">${esc(draft)}</textarea>
+          <button type="button" class="ut-support-send" data-shell="support-send" aria-label="Отправить"${state.supportBusy ? ` aria-disabled="true"` : ""}>${state.supportBusy ? "…" : "➤"}</button>
+        </div>
+      </div>
     </div>`;
 }
 
@@ -1947,6 +1953,7 @@ function renderScreen(state) {
   if (name === "country") return renderCountry(state);
   if (name === "profile") return renderProfile(state);
   if (name === "support") return renderSupportList(state);
+  if (name === "support-new") return renderSupportNew(state);
   if (name === "support-thread") return renderSupportThread(state);
   if (name === "settings") return renderSettings(state);
   if (name === "settings-notifications") return renderNotifications(state);
@@ -1976,34 +1983,10 @@ function renderNav(state) {
 }
 
 function renderSupport(state) {
-  if (state.supportOpen || state.sheet) return "";
-  if (state.route && state.route.name === "support-thread") return "";
+  if (state.sheet) return "";
+  const name = state.route && state.route.name;
+  if (name === "support-thread" || name === "support-new") return "";
   return `<button type="button" class="ut-support" data-shell="support" aria-label="Поддержка"><span class="ut-support-mark">?</span></button>`;
-}
-
-function renderSupportShot(state) {
-  return renderSupportFileChips(supportFileList(state, "supportShots", "supportShot"), "support-shot-remove");
-}
-
-function renderToast(state) {
-  if (!state.supportOpen || state.sheet) return "";
-  const draft = typeof state.supportDraft === "string" ? state.supportDraft : "";
-  const sendLabel = state.supportBusy ? "Отправляем…" : "Отправить";
-  return `<div class="ut-dim" data-shell="support-close"></div>
-    <div class="ut-sheet ut-support-sheet" role="dialog" aria-labelledby="ut-support-title">
-      <h2 id="ut-support-title">Сообщить о проблеме</h2>
-      <p>Опишите, что не так на этом экране. Мы получим текст и текущий раздел приложения.</p>
-      <label class="ut-lab" for="ut-support-text">Обращение</label>
-      <textarea id="ut-support-text" class="ut-field ut-support-text" name="support-text" maxlength="2000" rows="4" data-shell-field="support-text" placeholder="Коротко опишите проблему">${esc(draft)}</textarea>
-      <p class="ut-hint">Не прикрепляйте и не пишите паспортные данные, номера карт и коды</p>
-      ${renderSupportShot(state)}
-      <div class="ut-sheet-btns">
-        <button type="button" class="ut-sheet-cancel" data-shell="support-close">Отмена</button>
-        <button type="button" class="ut-sheet-ok" data-shell="support-send"${state.supportBusy ? ` aria-disabled="true"` : ""}>${sendLabel}</button>
-      </div>
-      <button type="button" class="ut-support-help" data-shell="route" data-path="/support">Мои обращения</button>
-      <button type="button" class="ut-support-help" data-shell="stories-open">Возможности</button>
-    </div>`;
 }
 
 function renderSupportLightbox(state) {
@@ -2089,16 +2072,17 @@ export function renderShell(state) {
   const demoScreens = state.route.name === "home" || state.route.name === "trip";
   const demo = !covered && state.demoPreview && demoScreens ? renderDemo(state) : "";
   const main = covered ? "" : `<main class="ut-main">${renderScreen(state)}</main>`;
+  const chatScreen = state.route && (state.route.name === "support-thread" || state.route.name === "support-new");
   return `<div class="ut-app" data-shell-screen="${esc(covered ? "stories" : state.route.name)}">
+    <div class="ut-safe-top" aria-hidden="true"></div>
     <div class="ut-bubbles" aria-hidden="true"><span></span><span></span></div>
     ${demo}
     ${covered ? "" : notice}
     ${main}
     ${covered ? "" : renderSupport(state)}
-    ${covered ? "" : renderToast(state)}
     ${stories}
     ${renderSheet(state)}
     ${covered ? "" : renderSupportLightbox(state)}
-    ${covered || (state.route && state.route.name === "support-thread") ? "" : renderNav(state)}
+    ${covered || chatScreen ? "" : renderNav(state)}
   </div>`;
 }
