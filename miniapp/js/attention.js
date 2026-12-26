@@ -7,6 +7,7 @@ import { factDot, lineCheckLabel } from "./fact_stamp.js";
 import { LOYALTY_PROGRAMS } from "./loyalty_catalog.js";
 import { airlineCodeFromNumber } from "./trip_flow.js";
 import { esc } from "./ui.js";
+import { renderAirlineMark } from "./airline_logos.js";
 
 export const ATTENTION_TITLE = "На что обратить внимание";
 export const SELF_TRANSFER_TEXT = "При раздельных билетах уточните условия пересадки и багажа у перевозчиков";
@@ -324,6 +325,6 @@ function noticeMatches(record, query) {
 export function renderAirlineNotices(query, alliance) {
   if (alliance && alliance !== "out") return "";
   return AIRLINE_RECORDS.filter((item) => confirmedSanction(item) && noticeMatches(item, query)).map((item) => (
-    `<article class="ut-result" data-airline-notice="${esc(item.id)}"><button type="button" class="ut-ref-row ut-ref-open" data-shell="route" data-path="/guide/airlines/${esc(item.id)}" data-airline="${esc(item.id)}"><span class="ut-ini">${esc(codesOf(item)[0] || "")}</span><span class="ut-ref-copy"><b>${esc(item.airline)}</b><span>${esc(item.iata)}</span></span></button>${renderSanctionBadge(item)}</article>`
+    `<article class="ut-result" data-airline-notice="${esc(item.id)}"><button type="button" class="ut-ref-row ut-ref-open" data-shell="route" data-path="/guide/airlines/${esc(item.id)}" data-airline="${esc(item.id)}">${renderAirlineMark(item.iata)}<span class="ut-ref-copy"><b>${esc(item.airline)}</b><span>${esc(item.iata)}</span></span></button>${renderSanctionBadge(item)}</article>`
   )).join("");
 }

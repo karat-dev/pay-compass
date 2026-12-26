@@ -77,6 +77,8 @@ import {
 } from "./trip_flow.js";
 import { airlineByCode, renderAirlineNotices, renderAttention, renderSanctionBadge } from "./attention.js";
 import { airlineModel, renderAirlineBody } from "./airline_page.js";
+import { renderAirlineMark } from "./airline_logos.js";
+import { renderTimeline } from "./timeline.js";
 import { separateTickets } from "./ticket_link.js";
 import { renderTicketAddons } from "./ticket_addons.js";
 
@@ -582,15 +584,15 @@ function renderTrip(state) {
     ["#f0f3e9", "🛡", "Страховка", "Подобрать полис на даты", "yellow", "нужно действие", slug ? `/guide/${slug}/insurance` : "/guide"],
     ["#edf0f6", "🚕", "Транспорт", `${trip.destination} → центр, метро, такси`, transportStamp.zone, transportStamp.label, "/trip/transport"],
   ];
-  const cards = tiles.map(([bg, mark, title, desc, zone, note, path]) => {
-    const stamp = note
-      ? `<span class="ut-checked"><i class="ut-dot ut-dot-${zone}"></i>${esc(note)}</span>`
+  const cards = tiles.map(([, mark, title, desc, , note, path]) => {
+    const stale = note && String(note).includes("перепроверки")
+      ? `<span class="ut-svc-mini-stale">${esc(note)}</span>`
       : "";
-    return `<button type="button" class="ut-tile" style="background:${bg}" data-shell="route" data-path="${esc(path)}">
-      <span class="ut-tile-icon" aria-hidden="true">${mark}</span>
+    return `<button type="button" class="ut-svc-mini" data-shell="route" data-path="${esc(path)}">
+      <span class="ut-svc-mini-ico" aria-hidden="true">${mark}</span>
       <b>${title}</b>
-      <p>${esc(desc)}</p>
-      ${stamp}
+      <span class="ut-svc-mini-note">${esc(desc)}</span>
+      ${stale}
     </button>`;
   }).join("");
   const addLabel = flights.length ? "Добавить ещё рейс" : "+ Добавьте рейс, чтобы проверить пересадки";
@@ -609,7 +611,10 @@ function renderTrip(state) {
     ${renderAttention(trip, { separate: separateTickets(trip) })}
     <button type="button" class="ut-primary ut-save" data-shell="save-trip">Сохранить поездку</button>
     <p class="ut-caption">Выберите разделы и поездку</p>
-    <div class="ut-tiles" data-slot="trip-steps">${cards}</div>`;
+    <section class="ut-svc-group">
+      <h2 class="ut-svc-title">Инструменты поездки</h2>
+      <div class="ut-svc-grid" data-slot="trip-steps">${cards}</div>
+    </section>`;
 }
 
 function carrierCardLink(number) {
@@ -671,16 +676,20 @@ function renderChecklist(state) {
   const trip = activeTrip(state);
   if (!trip) return renderNeedTrip("Чек-лист");
   const checks = new Set(tripChecks(trip));
-  const items = TRIP_CHECKS.map((item) => {
+  const items = TRIP_CHECKS.map((item, index) => {
     const on = checks.has(item.id);
-    return `<button type="button" class="ut-check${on ? " is-on" : ""}" data-shell="check" data-id="${item.id}" aria-pressed="${on ? "true" : "false"}">
+    return {
+      mark: String(index + 1),
+      done: on,
+      html: `<button type="button" class="ut-check${on ? " is-on" : ""}" data-shell="check" data-id="${item.id}" aria-pressed="${on ? "true" : "false"}">
       <span class="ut-radio" aria-hidden="true"></span>
       <span><b>${esc(item.title)}</b><span class="ut-row-text">${on ? "Отмечено" : "Отметить"}</span></span>
-    </button>`;
-  }).join("");
+    </button>`,
+    };
+  });
   return `${headerBar("Чек-лист", true)}
     <p class="ut-lead">${esc(checklistCaption(trip))}. Подготовка: ${checks.size} из 6 шагов</p>
-    <div data-slot="trip-checklist">${items}</div>`;
+    <div data-slot="trip-checklist">${renderTimeline(items)}</div>`;
 }
 
 function checkedLine(zone, text) {
@@ -747,7 +756,10 @@ function renderTripPay(state) {
       </section>
       <section class="ut-seg">
         <div class="ut-seg-head"><h2>💡 До вылета</h2>${checkedLine("yellow", "нужно действие")}</div>
-        <p class="ut-sub">${esc(guide ? guide.before : "Привяжите карту и сделайте тестовую оплату до вылета.")}</p>
+        ${renderTimeline([
+          { title: "Привяжите карту", note: "Сделайте это до вылета." },
+          { title: "Сделайте тестовую оплату", note: guide ? guide.before : "Привяжите карту и сделайте тестовую оплату до вылета." },
+        ])}
       </section>
       <button type="button" class="ut-primary ut-save" data-shell="save-open" data-section="pay">Сохранить</button>
       <p class="ut-caption">Выберите разделы и поездку</p>
@@ -918,21 +930,26 @@ function sectionFactLines(facts, asOf) {
 }
 
 function hubTileHtml(tile) {
-  const desc = tile.description ? `<p>${esc(tile.description)}</p>` : "";
+  const desc = tile.description ? `<span class="ut-svc-sub">${esc(tile.description)}</span>` : "";
   if (tile.stale) {
-    return `<button type="button" class="ut-tile ut-tile-stale" data-shell="route" data-path="${esc(tile.href)}">
-      <span class="ut-tile-icon" aria-hidden="true">${tile.icon}</span>
-      <b>${esc(tile.title)}</b>
-      ${desc}
-      <span class="ut-checked"><i class="ut-dot ut-dot-yellow"></i>${esc(tile.label)}</span>
-      <p class="ut-stale-copy">Мы перепроверим сведения. Это не значит, что правило уже изменилось.</p>
+    return `<button type="button" class="ut-svc-row ut-tile ut-tile-stale" data-shell="route" data-path="${esc(tile.href)}">
+      <span class="ut-svc-ico" aria-hidden="true">${tile.icon}</span>
+      <span class="ut-svc-copy">
+        <b>${esc(tile.title)}</b>
+        ${desc}
+        <span class="ut-checked"><i class="ut-dot ut-dot-yellow"></i>${esc(tile.label)}</span>
+        <span class="ut-stale-copy">Мы перепроверим сведения. Это не значит, что правило уже изменилось.</span>
+      </span>
+      <span class="ut-chev" aria-hidden="true">›</span>
     </button>`;
   }
-  return `<button type="button" class="ut-tile" data-shell="route" data-path="${esc(tile.href)}">
-    <span class="ut-tile-icon" aria-hidden="true">${tile.icon}</span>
-    <b>${esc(tile.title)}</b>
-    ${desc}
-    <span class="ut-checked"><i class="ut-dot ut-dot-${tile.zone}"></i>${esc(tile.label)}</span>
+  return `<button type="button" class="ut-svc-row ut-tile" data-shell="route" data-path="${esc(tile.href)}">
+    <span class="ut-svc-ico" aria-hidden="true">${tile.icon}</span>
+    <span class="ut-svc-copy">
+      <b>${esc(tile.title)}</b>
+      ${desc}
+    </span>
+    <span class="ut-chev" aria-hidden="true">›</span>
   </button>`;
 }
 
@@ -968,7 +985,10 @@ function renderCountry(state) {
         <button type="button" class="ut-primary ut-inline-btn" data-shell="route" data-path="${esc(`/guide/${slug}/pay`)}">Сверить с моими способами</button>
       </section>
       ${legend()}
-      <div class="ut-tiles ut-hub-tiles" data-slot="country-tiles">${grid}</div>
+      <section class="ut-svc-group">
+        <h2 class="ut-svc-title">Сервисы</h2>
+        <div class="ut-svc-list ut-hub-tiles" data-slot="country-tiles">${grid}</div>
+      </section>
       <button type="button" class="ut-primary ut-save" data-shell="save-open" data-section="hub">🔖 Сохранить страну</button>
       <p class="ut-caption">Выберите разделы и поездку</p>
     </section>`;
@@ -980,8 +1000,15 @@ function renderCountrySection(state) {
   const title = SECTION_TITLES[key] || "Раздел";
   const facts = visibleSectionFacts(slug, key);
   const body = facts.length ? sectionFactLines(facts, state.today) : gatheringCountryCard();
+  const linkSteps = key === "link"
+    ? renderTimeline([
+      { title: "Проверьте связь до вылета", note: "Откройте варианты eSIM, SIM и роуминга в этом разделе." },
+      { title: "Включите связь после посадки", note: "Если основной способ не заработает, держите запасной." },
+    ])
+    : "";
   return `${headerBar(title, true)}
     <section class="ut-slot" data-slot="country-section" data-section="${esc(key)}" data-slug="${esc(slug)}">
+      ${linkSteps}
       ${body}
     </section>`;
 }
@@ -1823,16 +1850,15 @@ function loyaltyOpen(item, inner) {
 }
 
 function loyaltyHead(item) {
+  const mark = renderAirlineMark(item.iata, item.color);
   const fact = programFact(item);
   const label = lineCheckLabel(fact);
   if (!label) {
-    return `<span class="ut-ini" style="background:${esc(item.color)}">${esc(programInitials(item.iata))}</span>
-      <span class="ut-ref-copy"><b>${esc(item.airline)}</b><span>мало данных</span></span>`;
+    return `${mark}<span class="ut-ref-copy"><b>${esc(item.airline)}</b><span>мало данных</span></span>`;
   }
   const zone = factDot(fact);
   const meaning = zone === "green" ? "официальный источник" : "неофициальный источник";
-  return `<span class="ut-ini" style="background:${esc(item.color)}">${esc(programInitials(item.iata))}</span>
-    <span class="ut-ref-copy"><b>${esc(item.airline)} <i class="ut-dot ut-dot-${zone}" title="${meaning}"></i></b><span>${esc(programLabel(item.program))}</span><span class="ut-ytag">${esc(label)}</span></span>`;
+  return `${mark}<span class="ut-ref-copy"><b>${esc(item.airline)} <i class="ut-dot ut-dot-${zone}" title="${meaning}"></i></b><span>${esc(programLabel(item.program))}</span></span>`;
 }
 
 function loyaltySourceLine(item) {
@@ -1873,7 +1899,7 @@ function renderLoyaltyRef(state) {
       if (alliance && alliance !== id) return "";
       const items = filterLoyalty("", id);
       if (!items.length) return "";
-      return `<h2 class="ut-group">${esc(allianceLabel(id))}</h2><div class="ut-ref-list">${items.map((item) => `${loyaltyOpen(item, loyaltyHead(item))}${renderSanctionBadge(item)}`).join("")}</div>`;
+      return `<h2 class="ut-group">${esc(allianceLabel(id))}</h2><div class="ut-ref-list">${items.map((item) => `<div class="ut-ref-item">${loyaltyOpen(item, loyaltyHead(item))}${renderSanctionBadge(item)}</div>`).join("")}</div>`;
     }).join("") + notices;
   }
   return `${headerBar("Авиакомпании и мили", true)}
